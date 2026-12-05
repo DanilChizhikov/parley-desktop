@@ -92,6 +92,10 @@ public sealed partial class MainWindow : Window
         SettingsButton.Content = UiText.Get("BackendSettings");
         ConfigurationButton.Content = UiText.Get("ProjectConfiguration");
         NewChatButton.Content = UiText.Get("NewChat");
+        ChatTab.Header = UiText.Get("ChatTab");
+        FilesTab.Header = UiText.Get("FilesTab");
+        EmptyState.Text = UiText.Get("EmptyWorkspace");
+        EmptyChat.Text = UiText.Get("EmptyProject");
         OpenWorktreeButton.Content = UiText.Get("OpenFolder");
         RemoveWorktreeButton.Content = UiText.Get("RemoveWorktree");
         SendButton.Content = UiText.Get("Send");
@@ -197,6 +201,7 @@ public sealed partial class MainWindow : Window
             SelectedSession = saved.Id
         });
         await LoadChatAsync(Project, configuration);
+        ProjectPane.SelectedItem = ChatTab;
     }
 
     private async Task LoadChatAsync(WorkspaceProject? project, ProjectConfiguration? configuration = null)
@@ -290,7 +295,8 @@ public sealed partial class MainWindow : Window
     private void OnShortcut(object? sender, KeyEventArgs args)
     {
         if (args.Key == Key.Tab && args.KeyModifiers == KeyModifiers.Shift &&
-            !_working && Chat is { CanSend: true, IsRunning: false } chat)
+            !_working && ReferenceEquals(ProjectPane.SelectedItem, ChatTab) &&
+            Chat is { CanSend: true, IsRunning: false } chat)
         {
             var modes = chat.WorktreeAvailable ? WorktreeModes : Modes;
             var current = Array.IndexOf(modes, chat.Session.Mode);
@@ -537,9 +543,13 @@ public sealed partial class MainWindow : Window
         {
             ProjectTitle.Text = project?.Name ?? UiText.Get("Workspace");
             ProjectLocation.Text = project?.Root;
-            EmptyState.Text = UiText.Get(project is null ? "EmptyWorkspace" : "EmptyProject");
-            EmptyState.IsVisible = chat is null;
+            EmptyState.IsVisible = project is null;
+            EmptyChat.IsVisible = chat is null;
+            ProjectPane.IsVisible = project is not null;
             ChatPane.IsVisible = chat is not null;
+            var fileRoot = chat is { HasWorktree: true, WorktreeAvailable: false } ? null
+                : chat?.WorkingDirectory ?? project?.Root;
+            FilePane.SetRoot(fileRoot);
             AddProjectButton.IsEnabled = !_working;
             ProjectRows.IsEnabled = !_working;
             SettingsButton.IsVisible = project is not null;
@@ -733,6 +743,7 @@ public sealed partial class MainWindow : Window
         }
         finally
         {
+            FilePane.Dispose();
             _http.Dispose();
             _lifetime.Dispose();
             _closed = true;

@@ -1,5 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:files="using:Parley.Desktop.Files"
         x:Class="Parley.Desktop.MainWindow"
         Width="1100" Height="740" MinWidth="700" MinHeight="520">
   <Grid ColumnDefinitions="248,*">
@@ -30,31 +31,42 @@
       <Grid Grid.Row="2">
         <TextBlock x:Name="EmptyState" HorizontalAlignment="Center" VerticalAlignment="Center"
                    TextWrapping="Wrap" FontSize="16" Opacity="0.8" />
-        <Grid x:Name="ChatPane" RowDefinitions="Auto,*,Auto,Auto" RowSpacing="12" IsVisible="False">
-          <StackPanel Spacing="6">
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-              <ComboBox x:Name="SessionPicker" MinWidth="210" HorizontalAlignment="Left" MaxWidth="470" />
-              <ComboBox Grid.Column="1" x:Name="ModePicker" MinWidth="135" />
+        <TabControl x:Name="ProjectPane" IsVisible="False">
+          <TabItem x:Name="ChatTab">
+            <Grid Margin="0,8,0,0">
+              <TextBlock x:Name="EmptyChat" HorizontalAlignment="Center" VerticalAlignment="Center"
+                         TextWrapping="Wrap" FontSize="16" Opacity="0.8" />
+              <Grid x:Name="ChatPane" RowDefinitions="Auto,*,Auto,Auto" RowSpacing="12" IsVisible="False">
+                <StackPanel Spacing="6">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                    <ComboBox x:Name="SessionPicker" MinWidth="210" HorizontalAlignment="Left" MaxWidth="470" />
+                    <ComboBox Grid.Column="1" x:Name="ModePicker" MinWidth="135" />
+                  </Grid>
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                    <TextBlock x:Name="WorktreeStatus" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                      <Button x:Name="OpenWorktreeButton" />
+                      <Button x:Name="RemoveWorktreeButton" />
+                    </StackPanel>
+                  </Grid>
+                </StackPanel>
+                <ScrollViewer Grid.Row="1" x:Name="TranscriptScroll">
+                  <StackPanel x:Name="Messages" Spacing="16" Margin="4,12,12,16" />
+                </ScrollViewer>
+                <StackPanel Grid.Row="2" x:Name="Interaction" Spacing="8" />
+                <Grid Grid.Row="3" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
+                  <TextBox x:Name="PromptInput" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="62" MaxHeight="160" />
+                  <Button Grid.Column="1" x:Name="SendButton" Classes="accent" VerticalAlignment="Bottom" />
+                  <Button Grid.Column="2" x:Name="CancelTurnButton" VerticalAlignment="Bottom" />
+                  <Button Grid.Column="3" x:Name="ForceStopButton" VerticalAlignment="Bottom" />
+                </Grid>
+              </Grid>
             </Grid>
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-              <TextBlock x:Name="WorktreeStatus" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
-                <Button x:Name="OpenWorktreeButton" />
-                <Button x:Name="RemoveWorktreeButton" />
-              </StackPanel>
-            </Grid>
-          </StackPanel>
-          <ScrollViewer Grid.Row="1" x:Name="TranscriptScroll">
-            <StackPanel x:Name="Messages" Spacing="16" Margin="4,12,12,16" />
-          </ScrollViewer>
-          <StackPanel Grid.Row="2" x:Name="Interaction" Spacing="8" />
-          <Grid Grid.Row="3" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
-            <TextBox x:Name="PromptInput" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="62" MaxHeight="160" />
-            <Button Grid.Column="1" x:Name="SendButton" Classes="accent" VerticalAlignment="Bottom" />
-            <Button Grid.Column="2" x:Name="CancelTurnButton" VerticalAlignment="Bottom" />
-            <Button Grid.Column="3" x:Name="ForceStopButton" VerticalAlignment="Bottom" />
-          </Grid>
-        </Grid>
+          </TabItem>
+          <TabItem x:Name="FilesTab">
+            <files:FileBrowser x:Name="FilePane" Margin="0,8,0,0" />
+          </TabItem>
+        </TabControl>
       </Grid>
     </Grid>
   </Grid>

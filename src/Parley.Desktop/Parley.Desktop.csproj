@@ -8,6 +8,7 @@
   <ItemGroup>
     <PackageReference Include="Avalonia.Desktop" Version="12.2.0" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.0" />
+    <PackageReference Include="AvaloniaEdit.TextMate" Version="12.0.0" />
     <PackageReference Include="Parley.Core" Version="[0.5.1]" />
     <InternalsVisibleTo Include="Parley.Desktop.Tests" />
   </ItemGroup>

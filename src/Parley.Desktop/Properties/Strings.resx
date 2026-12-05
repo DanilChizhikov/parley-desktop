@@ -105,4 +105,15 @@
   <data name="worktree_remove_failed" xml:space="preserve"><value>Git could not remove the session worktree.</value></data>
   <data name="worktree_open_failed" xml:space="preserve"><value>The worktree folder could not be opened.</value></data>
   <data name="worktree_git_timeout" xml:space="preserve"><value>Git did not finish the worktree operation in time.</value></data>
+  <data name="ChatTab" xml:space="preserve"><value>Chat</value></data>
+  <data name="FilesTab" xml:space="preserve"><value>Files</value></data>
+  <data name="OpenExternal" xml:space="preserve"><value>Open externally</value></data>
+  <data name="OpenExternalFailed" xml:space="preserve"><value>The file could not be opened in an external application.</value></data>
+  <data name="FileBrowserEmpty" xml:space="preserve"><value>Select a file to preview it.</value></data>
+  <data name="FileBrowserUnavailable" xml:space="preserve"><value>The session folder is unavailable.</value></data>
+  <data name="FileTreeLoading" xml:space="preserve"><value>Loading…</value></data>
+  <data name="FileListFailed" xml:space="preserve"><value>The folder could not be read.</value></data>
+  <data name="FileReadFailed" xml:space="preserve"><value>The file could not be read.</value></data>
+  <data name="FilePreviewTooLarge" xml:space="preserve"><value>Open externally to view this file. The preview limit is 2 MiB.</value></data>
+  <data name="FilePreviewBinary" xml:space="preserve"><value>Open externally to view this file.</value></data>
 </root>
