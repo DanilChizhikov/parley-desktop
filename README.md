@@ -31,4 +31,6 @@ Projects stay active when you switch folders. Restore a saved chat from the chat
 
 Desktop stores workspace settings in the system's local application data directory and writes chat history to the project's `.parley/` directory. For a Git working tree, starting the first chat adds `/.parley/` to the selected folder's `.gitignore`.
 
+New Claude Code and Codex chats create a Git worktree when the project belongs to a repository with a commit. The chat displays its active folder. Remove an inactive, clean worktree from the chat header. Its branch and chat history are kept. **Bypass permissions** is available in verified worktrees after confirmation. It runs commands and edits without approval, and the CLI may access files outside the worktree.
+
 Linux keychain access requires `secret-tool` from libsecret and an unlocked Secret Service collection. Windows and macOS use Credential Manager and Keychain. Set `PARLEY_TEST_KEYCHAIN=1` when running the native credential round-trip test with an unlocked keychain.

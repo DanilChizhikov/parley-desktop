@@ -34,7 +34,7 @@ internal sealed class ProjectConfigurations(string global, ISecretStore secrets,
     }
 
     internal static bool AllowsMcp(PermissionMode mode) =>
-        mode is PermissionMode.Manual or PermissionMode.AcceptEdits;
+        mode is PermissionMode.Manual or PermissionMode.AcceptEdits or PermissionMode.BypassPermissions;
 
     internal Task<McpHub> ConnectAsync(
         McpConfiguration configuration,

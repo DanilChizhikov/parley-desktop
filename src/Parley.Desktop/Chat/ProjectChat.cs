@@ -32,6 +32,10 @@ internal sealed class ProjectChat : IAsyncDisposable
     internal event Action<ProjectChat>? Changed;
 
     internal string Root { get; }
+    internal string WorkingDirectory => _access.Metadata.WorkingDirectory;
+    internal bool HasWorktree => ChatPersistence.HasWorktree(_access.Metadata);
+    internal bool WorktreeAvailable { get; private set; }
+    internal bool CanSend => IsWritable && (!HasWorktree || WorktreeAvailable);
     internal SavedSession Session { get; private set; }
     internal string? Draft { get; set; }
     internal ChatTranscript Transcript { get; private set; } = new();
@@ -62,6 +66,43 @@ internal sealed class ProjectChat : IAsyncDisposable
 
     internal void SetMcpConsent(bool allowed) => _allowMcp = allowed;
 
+    internal async Task<bool> RefreshWorktreeAsync(CancellationToken token)
+    {
+        if (!HasWorktree)
+        {
+            return false;
+        }
+
+        WorktreeAvailable = await _persistence.VerifyWorktreeAsync(_access.Metadata, token);
+        Changed?.Invoke(this);
+        return WorktreeAvailable;
+    }
+
+    internal async Task RemoveWorktreeAsync(CancellationToken token)
+    {
+        if (IsRunning || !IsWritable || !HasWorktree)
+        {
+            return;
+        }
+
+        using var gate = _persistence.LockWorktree(_access.Metadata);
+        await _access.EnsureWritableAsync(token);
+        if (_agent is not null)
+        {
+            await _agent.DisposeAsync();
+            _agent = null;
+        }
+
+        try
+        {
+            await _persistence.RemoveWorktreeAsync(_access.Metadata, token);
+        }
+        finally
+        {
+            await RefreshWorktreeAsync(token);
+        }
+    }
+
     internal async Task RefreshHistoryAsync(CancellationToken token)
     {
         var entries = _access.ReadHistoryAsync(Transcript.HistoryPosition, token);
@@ -82,7 +123,8 @@ internal sealed class ProjectChat : IAsyncDisposable
 
     internal void SetMode(PermissionMode mode)
     {
-        if (!IsRunning && IsWritable && mode is PermissionMode.Manual or PermissionMode.AcceptEdits or PermissionMode.Plan)
+        if (!IsRunning && CanSend && (mode is PermissionMode.Manual or PermissionMode.AcceptEdits or PermissionMode.Plan ||
+                                      mode == PermissionMode.BypassPermissions && WorktreeAvailable))
         {
             Session = Session with { Mode = mode };
             Changed?.Invoke(this);
@@ -107,7 +149,7 @@ internal sealed class ProjectChat : IAsyncDisposable
 
     internal bool Start(string prompt, CancellationToken token)
     {
-        if (!IsWritable || IsRunning || string.IsNullOrWhiteSpace(prompt))
+        if (!CanSend || IsRunning || string.IsNullOrWhiteSpace(prompt))
         {
             return false;
         }
@@ -143,8 +185,14 @@ internal sealed class ProjectChat : IAsyncDisposable
 
     internal async Task ReconnectAsync(CancellationToken token)
     {
-        if (IsRunning || IsWritable)
+        if (IsRunning)
         {
+            return;
+        }
+
+        if (IsWritable)
+        {
+            await RefreshWorktreeAsync(token);
             return;
         }
 
@@ -164,6 +212,7 @@ internal sealed class ProjectChat : IAsyncDisposable
         _access = acquired;
         _ownershipLost = false;
         _status = ProjectStatus.Idle;
+        await RefreshWorktreeAsync(token);
         await RefreshHistoryAsync(token);
     }
 
@@ -202,18 +251,26 @@ internal sealed class ProjectChat : IAsyncDisposable
         try
         {
             await _access.EnsureWritableAsync(token);
+            using var worktree = HasWorktree ? _persistence.LockWorktree(_access.Metadata) : null;
+            await VerifyWorkingDirectoryAsync(token);
             var context = _access.Metadata.CreateContext() with { BackendSessionId = Transcript.BackendSessionId };
             await using var mcp = await ConnectMcpAsync(context.WorkingDirectory, token);
             var builtIn = new DesktopSessionTools();
             var configuration = (_access.Metadata.Capabilities, mcp);
             var tools = new ConfiguredSessionTools(builtIn, Configuration.Skills, configuration);
             var registry = new ToolRegistry(tools);
-            var policy = new SessionToolPolicy(_access, registry, tools);
+            var bypass = Session.Mode == PermissionMode.BypassPermissions;
+            var policy = new SessionToolPolicy(_access, registry, tools) { UseLegacyPermissionModes = bypass };
             if (_agent is null)
             {
                 var host = new ChatHost(PublishAsync, UpdateApprovalAsync);
                 var backend = _backend(Session.Profile);
                 _agent = new AgentSession(backend, host, _access.CreateBinding());
+            }
+
+            if (bypass)
+            {
+                await VerifyWorkingDirectoryAsync(token);
             }
 
             var request = new TurnRequest(prompt, context, Session.Mode) { ToolPolicy = policy, Execution = Execution };
@@ -266,10 +323,24 @@ internal sealed class ProjectChat : IAsyncDisposable
         }
         finally
         {
+            if (HasWorktree && WorktreeAvailable && !Directory.Exists(WorkingDirectory))
+            {
+                WorktreeAvailable = false;
+            }
+
             _turnCancellation?.Dispose();
             _turnCancellation = null;
             _busy = false;
             Changed?.Invoke(this);
+        }
+    }
+
+    private async Task VerifyWorkingDirectoryAsync(CancellationToken token)
+    {
+        if ((HasWorktree && !await RefreshWorktreeAsync(token)) ||
+            Session.Mode == PermissionMode.BypassPermissions && !WorktreeAvailable)
+        {
+            throw new AgentBackendException("worktree_unavailable", "The saved session worktree could not be verified.");
         }
     }
 

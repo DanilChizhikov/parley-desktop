@@ -31,10 +31,19 @@
         <TextBlock x:Name="EmptyState" HorizontalAlignment="Center" VerticalAlignment="Center"
                    TextWrapping="Wrap" FontSize="16" Opacity="0.8" />
         <Grid x:Name="ChatPane" RowDefinitions="Auto,*,Auto,Auto" RowSpacing="12" IsVisible="False">
-          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-            <ComboBox x:Name="SessionPicker" MinWidth="210" HorizontalAlignment="Left" MaxWidth="470" />
-            <ComboBox Grid.Column="1" x:Name="ModePicker" MinWidth="135" />
-          </Grid>
+          <StackPanel Spacing="6">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+              <ComboBox x:Name="SessionPicker" MinWidth="210" HorizontalAlignment="Left" MaxWidth="470" />
+              <ComboBox Grid.Column="1" x:Name="ModePicker" MinWidth="135" />
+            </Grid>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <TextBlock x:Name="WorktreeStatus" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                <Button x:Name="OpenWorktreeButton" />
+                <Button x:Name="RemoveWorktreeButton" />
+              </StackPanel>
+            </Grid>
+          </StackPanel>
           <ScrollViewer Grid.Row="1" x:Name="TranscriptScroll">
             <StackPanel x:Name="Messages" Spacing="16" Margin="4,12,12,16" />
           </ScrollViewer>

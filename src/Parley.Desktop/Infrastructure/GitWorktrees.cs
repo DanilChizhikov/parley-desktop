@@ -1,0 +1,187 @@
+using Parley.Core;
+using Parley.Desktop.Workspace;
+
+namespace Parley.Desktop.Infrastructure;
+
+internal sealed class GitWorktrees(IProcessRunner processes, ISessionFileLocks locks)
+{
+    private readonly GitCommands _git = new(processes);
+
+    internal async Task<string?> TryCreateAsync(string project, Guid id, CancellationToken token)
+    {
+        var root = await ReadPathAsync(project, ["rev-parse", "--show-toplevel"], token);
+        if (root is null || await _git.ReadAsync(project, ["rev-parse", "--verify", "HEAD"], token) is null)
+        {
+            return null;
+        }
+
+        var folder = WorktreeFolder(project, id);
+        var parent = Path.GetDirectoryName(folder)!;
+        if (Directory.Exists(parent))
+        {
+            RegularPath.Check(parent, directory: true);
+        }
+        else
+        {
+            Directory.CreateDirectory(parent);
+            RegularPath.Check(parent, directory: true);
+        }
+
+        var branch = Branch(id);
+        string[] arguments = ["worktree", "add", "--no-track", "-b", branch, "--", folder, "HEAD"];
+        var cwd = Path.GetFullPath(Path.GetRelativePath(root, project), folder);
+        var session = (id, cwd);
+        try
+        {
+            if (await _git.ReadAsync(root, arguments, token) is null || !await VerifyAsync(project, session, token))
+            {
+                throw new AgentBackendException("worktree_create_failed", "Git could not create a verified session worktree.");
+            }
+
+            return cwd;
+        }
+        catch
+        {
+            await TryRollbackAsync(project, session);
+            throw;
+        }
+    }
+
+    internal async Task<bool> VerifyAsync(string project, (Guid Id, string Cwd) session, CancellationToken token)
+    {
+        var folder = WorktreeFolder(project, session.Id);
+        try
+        {
+            RegularPath.Check(folder, directory: true);
+            RegularPath.Check(session.Cwd, directory: true);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+
+        var root = await ReadPathAsync(project, ["rev-parse", "--show-toplevel"], token);
+        if (root is null)
+        {
+            return false;
+        }
+
+        var expectedCwd = Path.GetFullPath(Path.GetRelativePath(root, project), folder);
+        if (!WorkspacePaths.Equal(expectedCwd, session.Cwd))
+        {
+            return false;
+        }
+
+        var worktreeRoot = await ReadPathAsync(folder, ["rev-parse", "--show-toplevel"], token);
+        var gitDirectory = await ReadPathAsync(root, ["rev-parse", "--path-format=absolute", "--git-common-dir"], token);
+        var worktreeGit = await ReadPathAsync(folder, ["rev-parse", "--path-format=absolute", "--git-common-dir"], token);
+        if (!WorkspacePaths.Equal(folder, worktreeRoot) || gitDirectory is null || !WorkspacePaths.Equal(gitDirectory, worktreeGit))
+        {
+            return false;
+        }
+
+        var list = await _git.ReadAsync(root, ["worktree", "list", "--porcelain", "-z"], token);
+        return list is not null && HasRegistration(list, folder, Branch(session.Id));
+    }
+
+    internal IDisposable Lock(string project, Guid id)
+    {
+        var folder = WorktreeFolder(project, id);
+        var parent = Path.GetDirectoryName(folder)!;
+        RegularPath.Check(parent, directory: true);
+        var path = folder + ".lock";
+        try
+        {
+            RegularPath.Check(path, directory: false);
+        }
+        catch (FileNotFoundException)
+        {
+        }
+
+        return locks.TryAcquire(path)
+            ?? throw new AgentBackendException("worktree_busy", "The session worktree is in use.");
+    }
+
+    internal async Task RemoveAsync(string project, (Guid Id, string Cwd) session, CancellationToken token)
+    {
+        if (!await VerifyAsync(project, session, token))
+        {
+            throw new AgentBackendException("worktree_unavailable", "The saved session worktree could not be verified.");
+        }
+
+        var folder = WorktreeFolder(project, session.Id);
+        string[] inspect = ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignored=matching", "--ignore-submodules=none"];
+        var status = await _git.ReadAsync(folder, inspect, token);
+        if (status is null || status.Length != 0)
+        {
+            throw new AgentBackendException("worktree_dirty", "The worktree must be clean before removal.");
+        }
+
+        string[] arguments = ["worktree", "remove", "--", folder];
+        if (await _git.ReadAsync(project, arguments, token) is null)
+        {
+            throw new AgentBackendException("worktree_remove_failed", "Git could not remove the worktree.");
+        }
+    }
+
+    internal async Task TryRollbackAsync(string project, (Guid Id, string Cwd) session)
+    {
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        try
+        {
+            using var gate = Lock(project, session.Id);
+            await RemoveAsync(project, session, deadline.Token);
+        }
+        catch (Exception error) when (error is AgentBackendException or IOException or UnauthorizedAccessException or OperationCanceledException)
+        {
+        }
+    }
+
+    internal static string WorktreeFolder(string project, Guid id) =>
+        Path.Combine(project, ".parley", "worktrees", id.ToString("D"));
+
+    private async Task<string?> ReadPathAsync(string cwd, string[] arguments, CancellationToken token)
+    {
+        var line = await _git.ReadAsync(cwd, arguments, token);
+        return string.IsNullOrEmpty(line) ? null : WorkspacePaths.Normalize(line.TrimEnd('\r', '\n'));
+    }
+
+    private static string Branch(Guid id) => $"parley/session-{id:D}";
+
+    private static bool HasRegistration(string list, string folder, string branch)
+    {
+        var fields = list.Split('\0');
+        var match = false;
+        var sameBranch = false;
+        var unavailable = false;
+        for (var i = 0; i < fields.Length; i++)
+        {
+            var field = fields[i];
+            if (field.Length == 0)
+            {
+                if (match && sameBranch && !unavailable)
+                {
+                    return true;
+                }
+
+                match = sameBranch = unavailable = false;
+            }
+            else if (field.StartsWith("worktree ", StringComparison.Ordinal))
+            {
+                var registered = WorkspacePaths.Normalize(field["worktree ".Length..]);
+                match = WorkspacePaths.Equal(folder, registered);
+            }
+            else if (field == "branch refs/heads/" + branch)
+            {
+                sameBranch = true;
+            }
+            else if (field == "locked" || field == "prunable" ||
+                field.StartsWith("locked ", StringComparison.Ordinal) || field.StartsWith("prunable ", StringComparison.Ordinal))
+            {
+                unavailable = true;
+            }
+        }
+
+        return false;
+    }
+}

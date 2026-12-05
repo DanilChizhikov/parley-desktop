@@ -13,7 +13,7 @@
   <data name="CancelAction" xml:space="preserve"><value>Cancel</value></data>
   <data name="ForceStop" xml:space="preserve"><value>Force stop</value></data>
   <data name="Prompt" xml:space="preserve"><value>Message this project</value></data>
-  <data name="ModeHelp" xml:space="preserve"><value>Shift+Tab cycles permission modes. Full-auto requires a verified worktree.</value></data>
+  <data name="ModeHelp" xml:space="preserve"><value>Shift+Tab cycles permission modes. Bypass permissions requires a verified session worktree.</value></data>
   <data name="Permissions" xml:space="preserve"><value>Permission mode</value></data>
   <data name="Conversations" xml:space="preserve"><value>Saved chats</value></data>
   <data name="ChooseProject" xml:space="preserve"><value>Choose a project folder</value></data>
@@ -27,6 +27,7 @@
   <data name="ModeManual" xml:space="preserve"><value>Manual</value></data>
   <data name="ModeAcceptEdits" xml:space="preserve"><value>Accept Edits</value></data>
   <data name="ModePlan" xml:space="preserve"><value>Plan</value></data>
+  <data name="ModeBypassPermissions" xml:space="preserve"><value>Bypass permissions</value></data>
   <data name="StatusIdle" xml:space="preserve"><value>Idle</value></data>
   <data name="StatusRunning" xml:space="preserve"><value>Running</value></data>
   <data name="StatusNeedsInput" xml:space="preserve"><value>Needs input</value></data>
@@ -90,4 +91,18 @@
   <data name="Skills" xml:space="preserve"><value>Skills</value></data>
   <data name="NoSkills" xml:space="preserve"><value>No skills configured.</value></data>
   <data name="SkillDiagnostic" xml:space="preserve"><value>Could not load skill from {0}.</value></data>
+  <data name="BypassPermissionsConfirmation" xml:space="preserve"><value>Commands and edits run without approval. The CLI may access files outside this worktree.</value></data>
+  <data name="MainWorkingTree" xml:space="preserve"><value>Main project folder</value></data>
+  <data name="WorktreeActive" xml:space="preserve"><value>Worktree · {0}</value></data>
+  <data name="WorktreeUnavailable" xml:space="preserve"><value>The session worktree is unavailable. History is read-only.</value></data>
+  <data name="WorktreeBusy" xml:space="preserve"><value>The worktree is currently in use.</value></data>
+  <data name="RemoveWorktree" xml:space="preserve"><value>Remove worktree</value></data>
+  <data name="RemoveWorktreeConfirmation" xml:space="preserve"><value>Remove the clean worktree at {0}? The branch and chat history will be kept.</value></data>
+  <data name="worktree_unavailable" xml:space="preserve"><value>The session worktree could not be verified.</value></data>
+  <data name="worktree_busy" xml:space="preserve"><value>The worktree is currently in use.</value></data>
+  <data name="worktree_dirty" xml:space="preserve"><value>The worktree has local changes. Keep or clean up those files before removing it.</value></data>
+  <data name="worktree_create_failed" xml:space="preserve"><value>Git could not create the session worktree.</value></data>
+  <data name="worktree_remove_failed" xml:space="preserve"><value>Git could not remove the session worktree.</value></data>
+  <data name="worktree_open_failed" xml:space="preserve"><value>The worktree folder could not be opened.</value></data>
+  <data name="worktree_git_timeout" xml:space="preserve"><value>Git did not finish the worktree operation in time.</value></data>
 </root>
