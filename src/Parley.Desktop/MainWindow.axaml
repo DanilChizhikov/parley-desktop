@@ -21,6 +21,7 @@
           <TextBlock x:Name="ProjectLocation" Opacity="0.72" TextTrimming="CharacterEllipsis" />
         </StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Button x:Name="ConfigurationButton" />
           <Button x:Name="SettingsButton" />
           <Button x:Name="NewChatButton" Classes="accent" />
         </StackPanel>

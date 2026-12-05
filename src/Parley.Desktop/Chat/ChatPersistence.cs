@@ -1,5 +1,6 @@
 using Parley.Core;
 using Parley.Core.Codex;
+using Parley.Core.Skills;
 using Parley.Desktop.Infrastructure;
 using Parley.Desktop.Workspace;
 
@@ -9,14 +10,22 @@ internal sealed class ChatPersistence(string root, ISessionFileLocks locks)
 {
     private readonly FileSessionStore _files = new(root, DesktopFileSystem.Instance);
 
-    internal async Task<SavedSession> CreateAsync(BackendProfile profile, CancellationToken token)
+    internal async Task<SavedSession> CreateAsync(BackendProfile profile, CancellationToken token, SkillCatalog? skills = null)
     {
         ProjectStoragePaths.Validate(root, null);
         await ProjectGitIgnore.EnsureAsync(root, token);
         var tools = new DesktopSessionTools();
         var names = tools.Tools.Select(tool => tool.Name);
+        if (skills is { Skills.Count: > 0 })
+        {
+            names = names.Append(ConfiguredSessionTools.LoadSkill);
+        }
         string[] features = profile.Kind == BackendKind.Codex ? [CodexBackend.NativeToolPolicyCapability] : [];
         var snapshot = new SessionCapabilitySnapshot(names, features);
+        if (skills is not null)
+        {
+            snapshot = skills.AddCapabilities(snapshot);
+        }
         var backend = BackendFactory.Id(profile.Kind);
         var request = new SessionCreateRequest(root, backend, snapshot);
         var metadata = await _files.CreateAsync(request, token);

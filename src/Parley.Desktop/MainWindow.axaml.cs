@@ -9,7 +9,9 @@ using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Parley.Core;
+using Parley.Core.Mcp;
 using Parley.Desktop.Chat;
+using Parley.Desktop.Configuration;
 using Parley.Desktop.Infrastructure;
 using Parley.Desktop.Properties;
 using Parley.Desktop.Settings;
@@ -29,6 +31,7 @@ public sealed partial class MainWindow : Window
     private readonly HttpClient _http;
     private readonly BackendFactory _backend;
     private readonly BackendSettings _settings;
+    private readonly ProjectConfigurations _configurations;
     private WorkspaceState _workspace = new();
     private ChatTranscript? _shownTranscript;
     private ProjectChat? _shownChat;
@@ -48,22 +51,27 @@ public sealed partial class MainWindow : Window
         InitializeComponent();
         var directory = WorkspacePaths.SettingsDirectory();
         _store = new WorkspaceStore(directory, _locks);
-        var handler = new HttpClientHandler { AllowAutoRedirect = false };
+        var handler = new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false };
         _http = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
         var processes = new DesktopProcessRunner();
         var secrets = OsSecretStore.Create(processes);
         _backend = new BackendFactory(processes, _http, secrets);
         _settings = new BackendSettings(secrets);
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var global = Path.Combine(home, ".parley");
+        var transports = new McpTransportFactory(processes, _http);
+        _configurations = new ProjectConfigurations(global, secrets, transports);
         Localize();
         ProjectRows.IsEnabled = false;
         Opened += OnOpened;
         Closing += OnClosing;
         AddProjectButton.Click += (_, _) => RunAsync(AddProjectAsync);
+        ConfigurationButton.Click += (_, _) => RunAsync(ShowConfigurationAsync);
         SettingsButton.Click += (_, _) => RunAsync(EditSettingsAsync);
         NewChatButton.Click += (_, _) => RunAsync(NewSessionAsync);
         SessionPicker.SelectionChanged += OnSessionChanged;
         ModePicker.SelectionChanged += OnModeChanged;
-        SendButton.Click += (_, _) => Send();
+        SendButton.Click += (_, _) => RunAsync(SendAsync);
         CancelTurnButton.Click += (_, _) => Chat?.Cancel(false);
         ForceStopButton.Click += (_, _) => Chat?.Cancel(true);
         AddHandler(KeyDownEvent, OnShortcut, RoutingStrategies.Tunnel);
@@ -76,6 +84,7 @@ public sealed partial class MainWindow : Window
         WorkspaceHeading.Text = UiText.Get("Workspace");
         AddProjectButton.Content = UiText.Get("AddProject");
         SettingsButton.Content = UiText.Get("BackendSettings");
+        ConfigurationButton.Content = UiText.Get("ProjectConfiguration");
         NewChatButton.Content = UiText.Get("NewChat");
         SendButton.Content = UiText.Get("Send");
         CancelTurnButton.Content = UiText.Get("CancelAction");
@@ -173,16 +182,17 @@ public sealed partial class MainWindow : Window
         }
 
         var persistence = new ChatPersistence(project.Root, _locks);
-        var saved = await persistence.CreateAsync(project.Profile, _lifetime.Token);
+        var configuration = await _configurations.LoadAsync(project.Root, _lifetime.Token);
+        var saved = await persistence.CreateAsync(project.Profile, _lifetime.Token, configuration.Skills);
         await UpdateProjectAsync(project.Root, current => current with
         {
             Sessions = current.Sessions.Append(saved).ToArray(),
             SelectedSession = saved.Id
         });
-        await LoadChatAsync(Project);
+        await LoadChatAsync(Project, configuration);
     }
 
-    private async Task LoadChatAsync(WorkspaceProject? project)
+    private async Task LoadChatAsync(WorkspaceProject? project, ProjectConfiguration? configuration = null)
     {
         if (project?.SelectedSession is not { } id)
         {
@@ -207,10 +217,12 @@ public sealed partial class MainWindow : Window
             await previous.DisposeAsync();
         }
 
+        configuration ??= await _configurations.LoadAsync(project.Root, _lifetime.Token);
         var persistence = new ChatPersistence(project.Root, _locks);
         var access = await persistence.AcquireAsync(saved, _lifetime.Token);
         var context = (project.Root, saved, persistence);
-        var chat = new ProjectChat(context, access, _backend.Create);
+        var runtime = ((Func<BackendProfile, IAgentBackend>)_backend.Create, _configurations, configuration);
+        var chat = new ProjectChat(context, access, runtime);
         _chats.Add(project.Root, chat);
         chat.Changed += OnChatChanged;
         try
@@ -280,7 +292,7 @@ public sealed partial class MainWindow : Window
         else if (args.Key == Key.Enter && (args.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta) &&
             PromptInput.IsFocused)
         {
-            Send();
+            RunAsync(SendAsync);
             args.Handled = true;
         }
     }
@@ -303,11 +315,62 @@ public sealed partial class MainWindow : Window
         });
     }
 
-    private void Send()
+    private async Task SendAsync()
     {
-        if (!_working && !_closing && Chat is { } chat && PromptInput.Text is { } text && chat.Start(text, _lifetime.Token))
+        if (Chat is not { IsWritable: true, IsRunning: false } chat ||
+            PromptInput.Text is not { } text || string.IsNullOrWhiteSpace(text))
+        {
+            return;
+        }
+
+        if (chat.NeedsMcpConsent)
+        {
+            var names = string.Join(", ", chat.Configuration.Servers);
+            var message = UiText.Format("AllowMcpMessage", names);
+            var title = UiText.Get("McpServers");
+            var choice = await ChoiceDialog.ShowAsync(this, (title, message), UiText.Get("Approve"), UiText.Get("SkipMcp"));
+            if (choice < 0)
+            {
+                return;
+            }
+
+            chat.SetMcpConsent(choice == 0);
+        }
+
+        if (chat.Start(text, _lifetime.Token))
         {
             PromptInput.Text = null;
+        }
+    }
+
+    private async Task ShowConfigurationAsync()
+    {
+        if (Project is not { } project)
+        {
+            return;
+        }
+
+        var chat = Chat;
+        var configuration = await _configurations.LoadAsync(project.Root, _lifetime.Token);
+        var folder = Path.Combine(project.Root, ".parley");
+        var dialog = new ConfigurationDialog(configuration, folder, _configurations.GlobalFolder);
+        dialog.UpdateServers(chat?.McpStatuses);
+        void Update(ProjectChat active) => dialog.UpdateServers(active.McpStatuses);
+        if (chat is not null)
+        {
+            chat.Changed += Update;
+        }
+
+        try
+        {
+            await dialog.ShowDialog(this);
+        }
+        finally
+        {
+            if (chat is not null)
+            {
+                chat.Changed -= Update;
+            }
         }
     }
 
@@ -374,6 +437,11 @@ public sealed partial class MainWindow : Window
         var saved = project.Sessions.FirstOrDefault(session => session.Id == project.SelectedSession);
         var mode = chat?.Session.Mode ?? saved?.Mode ?? PermissionMode.Manual;
         var badge = status + "  ·  " + UiText.Get("Mode" + mode);
+        if (chat is { Configuration.Servers.Count: > 0 })
+        {
+            var connected = chat.McpStatuses.Values.Count(server => server.State == McpServerState.Ready);
+            badge += "  ·  " + UiText.Format("McpBadge", $"{connected}/{chat.Configuration.Servers.Count}");
+        }
         if (row.Content is not StackPanel panel)
         {
             panel = new StackPanel { Spacing = 3 };
@@ -419,6 +487,8 @@ public sealed partial class MainWindow : Window
             AddProjectButton.IsEnabled = !_working;
             ProjectRows.IsEnabled = !_working;
             SettingsButton.IsVisible = project is not null;
+            ConfigurationButton.IsVisible = project is not null;
+            ConfigurationButton.IsEnabled = !_working;
             SettingsButton.IsEnabled = !_working && chat is not { IsRunning: true };
             NewChatButton.IsVisible = project is not null;
             NewChatButton.IsEnabled = !_working && chat is not ({ IsRunning: true } or { IsWritable: false });
