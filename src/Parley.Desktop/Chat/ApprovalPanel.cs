@@ -17,12 +17,14 @@ internal sealed class ApprovalPanel : StackPanel
         var call = pending.Call;
         var form = new ApprovalForm(call);
         var title = call.IsPlanReview ? UiText.Get("ReviewPlan") : UiText.Format("ApproveTool", call.Name);
-        Children.Add(new TextBlock { Text = title, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap });
+        var titleBlock = new TextBlock { Text = title, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap };
+        Children.Add(titleBlock);
         var questions = form.Questions;
         if (questions.Count == 0)
         {
             var detail = ApprovalText(call);
-            Children.Add(new TextBox { Text = detail, IsReadOnly = true, TextWrapping = TextWrapping.Wrap, MaxHeight = 104 });
+            var detailBox = new TextBox { Text = detail, IsReadOnly = true, TextWrapping = TextWrapping.Wrap, MaxHeight = 104 };
+            Children.Add(detailBox);
         }
 
         for (var index = 0; index < questions.Count; index++)
@@ -44,7 +46,8 @@ internal sealed class ApprovalPanel : StackPanel
 
     private void AddQuestion(ApprovalQuestion question)
     {
-        Children.Add(new TextBlock { Text = question.Prompt, TextWrapping = TextWrapping.Wrap });
+        var promptBlock = new TextBlock { Text = question.Prompt, TextWrapping = TextWrapping.Wrap };
+        Children.Add(promptBlock);
         if (question.Options.Count == 0)
         {
             var text = new TextBox { PlaceholderText = UiText.Get("AnswerPrompt") };
