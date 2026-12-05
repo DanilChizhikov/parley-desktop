@@ -1,1 +1,32 @@
-# parley-desktop
+# Parley Desktop
+
+Parley Desktop runs project-scoped chats with Claude Code, Codex and OpenAI-compatible models on Windows, macOS and Linux.
+
+## Build and run
+
+Install the .NET 10 SDK and the GitHub CLI. From the repository root, download the pinned Parley Core package and run the app.
+
+```sh
+gh release download 0.5.1 --repo DanilChizhikov/parley-core --pattern Parley.Core.0.5.1.nupkg --dir .local/nuget
+dotnet run --project src/Parley.Desktop
+```
+
+Run the verification batch with:
+
+```sh
+dotnet build Parley.slnx --configuration Release
+dotnet test Parley.slnx --configuration Release --no-build
+node --test tests/workflow/issue-status.test.cjs
+```
+
+## Start a chat
+
+1. Select **Add folder** and choose a project folder.
+2. Select **Claude Code** or **Codex** to use their existing CLI sign-in. If the executable is outside the usual search paths, enter its absolute path. For **OpenAI-compatible API**, enter the endpoint and model ID. HTTPS endpoints accept a key stored in the system keychain. Local HTTP endpoints can run without a key.
+3. Select **New chat**. Use **Shift+Tab** to cycle permissions or **Ctrl/Command+Enter** to send a message.
+
+Projects stay active when you switch folders. Restore a saved chat from the chat selector. For a read-only chat, **Reconnect** refreshes the history and attempts to acquire an available lease. **Take over this chat** explicitly takes ownership from the current writer.
+
+Desktop stores workspace settings in the system's local application data directory and writes chat history to the project's `.parley/` directory. For a Git working tree, starting the first chat adds `/.parley/` to the selected folder's `.gitignore`.
+
+Linux keychain access requires `secret-tool` from libsecret and an unlocked Secret Service collection. Windows and macOS use Credential Manager and Keychain. Set `PARLEY_TEST_KEYCHAIN=1` when running the native credential round-trip test with an unlocked keychain.

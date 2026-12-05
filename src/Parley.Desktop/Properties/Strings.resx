@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
+  <data name="AppTitle" xml:space="preserve"><value>Parley Desktop</value></data>
+  <data name="Workspace" xml:space="preserve"><value>Workspace</value></data>
+  <data name="AddProject" xml:space="preserve"><value>Add folder</value></data>
+  <data name="BackendSettings" xml:space="preserve"><value>Backend settings</value></data>
+  <data name="NewChat" xml:space="preserve"><value>New chat</value></data>
+  <data name="Send" xml:space="preserve"><value>Send</value></data>
+  <data name="CancelAction" xml:space="preserve"><value>Cancel</value></data>
+  <data name="ForceStop" xml:space="preserve"><value>Force stop</value></data>
+  <data name="Prompt" xml:space="preserve"><value>Message this project</value></data>
+  <data name="ModeHelp" xml:space="preserve"><value>Shift+Tab cycles permission modes. Full-auto requires a verified worktree.</value></data>
+  <data name="Permissions" xml:space="preserve"><value>Permission mode</value></data>
+  <data name="Conversations" xml:space="preserve"><value>Saved chats</value></data>
+  <data name="ChooseProject" xml:space="preserve"><value>Choose a project folder</value></data>
+  <data name="EmptyWorkspace" xml:space="preserve"><value>Add a folder to start working with Parley.</value></data>
+  <data name="EmptyProject" xml:space="preserve"><value>Start a chat in this project.</value></data>
+  <data name="WorkspaceFailure" xml:space="preserve"><value>Parley could not open or save the workspace. Check the folder and its permissions.</value></data>
+  <data name="LeaseLost" xml:space="preserve"><value>This chat has lost write access. Reconnect to refresh its history and ownership.</value></data>
+  <data name="ReadOnly" xml:space="preserve"><value>Another window owns this project's session. History is read-only.</value></data>
+  <data name="Reconnect" xml:space="preserve"><value>Reconnect</value></data>
+  <data name="Takeover" xml:space="preserve"><value>Take over this chat</value></data>
+  <data name="ModeManual" xml:space="preserve"><value>Manual</value></data>
+  <data name="ModeAcceptEdits" xml:space="preserve"><value>Accept Edits</value></data>
+  <data name="ModePlan" xml:space="preserve"><value>Plan</value></data>
+  <data name="StatusIdle" xml:space="preserve"><value>Idle</value></data>
+  <data name="StatusRunning" xml:space="preserve"><value>Running</value></data>
+  <data name="StatusNeedsInput" xml:space="preserve"><value>Needs input</value></data>
+  <data name="StatusStalled" xml:space="preserve"><value>Stalled</value></data>
+  <data name="StatusRateLimited" xml:space="preserve"><value>Rate limited</value></data>
+  <data name="StatusError" xml:space="preserve"><value>Error</value></data>
+  <data name="SpeakerUser" xml:space="preserve"><value>You</value></data>
+  <data name="SpeakerParley" xml:space="preserve"><value>Parley</value></data>
+  <data name="SpeakerNotice" xml:space="preserve"><value>Notice</value></data>
+  <data name="SpeakerError" xml:space="preserve"><value>Error</value></data>
+  <data name="TurnFailed" xml:space="preserve"><value>The turn could not finish.</value></data>
+  <data name="TurnErrorCode" xml:space="preserve"><value>The turn could not finish ({0}).</value></data>
+  <data name="ReviewPlan" xml:space="preserve"><value>Review the plan</value></data>
+  <data name="ApproveTool" xml:space="preserve"><value>Allow {0}?</value></data>
+  <data name="AnswerRequired" xml:space="preserve"><value>Answer each question before sending.</value></data>
+  <data name="AnswerPrompt" xml:space="preserve"><value>Choose or enter an answer</value></data>
+  <data name="Deny" xml:space="preserve"><value>Deny</value></data>
+  <data name="Approve" xml:space="preserve"><value>Approve</value></data>
+  <data name="Answer" xml:space="preserve"><value>Send answer</value></data>
+  <data name="BackendLabel" xml:space="preserve"><value>Backend</value></data>
+  <data name="BackendClaude" xml:space="preserve"><value>Claude Code</value></data>
+  <data name="BackendCodex" xml:space="preserve"><value>Codex</value></data>
+  <data name="BackendOpenAi" xml:space="preserve"><value>OpenAI-compatible API</value></data>
+  <data name="BackendNone" xml:space="preserve"><value>Choose a backend</value></data>
+  <data name="ExecutablePath" xml:space="preserve"><value>CLI executable (optional absolute path)</value></data>
+  <data name="ApiEndpoint" xml:space="preserve"><value>Endpoint URL</value></data>
+  <data name="ApiModel" xml:space="preserve"><value>Model ID</value></data>
+  <data name="ApiKey" xml:space="preserve"><value>API key</value></data>
+  <data name="RemoveKey" xml:space="preserve"><value>Remove this key from the system keychain</value></data>
+  <data name="NewKeyHint" xml:space="preserve"><value>The key is saved in the system keychain. A local endpoint can run without a key.</value></data>
+  <data name="KeepKeyHint" xml:space="preserve"><value>A key is referenced for this endpoint. Leave the field blank to keep it.</value></data>
+  <data name="Save" xml:space="preserve"><value>Save</value></data>
+  <data name="ClaudeLoginHint" xml:space="preserve"><value>Sign in with Claude Code CLI before starting a chat.</value></data>
+  <data name="CodexLoginHint" xml:space="preserve"><value>Sign in with Codex CLI before starting a chat.</value></data>
+  <data name="InvalidExecutable" xml:space="preserve"><value>Choose an existing executable using an absolute path.</value></data>
+  <data name="KeychainUnavailable" xml:space="preserve"><value>The system keychain is unavailable or the credential could not be saved.</value></data>
+  <data name="InvalidEndpoint" xml:space="preserve"><value>Use an HTTPS URL or a local HTTP URL without credentials, a query or a fragment.</value></data>
+  <data name="ModelRequired" xml:space="preserve"><value>Enter a model ID.</value></data>
+  <data name="KeyRequiresHttps" xml:space="preserve"><value>Use HTTPS to send an API key.</value></data>
+  <data name="ClaudeCliMissing" xml:space="preserve"><value>Claude Code CLI was not found. Install it or set its executable path in backend settings.</value></data>
+  <data name="CodexCliMissing" xml:space="preserve"><value>Codex CLI was not found. Install it or set its executable path in backend settings.</value></data>
+  <data name="ClaudeNeedsLogin" xml:space="preserve"><value>Sign in with Claude Code CLI, then retry.</value></data>
+  <data name="CodexNeedsLogin" xml:space="preserve"><value>Run codex login, then retry.</value></data>
+  <data name="OpenAiCredentialsMissing" xml:space="preserve"><value>Save the OpenAI API key in backend settings, then retry.</value></data>
+</root>

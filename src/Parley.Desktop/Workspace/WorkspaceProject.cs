@@ -1,0 +1,43 @@
+namespace Parley.Desktop.Workspace;
+
+internal sealed record WorkspaceProject(string Root, BackendProfile Profile)
+{
+    public Guid? SelectedSession { get; init; }
+    public IReadOnlyList<SavedSession> Sessions { get; init; } = [];
+
+    public string Name
+    {
+        get
+        {
+            var name = Path.GetFileName(Root);
+            return string.IsNullOrEmpty(name) ? Root : name;
+        }
+    }
+
+    internal WorkspaceProject ChangeProfile(BackendProfile profile)
+    {
+        var updated = Sessions.Select(session => UpdateSession(session, profile)).ToArray();
+        return this with { Profile = profile, Sessions = updated };
+    }
+
+    private static SavedSession UpdateSession(SavedSession session, BackendProfile profile)
+    {
+        var previous = session.Profile;
+        if (previous.Kind != profile.Kind)
+        {
+            return session;
+        }
+
+        if (profile.Kind == BackendKind.OpenAi)
+        {
+            if (!string.Equals(previous.Endpoint, profile.Endpoint, StringComparison.Ordinal))
+            {
+                return session;
+            }
+
+            profile = previous with { SecretReference = profile.SecretReference };
+        }
+
+        return session with { Profile = profile };
+    }
+}
