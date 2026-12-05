@@ -1,0 +1,293 @@
+name: release
+
+on:
+  pull_request:
+    types: [closed]
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: release
+  queue: max
+
+jobs:
+  prepare:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/develop') ||
+      (github.event_name == 'pull_request' && github.event.pull_request.merged &&
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       (startsWith(github.head_ref, 'release/') || startsWith(github.head_ref, 'hotfix/')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      channel: ${{ steps.version.outputs.channel }}
+      sha: ${{ steps.version.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v6.0.3
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
+          persist-credentials: false
+
+      - name: Check Desktop release inputs
+        run: bash .github/release-tools/check-inputs.sh
+
+      - name: Read release version
+        id: version
+        run: |
+          version=$(sed -n 's:.*<Version>\([^<]*\)</Version>.*:\1:p' Directory.Build.props)
+          if [[ ! "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::Expected one major.minor.patch version in Directory.Build.props."
+            exit 1
+          fi
+
+          channel=stable
+          branch=master
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            IFS=. read -r major minor patch <<< "$version"
+            version="$major.$minor.$((patch + 1))-beta.$GITHUB_RUN_NUMBER"
+            channel=beta
+            branch=develop
+          elif [[ "${HEAD_REF#*/}" != "$version" ]]; then
+            echo "::error::The version in Directory.Build.props must match the release branch."
+            exit 1
+          fi
+
+          {
+            echo "version=$version"
+            echo "channel=$channel"
+            echo "branch=$branch"
+            echo "sha=$(git rev-parse HEAD)"
+          } >> "$GITHUB_OUTPUT"
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+
+      - name: Wait for CI on the release commit
+        run: |
+          for _ in {1..150}; do
+            if run=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml \
+              --branch "$BRANCH" --commit "$SHA" --event push --limit 1 \
+              --json status,conclusion --jq '.[0] // empty') &&
+              [[ $(jq -r .status <<< "$run") == completed ]]; then
+              conclusion=$(jq -r .conclusion <<< "$run")
+              if [[ "$conclusion" == success ]]; then
+                exit 0
+              fi
+              echo "::error::CI finished with $conclusion for $SHA."
+              exit 1
+            fi
+            sleep 10
+          done
+          echo "::error::No completed CI push run found on $BRANCH for $SHA."
+          exit 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.version.outputs.sha }}
+          BRANCH: ${{ steps.version.outputs.branch }}
+
+  pack:
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: win-x64
+            os: windows-2025
+            icon: ico
+            executable: Parley.Desktop.exe
+            installer: Setup.exe
+          - rid: win-arm64
+            os: windows-11-arm
+            icon: ico
+            executable: Parley.Desktop.exe
+            installer: Setup.exe
+          - rid: osx-x64
+            os: macos-15-intel
+            icon: icns
+            executable: Parley.Desktop
+            installer: pkg
+          - rid: osx-arm64
+            os: macos-15
+            icon: icns
+            executable: Parley.Desktop
+            installer: pkg
+          - rid: linux-x64
+            os: ubuntu-24.04
+            icon: png
+            executable: Parley.Desktop
+            installer: AppImage
+          - rid: linux-arm64
+            os: ubuntu-24.04-arm
+            icon: png
+            executable: Parley.Desktop
+            installer: AppImage
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      RID: ${{ matrix.rid }}
+      ICON: ${{ matrix.icon }}
+      MAIN_EXE: ${{ matrix.executable }}
+      INSTALLER: ${{ matrix.installer }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+      CHANNEL: ${{ matrix.rid }}-${{ needs.prepare.outputs.channel }}
+    steps:
+      - uses: actions/checkout@v6.0.3
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Publish and package Desktop
+        run: |
+          dotnet publish src/Parley.Desktop/Parley.Desktop.csproj --configuration Release \
+            --runtime "$RID" --self-contained true -p:Version="$VERSION" --output publish
+          test -s "publish/$MAIN_EXE"
+          dotnet tool install vpk --version 1.2.161 --tool-path .vpk
+          ./.vpk/vpk pack --packId "Parley.Desktop-$RID" --packTitle "Parley Desktop" \
+            --packVersion "$VERSION" --packDir publish --mainExe "$MAIN_EXE" \
+            --runtime "$RID" --channel "$CHANNEL" --icon "packaging/Parley.Desktop.$ICON" --outputDir packages
+
+      - name: Verify and stage release files
+        run: bash .github/release-tools/stage-assets.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.rid }}
+          path: dist/
+          if-no-files-found: error
+          overwrite: true
+
+  publish:
+    needs: [prepare, pack]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: desktop-*
+          path: dist
+
+      - name: Publish GitHub Release
+        run: |
+          assets=()
+          for rid in win-x64 win-arm64 osx-x64 osx-arm64 linux-x64 linux-arm64; do
+            dir="dist/desktop-$rid"
+            files=("$dir"/*)
+            if [[ ${#files[@]} != 3 ]]; then
+              echo "::error::Expected three release files for $rid."
+              exit 1
+            fi
+            for asset in "${files[@]}"; do
+              test -f "$asset" && test -s "$asset" || exit 1
+              assets+=("$asset")
+            done
+          done
+          names=$(printf '%s\n' "${assets[@]##*/}" | LC_ALL=C sort)
+          if [[ $(printf '%s\n' "$names" | uniq | wc -l) -ne ${#assets[@]} ]]; then
+            echo "::error::Release asset names must be unique across platforms."
+            exit 1
+          fi
+          expected=$(jq -Rn '[inputs] | sort' <<< "$names")
+
+          prerelease=false
+          latest=true
+          if [[ "$CHANNEL" == beta ]]; then
+            prerelease=true
+            latest=false
+          fi
+
+          tag_sha=
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$VERSION" >/dev/null 2>tag-error; then
+            tag_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/tags/$VERSION" --jq .sha)
+            if [[ "$tag_sha" != "$SHA" ]]; then
+              echo "::error::Tag $VERSION points to $tag_sha instead of $SHA."
+              exit 1
+            fi
+          elif ! grep -q '(HTTP 404)' tag-error; then
+            cat tag-error >&2
+            exit 1
+          fi
+
+          if release=$(gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" \
+              --json isDraft,isPrerelease,targetCommitish,assets 2>release-error); then
+            if [[ "$(jq -r .isDraft <<< "$release")" == false ]]; then
+              if [[ "$tag_sha" == "$SHA" ]] &&
+                jq -e --argjson expected "$expected" --argjson pre "$prerelease" \
+                  '.isPrerelease == $pre and all(.assets[]; .size > 0) and ([.assets[].name] | sort) == $expected' \
+                  <<< "$release" >/dev/null; then
+                echo "Release $VERSION already published."
+                exit 0
+              fi
+              echo "::error::Existing release $VERSION does not match the expected tag, channel and files."
+              exit 1
+            fi
+            if [[ "$(jq -r .targetCommitish <<< "$release")" != "$SHA" ]]; then
+              echo "::error::Draft release $VERSION targets a different commit."
+              exit 1
+            fi
+          elif grep -Fxq 'release not found' release-error; then
+            gh release create "$VERSION" --repo "$GITHUB_REPOSITORY" --draft \
+              --target "$SHA" --title "$VERSION" --generate-notes --prerelease="$prerelease"
+          else
+            cat release-error >&2
+            exit 1
+          fi
+          gh release upload "$VERSION" "${assets[@]}" --clobber --repo "$GITHUB_REPOSITORY"
+          gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" --json assets |
+            jq -e --argjson expected "$expected" \
+              'all(.assets[]; .size > 0) and ([.assets[].name] | sort) == $expected' >/dev/null
+          gh release edit "$VERSION" --draft=false --prerelease="$prerelease" \
+            --latest="$latest" --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          CHANNEL: ${{ needs.prepare.outputs.channel }}
+          SHA: ${{ needs.prepare.outputs.sha }}
+
+  back-merge:
+    needs: [prepare, publish]
+    if: needs.prepare.outputs.channel == 'stable'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Merge the released commit into develop
+        run: |
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo "::error::Set the RELEASE_TOKEN repository secret."
+            exit 1
+          fi
+          if gh api "repos/$GITHUB_REPOSITORY/merges" \
+              -f base=develop -f "head=$SHA" \
+              -f "commit_message=merged release $VERSION into develop" >/dev/null 2>merge-error; then
+            exit 0
+          fi
+          if ! grep -q '(HTTP 409)' merge-error; then
+            cat merge-error >&2
+            exit 1
+          fi
+
+          pr_url=$(gh pr list --repo "$GITHUB_REPOSITORY" --base develop --head master \
+            --json url --jq '.[0].url // empty')
+          if [[ -z "$pr_url" ]]; then
+            pr_url=$(gh pr create --repo "$GITHUB_REPOSITORY" --base develop --head master \
+              --title "merged release $VERSION into develop" \
+              --body "Resolve conflicts from merging master back into develop after release $VERSION.")
+          fi
+          echo "::warning::Back-merge conflicts, resolve $pr_url."
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          SHA: ${{ needs.prepare.outputs.sha }}
