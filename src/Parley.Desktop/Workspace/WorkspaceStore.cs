@@ -1,0 +1,86 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Parley.Core;
+
+namespace Parley.Desktop.Workspace;
+
+internal sealed class WorkspaceStore(string directory, ISessionFileLocks locks)
+{
+    private static readonly JsonSerializerOptions Options = new()
+    {
+        WriteIndented = true,
+        Converters = { new JsonStringEnumConverter(allowIntegerValues: false) }
+    };
+
+    private readonly string _path = Path.Combine(directory, "workspace.json");
+    private readonly string _lockPath = Path.Combine(directory, "workspace.lock");
+
+    internal async Task<WorkspaceState> ReadAsync(CancellationToken token)
+    {
+        try
+        {
+            await using var input = new FileStream(_path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete,
+                4096, useAsync: true);
+            return await JsonSerializer.DeserializeAsync<WorkspaceState>(input, Options, token)
+                ?? throw new InvalidDataException("The workspace settings are empty.");
+        }
+        catch (FileNotFoundException)
+        {
+            return new WorkspaceState();
+        }
+        catch (DirectoryNotFoundException)
+        {
+            return new WorkspaceState();
+        }
+    }
+
+    internal async Task<WorkspaceState> UpdateAsync(Func<WorkspaceState, WorkspaceState> update, CancellationToken token)
+    {
+        Directory.CreateDirectory(directory);
+        using var gate = await AcquireAsync(token);
+        var current = await ReadAsync(token);
+        var changed = update(current);
+        var temporary = _path + "." + Guid.NewGuid().ToString("N");
+        try
+        {
+            await using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None,
+                4096, useAsync: true))
+            {
+                await JsonSerializer.SerializeAsync(output, changed, Options, token);
+                output.Flush(flushToDisk: true);
+            }
+
+            token.ThrowIfCancellationRequested();
+            File.Move(temporary, _path, overwrite: true);
+            return changed;
+        }
+        finally
+        {
+            File.Delete(temporary);
+        }
+    }
+
+    private async Task<IDisposable> AcquireAsync(CancellationToken token)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(5));
+        try
+        {
+            while (true)
+            {
+                timeout.Token.ThrowIfCancellationRequested();
+                var gate = locks.TryAcquire(_lockPath);
+                if (gate is not null)
+                {
+                    return gate;
+                }
+
+                await Task.Delay(30, timeout.Token);
+            }
+        }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested)
+        {
+            throw new IOException("The workspace settings are locked.");
+        }
+    }
+}
