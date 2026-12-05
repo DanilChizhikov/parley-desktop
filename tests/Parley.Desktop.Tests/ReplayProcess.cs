@@ -43,17 +43,22 @@ internal sealed class ReplayProcess(Func<JsonObject, IReadOnlyList<string>> resp
     public async ValueTask DisposeAsync()
     {
         _client?.Dispose();
-        _server?.Dispose();
-        if (_replay is not null)
+        try
         {
-            await _replay;
+            if (_replay is not null)
+            {
+                await _replay;
+            }
+        }
+        finally
+        {
+            _server?.Dispose();
         }
     }
 
     private async Task RespondAsync(Stream pipe)
     {
         using var reader = new StreamReader(pipe, leaveOpen: true);
-        using var writer = new StreamWriter(pipe, new UTF8Encoding(false), leaveOpen: true) { AutoFlush = true };
         try
         {
             while (await reader.ReadLineAsync() is { } line)
@@ -62,7 +67,8 @@ internal sealed class ReplayProcess(Func<JsonObject, IReadOnlyList<string>> resp
                 var responses = respond(request);
                 for (var index = 0; index < responses.Count; index++)
                 {
-                    await writer.WriteLineAsync(responses[index]);
+                    var bytes = Encoding.UTF8.GetBytes(responses[index] + "\n");
+                    await pipe.WriteAsync(bytes);
                 }
             }
         }
