@@ -1,0 +1,4 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Parley.Desktop.MainWindow"
+        Width="1100" Height="740" MinWidth="700" MinHeight="520" />

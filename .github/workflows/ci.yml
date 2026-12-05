@@ -10,27 +10,33 @@ permissions:
 
 jobs:
   build-and-test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6.0.3
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Download Parley Core
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force .local/nuget | Out-Null
+          $package = '.local/nuget/Parley.Core.0.5.1.nupkg'
+          Invoke-WebRequest https://github.com/DanilChizhikov/parley-core/releases/download/0.5.1/Parley.Core.0.5.1.nupkg -OutFile $package
+          if ((Get-FileHash $package).Hash -ne '96b1f27b4d5ad5c0f7ffb4df6afe26b8af4aa3edb8376044535cf94baca9331f') {
+            throw 'Parley Core package checksum mismatch'
+          }
+      - name: Build
+        run: dotnet build Parley.slnx --configuration Release
+      - name: Test
+        run: dotnet test Parley.slnx --configuration Release --no-build
+  issue-status:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6.0.3
-      - name: Check for Desktop solution
-        id: solution
-        run: |
-          if [[ -f Parley.slnx ]]; then
-            echo "present=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "Desktop build and tests are pending until Parley.slnx is added." >> "$GITHUB_STEP_SUMMARY"
-          fi
-      - uses: actions/setup-dotnet@v4
-        if: steps.solution.outputs.present == 'true'
-        with:
-          dotnet-version: '10.0.x'
-      - name: Build
-        if: steps.solution.outputs.present == 'true'
-        run: dotnet build Parley.slnx --configuration Release
-      - name: Test
-        if: steps.solution.outputs.present == 'true'
-        run: dotnet test Parley.slnx --configuration Release --no-build
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
