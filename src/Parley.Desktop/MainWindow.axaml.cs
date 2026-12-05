@@ -1,13 +1,600 @@
+using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Platform.Storage;
+using Avalonia.Threading;
+using Parley.Core;
+using Parley.Desktop.Chat;
+using Parley.Desktop.Infrastructure;
 using Parley.Desktop.Properties;
+using Parley.Desktop.Settings;
+using Parley.Desktop.Workspace;
 
 namespace Parley.Desktop;
 
 public sealed partial class MainWindow : Window
 {
+    private static readonly PermissionMode[] Modes = [PermissionMode.Manual, PermissionMode.AcceptEdits, PermissionMode.Plan];
+
+    private readonly CancellationTokenSource _lifetime = new();
+    private readonly Dictionary<string, ProjectChat> _chats = new(WorkspacePaths.Comparer);
+    private readonly Dictionary<string, ToggleButton> _rows = new(WorkspacePaths.Comparer);
+    private readonly OperatingSystemSessionFileLocks _locks = new();
+    private readonly WorkspaceStore _store;
+    private readonly HttpClient _http;
+    private readonly BackendFactory _backend;
+    private readonly BackendSettings _settings;
+    private WorkspaceState _workspace = new();
+    private ChatTranscript? _shownTranscript;
+    private ProjectChat? _shownChat;
+    private PendingApproval? _shownApproval;
+    private TextBlock? _lastMessage;
+    private int _shownLines;
+    private bool _working;
+    private bool _rendering;
+    private bool _closing;
+    private bool _closed;
+
+    private WorkspaceProject? Project => _workspace.SelectedProject is { } root ? _workspace.Find(root) : null;
+    private ProjectChat? Chat => Project is { } project ? _chats.GetValueOrDefault(project.Root) : null;
+
     public MainWindow()
     {
         InitializeComponent();
+        var directory = WorkspacePaths.SettingsDirectory();
+        _store = new WorkspaceStore(directory, _locks);
+        var handler = new HttpClientHandler { AllowAutoRedirect = false };
+        _http = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
+        var processes = new DesktopProcessRunner();
+        var secrets = OsSecretStore.Create(processes);
+        _backend = new BackendFactory(processes, _http, secrets);
+        _settings = new BackendSettings(secrets);
+        Localize();
+        ProjectRows.IsEnabled = false;
+        Opened += OnOpened;
+        Closing += OnClosing;
+        AddProjectButton.Click += (_, _) => RunAsync(AddProjectAsync);
+        SettingsButton.Click += (_, _) => RunAsync(EditSettingsAsync);
+        NewChatButton.Click += (_, _) => RunAsync(NewSessionAsync);
+        SessionPicker.SelectionChanged += OnSessionChanged;
+        ModePicker.SelectionChanged += OnModeChanged;
+        SendButton.Click += (_, _) => Send();
+        CancelTurnButton.Click += (_, _) => Chat?.Cancel(false);
+        ForceStopButton.Click += (_, _) => Chat?.Cancel(true);
+        AddHandler(KeyDownEvent, OnShortcut, RoutingStrategies.Tunnel);
+        RenderWorkspace();
+    }
+
+    private void Localize()
+    {
         Title = UiText.Get("AppTitle");
+        WorkspaceHeading.Text = UiText.Get("Workspace");
+        AddProjectButton.Content = UiText.Get("AddProject");
+        SettingsButton.Content = UiText.Get("BackendSettings");
+        NewChatButton.Content = UiText.Get("NewChat");
+        SendButton.Content = UiText.Get("Send");
+        CancelTurnButton.Content = UiText.Get("CancelAction");
+        ForceStopButton.Content = UiText.Get("ForceStop");
+        PromptInput.PlaceholderText = UiText.Get("Prompt");
+        ModePicker.ItemsSource = Modes.Select(mode => UiText.Get("Mode" + mode)).ToArray();
+        ToolTip.SetTip(ModePicker, UiText.Get("ModeHelp"));
+        AutomationProperties.SetName(ModePicker, UiText.Get("Permissions"));
+        AutomationProperties.SetName(SessionPicker, UiText.Get("Conversations"));
+        AutomationProperties.SetName(PromptInput, UiText.Get("Prompt"));
+    }
+
+    private void OnOpened(object? sender, EventArgs args) => RunAsync(LoadAsync);
+
+    private async Task LoadAsync()
+    {
+        _workspace = await _store.ReadAsync(_lifetime.Token);
+        await LoadChatAsync(Project);
+    }
+
+    private async Task AddProjectAsync()
+    {
+        var options = new FolderPickerOpenOptions { Title = UiText.Get("ChooseProject"), AllowMultiple = false };
+        var folders = await StorageProvider.OpenFolderPickerAsync(options);
+        var path = folders.FirstOrDefault()?.TryGetLocalPath();
+        if (path is null)
+        {
+            return;
+        }
+
+        var root = WorkspacePaths.Normalize(path);
+        if (_workspace.Find(root) is { } existing)
+        {
+            await SelectProjectAsync(existing.Root);
+            return;
+        }
+
+        if (!Directory.Exists(root))
+        {
+            throw new DirectoryNotFoundException();
+        }
+
+        var initial = new BackendProfile(BackendKind.None);
+        var project = new WorkspaceProject(root, initial);
+        var dialog = new BackendSettingsDialog(_settings, project);
+        var profile = await dialog.ShowDialog<BackendProfile?>(this);
+        if (profile is null)
+        {
+            return;
+        }
+
+        project = project with { Profile = profile };
+        _workspace = await _store.UpdateAsync(state =>
+        {
+            var added = state.Find(root) is null ? state.Put(project) : state;
+            return added with { SelectedProject = root };
+        }, _lifetime.Token);
+        await LoadChatAsync(Project);
+    }
+
+    private async Task EditSettingsAsync()
+    {
+        if (Project is not { } project || Chat is { IsRunning: true })
+        {
+            return;
+        }
+
+        var dialog = new BackendSettingsDialog(_settings, project);
+        var profile = await dialog.ShowDialog<BackendProfile?>(this);
+        if (profile is not null)
+        {
+            await UpdateProjectAsync(project.Root, current => current.ChangeProfile(profile));
+            if (Project is { } changed && Chat is { } chat)
+            {
+                var active = changed.Sessions.FirstOrDefault(session => session.Id == chat.Session.Id);
+                if (active is not null)
+                {
+                    await chat.ReloadProfileAsync(active.Profile);
+                }
+            }
+        }
+    }
+
+    private async Task SelectProjectAsync(string root)
+    {
+        _workspace = await _store.UpdateAsync(state => state with { SelectedProject = root }, _lifetime.Token);
+        await LoadChatAsync(Project);
+    }
+
+    private async Task NewSessionAsync()
+    {
+        if (Project is not { } project || Chat is { IsRunning: true } or { IsWritable: false })
+        {
+            return;
+        }
+
+        var persistence = new ChatPersistence(project.Root, _locks);
+        var saved = await persistence.CreateAsync(project.Profile, _lifetime.Token);
+        await UpdateProjectAsync(project.Root, current => current with
+        {
+            Sessions = current.Sessions.Append(saved).ToArray(),
+            SelectedSession = saved.Id
+        });
+        await LoadChatAsync(Project);
+    }
+
+    private async Task LoadChatAsync(WorkspaceProject? project)
+    {
+        if (project?.SelectedSession is not { } id)
+        {
+            return;
+        }
+
+        var saved = project.Sessions.FirstOrDefault(session => session.Id == id);
+        if (saved is null)
+        {
+            return;
+        }
+
+        if (_chats.TryGetValue(project.Root, out var previous))
+        {
+            if (previous.Session.Id == saved.Id || previous.IsRunning)
+            {
+                return;
+            }
+
+            _chats.Remove(project.Root);
+            previous.Changed -= OnChatChanged;
+            await previous.DisposeAsync();
+        }
+
+        var persistence = new ChatPersistence(project.Root, _locks);
+        var access = await persistence.AcquireAsync(saved, _lifetime.Token);
+        var context = (project.Root, saved, persistence);
+        var chat = new ProjectChat(context, access, _backend.Create);
+        _chats.Add(project.Root, chat);
+        chat.Changed += OnChatChanged;
+        try
+        {
+            await chat.RefreshHistoryAsync(_lifetime.Token);
+        }
+        catch
+        {
+            _chats.Remove(project.Root);
+            chat.Changed -= OnChatChanged;
+            await chat.DisposeAsync();
+            throw;
+        }
+    }
+
+    private async Task UpdateProjectAsync(string root, Func<WorkspaceProject, WorkspaceProject> update)
+    {
+        var selected = _workspace.SelectedProject;
+        var updated = await _store.UpdateAsync(state =>
+        {
+            var current = state.Find(root);
+            return current is null ? state : state.Put(update(current));
+        }, _lifetime.Token);
+        _workspace = updated with { SelectedProject = selected };
+    }
+
+    private void OnSessionChanged(object? sender, SelectionChangedEventArgs args)
+    {
+        if (_working || _rendering || Project is not { } project || Chat is { IsRunning: true })
+        {
+            return;
+        }
+
+        var index = SessionPicker.SelectedIndex;
+        if (index < 0 || index >= project.Sessions.Count)
+        {
+            return;
+        }
+
+        var id = project.Sessions[index].Id;
+        RunAsync(async () =>
+        {
+            await UpdateProjectAsync(project.Root, current => current with { SelectedSession = id });
+            await LoadChatAsync(Project);
+        });
+    }
+
+    private void OnModeChanged(object? sender, SelectionChangedEventArgs args)
+    {
+        var index = ModePicker.SelectedIndex;
+        if (!_rendering && !_working && index >= 0 && index < Modes.Length)
+        {
+            ChangeMode(Modes[index]);
+        }
+    }
+
+    private void OnShortcut(object? sender, KeyEventArgs args)
+    {
+        if (args.Key == Key.Tab && args.KeyModifiers == KeyModifiers.Shift &&
+            !_working && Chat is { IsWritable: true, IsRunning: false } chat)
+        {
+            var current = Array.IndexOf(Modes, chat.Session.Mode);
+            var next = Modes[(current + 1) % Modes.Length];
+            ChangeMode(next);
+            args.Handled = true;
+        }
+        else if (args.Key == Key.Enter && (args.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta) &&
+            PromptInput.IsFocused)
+        {
+            Send();
+            args.Handled = true;
+        }
+    }
+
+    private void ChangeMode(PermissionMode mode)
+    {
+        if (Chat is not { IsWritable: true, IsRunning: false } chat)
+        {
+            return;
+        }
+
+        RunAsync(async () =>
+        {
+            await UpdateProjectAsync(chat.Root, project =>
+            {
+                var sessions = project.Sessions.Select(session => session.Id == chat.Session.Id ? session with { Mode = mode } : session);
+                return project with { Sessions = sessions.ToArray() };
+            });
+            chat.SetMode(mode);
+        });
+    }
+
+    private void Send()
+    {
+        if (!_working && !_closing && Chat is { } chat && PromptInput.Text is { } text && chat.Start(text, _lifetime.Token))
+        {
+            PromptInput.Text = null;
+        }
+    }
+
+    private async void RunAsync(Func<Task> operation)
+    {
+        if (_working || _closing)
+        {
+            return;
+        }
+
+        _working = true;
+        WorkspaceError.IsVisible = false;
+        RenderChat();
+        try
+        {
+            await operation();
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
+        {
+        }
+        catch (Exception)
+        {
+            WorkspaceError.Text = UiText.Get("WorkspaceFailure");
+            WorkspaceError.IsVisible = true;
+        }
+        finally
+        {
+            _working = false;
+            if (!_closing)
+            {
+                RenderWorkspace();
+            }
+        }
+    }
+
+    private void RenderWorkspace()
+    {
+        ProjectRows.Children.Clear();
+        _rows.Clear();
+        for (var index = 0; index < _workspace.Projects.Count; index++)
+        {
+            var project = _workspace.Projects[index];
+            var row = new ToggleButton
+            {
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Left,
+                IsChecked = WorkspacePaths.Equal(project.Root, _workspace.SelectedProject)
+            };
+            row.Click += (_, _) => RunAsync(() => SelectProjectAsync(project.Root));
+            ToolTip.SetTip(row, project.Root);
+            ProjectRows.Children.Add(row);
+            _rows.Add(project.Root, row);
+            RenderRow(project, row);
+        }
+
+        ProjectRows.IsEnabled = !_working;
+        RenderChat();
+    }
+
+    private void RenderRow(WorkspaceProject project, ToggleButton row)
+    {
+        var chat = _chats.GetValueOrDefault(project.Root);
+        var status = UiText.Get("Status" + (chat?.Status ?? ProjectStatus.Idle));
+        var saved = project.Sessions.FirstOrDefault(session => session.Id == project.SelectedSession);
+        var mode = chat?.Session.Mode ?? saved?.Mode ?? PermissionMode.Manual;
+        var badge = status + "  ·  " + UiText.Get("Mode" + mode);
+        if (row.Content is not StackPanel panel)
+        {
+            panel = new StackPanel { Spacing = 3 };
+            var name = new TextBlock { Text = project.Name, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
+            panel.Children.Add(name);
+            panel.Children.Add(new TextBlock { FontSize = 11, Opacity = 0.78, TextTrimming = TextTrimming.CharacterEllipsis });
+            row.Content = panel;
+        }
+
+        ((TextBlock)panel.Children[1]).Text = badge;
+    }
+
+    private void OnChatChanged(ProjectChat chat)
+    {
+        if (_closing)
+        {
+            return;
+        }
+
+        if (_workspace.Find(chat.Root) is { } project && _rows.TryGetValue(chat.Root, out var row))
+        {
+            RenderRow(project, row);
+        }
+
+        if (ReferenceEquals(chat, Chat))
+        {
+            RenderChat();
+        }
+    }
+
+    private void RenderChat()
+    {
+        var project = Project;
+        var chat = Chat;
+        _rendering = true;
+        try
+        {
+            ProjectTitle.Text = project?.Name ?? UiText.Get("Workspace");
+            ProjectLocation.Text = project?.Root;
+            EmptyState.Text = UiText.Get(project is null ? "EmptyWorkspace" : "EmptyProject");
+            EmptyState.IsVisible = chat is null;
+            ChatPane.IsVisible = chat is not null;
+            AddProjectButton.IsEnabled = !_working;
+            ProjectRows.IsEnabled = !_working;
+            SettingsButton.IsVisible = project is not null;
+            SettingsButton.IsEnabled = !_working && chat is not { IsRunning: true };
+            NewChatButton.IsVisible = project is not null;
+            NewChatButton.IsEnabled = !_working && chat is not ({ IsRunning: true } or { IsWritable: false });
+            if (!ReferenceEquals(chat, _shownChat))
+            {
+                if (_shownChat is not null)
+                {
+                    _shownChat.Draft = PromptInput.Text;
+                }
+
+                PromptInput.Text = chat?.Draft;
+                _shownChat = chat;
+            }
+
+            if (project is null || chat is null)
+            {
+                RenderTranscript(null);
+                return;
+            }
+
+            UpdateChatControls(project, chat);
+            RenderTranscript(chat.Transcript);
+            RenderInteraction(chat);
+        }
+        finally
+        {
+            _rendering = false;
+        }
+    }
+
+    private void UpdateChatControls(WorkspaceProject project, ProjectChat chat)
+    {
+        var previous = SessionPicker.ItemsSource as string[];
+        var matching = previous?.Length == project.Sessions.Count && ReferenceEquals(_shownTranscript, chat.Transcript);
+        if (!matching)
+        {
+            SessionPicker.ItemsSource = project.Sessions.Select(SessionLabel).ToArray();
+        }
+
+        for (var index = 0; index < project.Sessions.Count; index++)
+        {
+            if (project.Sessions[index].Id == chat.Session.Id)
+            {
+                SessionPicker.SelectedIndex = index;
+                break;
+            }
+        }
+
+        var editable = !_working && chat.IsWritable && !chat.IsRunning;
+        SessionPicker.IsEnabled = !_working && !chat.IsRunning;
+        ModePicker.SelectedIndex = Array.IndexOf(Modes, chat.Session.Mode);
+        ModePicker.IsEnabled = editable;
+        PromptInput.IsEnabled = editable;
+        SendButton.IsVisible = !chat.IsRunning;
+        SendButton.IsEnabled = editable;
+        CancelTurnButton.IsVisible = chat.IsRunning;
+        ForceStopButton.IsVisible = chat.IsRunning;
+    }
+
+    private static string SessionLabel(SavedSession saved)
+    {
+        var backend = BackendSettingsDialog.BackendName(saved.Profile.Kind);
+        return backend + "  ·  " + saved.CreatedAt.ToLocalTime().ToString("g");
+    }
+
+    private void RenderInteraction(ProjectChat chat)
+    {
+        if (chat.Approval is { } approval)
+        {
+            if (!ReferenceEquals(approval, _shownApproval))
+            {
+                Interaction.Children.Clear();
+                var panel = new ApprovalPanel(approval);
+                Interaction.Children.Add(panel);
+                _shownApproval = approval;
+            }
+
+            return;
+        }
+
+        Interaction.Children.Clear();
+        _shownApproval = null;
+        if (chat.IsWritable)
+        {
+            return;
+        }
+
+        var label = chat.BlockingLease is null ? "LeaseLost" : "ReadOnly";
+        Interaction.Children.Add(new TextBlock { Text = UiText.Get(label), TextWrapping = TextWrapping.Wrap });
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        var reconnect = new Button { Content = UiText.Get("Reconnect"), IsEnabled = !_working };
+        reconnect.Click += (_, _) => RunAsync(() => chat.ReconnectAsync(_lifetime.Token));
+        actions.Children.Add(reconnect);
+        if (chat.CanTakeOver)
+        {
+            var takeover = new Button { Content = UiText.Get("Takeover"), IsEnabled = !_working };
+            takeover.Click += (_, _) => RunAsync(() => chat.TakeoverAsync(_lifetime.Token));
+            actions.Children.Add(takeover);
+        }
+
+        Interaction.Children.Add(actions);
+    }
+
+    private void RenderTranscript(ChatTranscript? transcript)
+    {
+        var switched = !ReferenceEquals(transcript, _shownTranscript);
+        if (switched || (transcript?.Lines.Count ?? 0) < _shownLines)
+        {
+            Messages.Children.Clear();
+            _shownLines = 0;
+            _lastMessage = null;
+            _shownTranscript = transcript;
+        }
+
+        if (transcript is null)
+        {
+            return;
+        }
+
+        var follow = switched || TranscriptScroll.Offset.Y + TranscriptScroll.Viewport.Height >= TranscriptScroll.Extent.Height - 32;
+        var lines = transcript.Lines;
+        if (_shownLines > 0 && _lastMessage is not null)
+        {
+            _lastMessage.Text = lines[_shownLines - 1].Content.ToString();
+        }
+
+        for (var index = _shownLines; index < lines.Count; index++)
+        {
+            var line = lines[index];
+            var card = new StackPanel { Spacing = 5 };
+            var heading = new TextBlock { Text = line.Title, FontWeight = FontWeight.SemiBold };
+            var body = new SelectableTextBlock { Text = line.Content.ToString(), TextWrapping = TextWrapping.Wrap };
+            card.Children.Add(heading);
+            card.Children.Add(body);
+            Messages.Children.Add(card);
+            _lastMessage = body;
+        }
+
+        _shownLines = lines.Count;
+        if (follow)
+        {
+            Dispatcher.UIThread.Post(() => TranscriptScroll.ScrollToEnd(), DispatcherPriority.Background);
+        }
+    }
+
+    private async void OnClosing(object? sender, WindowClosingEventArgs args)
+    {
+        if (_closed)
+        {
+            return;
+        }
+
+        args.Cancel = true;
+        if (_closing || _working)
+        {
+            return;
+        }
+
+        _closing = true;
+        _lifetime.Cancel();
+        var disposals = _chats.Values.Select(chat => chat.DisposeAsync().AsTask()).ToArray();
+        try
+        {
+            await Task.WhenAll(disposals);
+        }
+        catch (Exception)
+        {
+            WorkspaceError.Text = UiText.Get("WorkspaceFailure");
+            WorkspaceError.IsVisible = true;
+        }
+        finally
+        {
+            _http.Dispose();
+            _lifetime.Dispose();
+            _closed = true;
+            Close();
+        }
     }
 }
