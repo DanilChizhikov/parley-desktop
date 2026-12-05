@@ -20,6 +20,7 @@
   <data name="EmptyWorkspace" xml:space="preserve"><value>Add a folder to start working with Parley.</value></data>
   <data name="EmptyProject" xml:space="preserve"><value>Start a chat in this project.</value></data>
   <data name="WorkspaceFailure" xml:space="preserve"><value>Parley could not open or save the workspace. Check the folder and its permissions.</value></data>
+  <data name="LoadingChat" xml:space="preserve"><value>Loading chat…</value></data>
   <data name="LeaseLost" xml:space="preserve"><value>This chat has lost write access. Reconnect to refresh its history and ownership.</value></data>
   <data name="ReadOnly" xml:space="preserve"><value>Another window owns this project's session. History is read-only.</value></data>
   <data name="Reconnect" xml:space="preserve"><value>Reconnect</value></data>
