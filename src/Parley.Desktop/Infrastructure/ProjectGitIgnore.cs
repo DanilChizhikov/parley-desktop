@@ -1,5 +1,6 @@
 using System.Text;
 using Parley.Core;
+using Parley.Desktop.Workspace;
 
 namespace Parley.Desktop.Infrastructure;
 
@@ -7,7 +8,7 @@ internal static class ProjectGitIgnore
 {
     private const string Rule = "/.parley/";
 
-    internal static async Task EnsureAsync(string projectRoot, CancellationToken cancellationToken)
+    internal static async Task EnsureAsync(string projectRoot, GitCommands? git, CancellationToken cancellationToken)
     {
         var root = Path.GetFullPath(projectRoot);
         if (!IsInWorkingTree(root))
@@ -16,12 +17,31 @@ internal static class ProjectGitIgnore
         }
 
         var path = Path.Combine(root, ".gitignore");
+        var rule = Rule;
+        if (git is not null)
+        {
+            if (await git.ReadAsync(root, ["check-ignore", "--no-index", "--", ".parley/"], cancellationToken) is not null)
+            {
+                return;
+            }
+
+            var worktree = await git.ReadAsync(root, ["rev-parse", "--show-toplevel"], cancellationToken);
+            var exclude = await git.ReadAsync(root, ["rev-parse", "--path-format=absolute", "--git-path", "info/exclude"], cancellationToken);
+            if (worktree is not null && exclude is not null)
+            {
+                var normalized = WorkspacePaths.Normalize(worktree.TrimEnd('\r', '\n'));
+                var relative = Path.GetRelativePath(normalized, root);
+                rule = relative == "." ? Rule : ProjectRule(relative);
+                path = exclude.TrimEnd('\r', '\n');
+            }
+        }
+
         var locks = new OperatingSystemSessionFileLocks();
         using var wait = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         wait.CancelAfter(TimeSpan.FromSeconds(5));
         try
         {
-            Directory.CreateDirectory(root);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             while (true)
             {
                 wait.Token.ThrowIfCancellationRequested();
@@ -30,7 +50,7 @@ internal static class ProjectGitIgnore
                 if (handle is not null)
                 {
                     using var file = new FileStream(handle, FileAccess.ReadWrite);
-                    AppendRule(file);
+                    AppendRule(file, rule);
                     return;
                 }
 
@@ -73,7 +93,29 @@ internal static class ProjectGitIgnore
         }
     }
 
-    private static void AppendRule(FileStream file)
+    private static string ProjectRule(string relative)
+    {
+        if (relative.Contains('\n') || relative.Contains('\r'))
+        {
+            throw new AgentBackendException("project_gitignore_unavailable", "The project path cannot be written to Git excludes.");
+        }
+
+        var pattern = new StringBuilder("/");
+        var path = relative.Replace(Path.DirectorySeparatorChar, '/');
+        for (var i = 0; i < path.Length; i++)
+        {
+            if (path[i] is '\\' or '[' or ']' or '*' or '?' or ' ')
+            {
+                pattern.Append('\\');
+            }
+
+            pattern.Append(path[i]);
+        }
+
+        return pattern.Append(Rule).ToString();
+    }
+
+    private static void AppendRule(FileStream file, string rule)
     {
         if (!file.CanSeek)
         {
@@ -92,7 +134,7 @@ internal static class ProjectGitIgnore
         for (var i = 0; i < lines.Length; i++)
         {
             var line = lines[i].TrimEnd('\r', ' ');
-            if (line is Rule or "/.parley" or ".parley/")
+            if (line == rule || (rule == Rule && line is "/.parley" or ".parley/"))
             {
                 ignored = true;
             }
@@ -109,7 +151,7 @@ internal static class ProjectGitIgnore
 
         var newline = content.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
         var separator = content.Length == 0 || content.EndsWith('\n') ? string.Empty : newline;
-        var bytes = Encoding.UTF8.GetBytes(separator + Rule + newline);
+        var bytes = Encoding.UTF8.GetBytes(separator + rule + newline);
         file.Seek(0, SeekOrigin.End);
         file.Write(bytes);
         file.Flush(flushToDisk: true);

@@ -5,12 +5,12 @@ namespace Parley.Desktop.Infrastructure;
 
 internal sealed class GitWorktrees(IProcessRunner processes, ISessionFileLocks locks)
 {
-    private readonly GitCommands _git = new(processes);
+    internal GitCommands Commands { get; } = new(processes);
 
     internal async Task<string?> TryCreateAsync(string project, Guid id, CancellationToken token)
     {
         var root = await ReadPathAsync(project, ["rev-parse", "--show-toplevel"], token);
-        if (root is null || await _git.ReadAsync(project, ["rev-parse", "--verify", "HEAD"], token) is null)
+        if (root is null || await Commands.ReadAsync(project, ["rev-parse", "--verify", "HEAD"], token) is null)
         {
             return null;
         }
@@ -33,7 +33,7 @@ internal sealed class GitWorktrees(IProcessRunner processes, ISessionFileLocks l
         var session = (id, cwd);
         try
         {
-            if (await _git.ReadAsync(root, arguments, token) is null || !await VerifyAsync(project, session, token))
+            if (await Commands.ReadAsync(root, arguments, token) is null || !await VerifyAsync(project, session, token))
             {
                 throw new AgentBackendException("worktree_create_failed", "Git could not create a verified session worktree.");
             }
@@ -80,7 +80,7 @@ internal sealed class GitWorktrees(IProcessRunner processes, ISessionFileLocks l
             return false;
         }
 
-        var list = await _git.ReadAsync(root, ["worktree", "list", "--porcelain", "-z"], token);
+        var list = await Commands.ReadAsync(root, ["worktree", "list", "--porcelain", "-z"], token);
         return list is not null && HasRegistration(list, folder, Branch(session.Id));
     }
 
@@ -111,14 +111,14 @@ internal sealed class GitWorktrees(IProcessRunner processes, ISessionFileLocks l
 
         var folder = WorktreeFolder(project, session.Id);
         string[] inspect = ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignored=matching", "--ignore-submodules=none"];
-        var status = await _git.ReadAsync(folder, inspect, token);
+        var status = await Commands.ReadAsync(folder, inspect, token);
         if (status is null || status.Length != 0)
         {
             throw new AgentBackendException("worktree_dirty", "The worktree must be clean before removal.");
         }
 
         string[] arguments = ["worktree", "remove", "--", folder];
-        if (await _git.ReadAsync(project, arguments, token) is null)
+        if (await Commands.ReadAsync(project, arguments, token) is null)
         {
             throw new AgentBackendException("worktree_remove_failed", "Git could not remove the worktree.");
         }
@@ -142,7 +142,7 @@ internal sealed class GitWorktrees(IProcessRunner processes, ISessionFileLocks l
 
     private async Task<string?> ReadPathAsync(string cwd, string[] arguments, CancellationToken token)
     {
-        var line = await _git.ReadAsync(cwd, arguments, token);
+        var line = await Commands.ReadAsync(cwd, arguments, token);
         return string.IsNullOrEmpty(line) ? null : WorkspacePaths.Normalize(line.TrimEnd('\r', '\n'));
     }
 

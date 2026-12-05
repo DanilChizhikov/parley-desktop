@@ -11,6 +11,7 @@ using Avalonia.Threading;
 using Parley.Core;
 using Parley.Core.Mcp;
 using Parley.Desktop.Chat;
+using Parley.Desktop.Files;
 using Parley.Desktop.Configuration;
 using Parley.Desktop.Infrastructure;
 using Parley.Desktop.Properties;
@@ -34,9 +35,11 @@ public sealed partial class MainWindow : Window
     private readonly BackendSettings _settings;
     private readonly ProjectConfigurations _configurations;
     private readonly GitWorktrees _worktrees;
+    private readonly WorktreeMerge _merge;
     private WorkspaceState _workspace = new();
     private ChatTranscript? _shownTranscript;
     private ProjectChat? _shownChat;
+    private IReadOnlyList<SavedSession>? _shownSessions;
     private PermissionMode[]? _shownModes;
     private PendingApproval? _shownApproval;
     private TextBlock? _lastMessage;
@@ -58,6 +61,8 @@ public sealed partial class MainWindow : Window
         _http = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
         var processes = new DesktopProcessRunner();
         _worktrees = new GitWorktrees(processes, _locks);
+        var git = _worktrees.Commands;
+        _merge = new WorktreeMerge(git, _worktrees, _locks);
         var secrets = OsSecretStore.Create(processes);
         _backend = new BackendFactory(processes, _http, secrets);
         _settings = new BackendSettings(secrets);
@@ -70,13 +75,17 @@ public sealed partial class MainWindow : Window
         Opened += OnOpened;
         Closing += OnClosing;
         AddProjectButton.Click += (_, _) => RunAsync(AddProjectAsync);
+        PaletteButton.Click += (_, _) => RunAsync(() => ShowPaletteAsync(projectsOnly: false));
         ConfigurationButton.Click += (_, _) => RunAsync(ShowConfigurationAsync);
         SettingsButton.Click += (_, _) => RunAsync(EditSettingsAsync);
+        PreferencesButton.Click += (_, _) => RunAsync(EditPreferencesAsync);
         NewChatButton.Click += (_, _) => RunAsync(NewSessionAsync);
         OpenWorktreeButton.Click += (_, _) => RunAsync(OpenWorktreeAsync);
+        ReviewWorktreeButton.Click += (_, _) => RunAsync(ReviewWorktreeAsync);
         RemoveWorktreeButton.Click += (_, _) => RunAsync(RemoveWorktreeAsync);
         SessionPicker.SelectionChanged += OnSessionChanged;
         ModePicker.SelectionChanged += OnModeChanged;
+        AutoMergePicker.SelectionChanged += OnAutoMergeChanged;
         SendButton.Click += (_, _) => RunAsync(SendAsync);
         CancelTurnButton.Click += (_, _) => Chat?.Cancel(false);
         ForceStopButton.Click += (_, _) => Chat?.Cancel(true);
@@ -89,7 +98,10 @@ public sealed partial class MainWindow : Window
         Title = UiText.Get("AppTitle");
         WorkspaceHeading.Text = UiText.Get("Workspace");
         AddProjectButton.Content = UiText.Get("AddProject");
+        PaletteButton.Content = UiText.Get("CommandPalette");
+        ToolTip.SetTip(PaletteButton, UiText.Get(OperatingSystem.IsMacOS() ? "PaletteShortcutMac" : "PaletteShortcut"));
         SettingsButton.Content = UiText.Get("BackendSettings");
+        PreferencesButton.Content = UiText.Get("Preferences");
         ConfigurationButton.Content = UiText.Get("ProjectConfiguration");
         NewChatButton.Content = UiText.Get("NewChat");
         ChatTab.Header = UiText.Get("ChatTab");
@@ -97,6 +109,8 @@ public sealed partial class MainWindow : Window
         EmptyState.Text = UiText.Get("EmptyWorkspace");
         EmptyChat.Text = UiText.Get("EmptyProject");
         OpenWorktreeButton.Content = UiText.Get("OpenFolder");
+        ReviewWorktreeButton.Content = UiText.Get("ReviewWorktree");
+        AutoMergeLabel.Text = UiText.Get("AutoMergeLabel");
         RemoveWorktreeButton.Content = UiText.Get("RemoveWorktree");
         SendButton.Content = UiText.Get("Send");
         CancelTurnButton.Content = UiText.Get("CancelAction");
@@ -104,6 +118,7 @@ public sealed partial class MainWindow : Window
         PromptInput.PlaceholderText = UiText.Get("Prompt");
         ToolTip.SetTip(ModePicker, UiText.Get("ModeHelp"));
         AutomationProperties.SetName(ModePicker, UiText.Get("Permissions"));
+        AutomationProperties.SetName(AutoMergePicker, AutoMergeLabel.Text);
         AutomationProperties.SetName(SessionPicker, UiText.Get("Conversations"));
         AutomationProperties.SetName(PromptInput, UiText.Get("Prompt"));
     }
@@ -113,6 +128,7 @@ public sealed partial class MainWindow : Window
     private async Task LoadAsync()
     {
         _workspace = await _store.ReadAsync(_lifetime.Token);
+        DesktopThemes.Apply(_workspace.Preferences.Theme);
         await LoadChatAsync(Project);
     }
 
@@ -190,6 +206,19 @@ public sealed partial class MainWindow : Window
         await LoadChatAsync(Project);
     }
 
+    private async Task EditPreferencesAsync()
+    {
+        var dialog = new PreferencesDialog(_workspace.Preferences);
+        var preferences = await dialog.ShowDialog<WorkspacePreferences?>(this);
+        if (preferences is null)
+        {
+            return;
+        }
+
+        _workspace = await _store.UpdateAsync(state => state with { Preferences = preferences }, _lifetime.Token);
+        DesktopThemes.Apply(preferences.Theme);
+    }
+
     private async Task RemoveProjectAsync(string root)
     {
         if (_chats.GetValueOrDefault(root) is { IsRunning: true } ||
@@ -224,7 +253,8 @@ public sealed partial class MainWindow : Window
 
         var persistence = new ChatPersistence(project.Root, _locks, _worktrees);
         var configuration = await _configurations.LoadAsync(project.Root, _lifetime.Token);
-        var saved = await persistence.CreateAsync(project.Profile, _lifetime.Token, configuration.Skills);
+        var isolation = (configuration.Skills, !_workspace.Preferences.UseWorktrees);
+        var saved = await persistence.CreateAsync(project.Profile, _lifetime.Token, isolation);
         await UpdateProjectAsync(project.Root, current => current with
         {
             Sessions = current.Sessions.Append(saved).ToArray(),
@@ -311,16 +341,33 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        RunAsync(async () =>
-        {
-            if (!await FilePane.CloseForWorkspaceChangeAsync(this))
-            {
-                return;
-            }
+        RunAsync(() => SelectSessionAsync(project.Root, id));
+    }
 
-            await UpdateProjectAsync(project.Root, current => current with { SelectedSession = id });
-            await LoadChatAsync(Project);
-        });
+    private async Task SelectSessionAsync(string root, Guid id)
+    {
+        var active = _chats.GetValueOrDefault(root);
+        if (active is { IsRunning: true } && active.Session.Id != id ||
+            _workspace.Find(root)?.Sessions.Any(session => session.Id == id) != true)
+        {
+            return;
+        }
+
+        if ((!WorkspacePaths.Equal(_workspace.SelectedProject, root) || Project?.SelectedSession != id) &&
+            !await FilePane.CloseForWorkspaceChangeAsync(this))
+        {
+            return;
+        }
+
+        _workspace = await _store.UpdateAsync(state =>
+        {
+            var project = state.Find(root);
+            return project?.Sessions.Any(session => session.Id == id) == true
+                ? state.Put(project with { SelectedSession = id }) with { SelectedProject = root }
+                : state;
+        }, _lifetime.Token);
+        await LoadChatAsync(Project);
+        ProjectPane.SelectedItem = ChatTab;
     }
 
     private void OnModeChanged(object? sender, SelectionChangedEventArgs args)
@@ -332,9 +379,44 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    private void OnAutoMergeChanged(object? sender, SelectionChangedEventArgs args)
+    {
+        var index = AutoMergePicker.SelectedIndex;
+        if (_rendering || _working || index < 0 || Chat is not { CanSend: true, IsRunning: false } chat ||
+            (AutoMergeMode)index == chat.Session.AutoMerge)
+        {
+            return;
+        }
+
+        var selected = (AutoMergeMode)index;
+        RunAsync(async () =>
+        {
+            await chat.EnsureWritableAsync(_lifetime.Token);
+            await UpdateProjectAsync(chat.Root, project =>
+            {
+                var sessions = project.Sessions.Select(session => session.Id == chat.Session.Id
+                    ? session with { AutoMerge = selected } : session);
+                return project with { Sessions = sessions.ToArray() };
+            });
+            chat.SetAutoMerge(selected);
+        });
+    }
+
     private void OnShortcut(object? sender, KeyEventArgs args)
     {
-        if (args.Key == Key.Tab && args.KeyModifiers == KeyModifiers.Shift &&
+        var primary = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
+        if (args.Key == Key.K && (args.KeyModifiers == primary || args.KeyModifiers == (primary | KeyModifiers.Shift)))
+        {
+            var projectsOnly = args.KeyModifiers.HasFlag(KeyModifiers.Shift);
+            RunAsync(() => ShowPaletteAsync(projectsOnly));
+            args.Handled = true;
+        }
+        else if (args.Key == Key.N && args.KeyModifiers == primary)
+        {
+            RunAsync(NewSessionAsync);
+            args.Handled = true;
+        }
+        else if (args.Key == Key.Tab && args.KeyModifiers == KeyModifiers.Shift &&
             !_working && ReferenceEquals(ProjectPane.SelectedItem, ChatTab) &&
             Chat is { CanSend: true, IsRunning: false } chat)
         {
@@ -351,6 +433,34 @@ public sealed partial class MainWindow : Window
             args.Handled = true;
         }
     }
+
+    private async Task ShowPaletteAsync(bool projectsOnly)
+    {
+        var canCreate = Project is not null && Chat is not ({ IsRunning: true } or { IsWritable: false });
+        var index = new CommandPaletteIndex(_workspace, ActiveSession, (projectsOnly, canCreate));
+        var dialog = new CommandPaletteDialog(index, projectsOnly);
+        var choice = await dialog.ShowDialog<CommandPaletteItem?>(this);
+        if (choice is null)
+        {
+            return;
+        }
+
+        if (choice.Project is not { } root)
+        {
+            await NewSessionAsync();
+        }
+        else if (choice.Session is { } id)
+        {
+            await SelectSessionAsync(root, id);
+        }
+        else
+        {
+            await SelectProjectAsync(root);
+        }
+    }
+
+    private (Guid Id, ProjectStatus Status)? ActiveSession(string root) =>
+        _chats.GetValueOrDefault(root) is { } chat ? (chat.Session.Id, chat.Status) : null;
 
     private void ChangeMode(PermissionMode mode)
     {
@@ -412,6 +522,27 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    private async Task ReviewWorktreeAsync()
+    {
+        if (Chat is not { WorktreeAvailable: true, IsRunning: false } chat ||
+            FilePane.IsDirty && !await FilePane.CloseForWorkspaceChangeAsync(this))
+        {
+            return;
+        }
+
+        var session = (chat.Session.Id, chat.WorkingDirectory);
+        var review = await _merge.ReviewAsync(chat.Root, session, _lifetime.Token);
+        var dialog = new WorktreeReviewDialog(_merge, review, chat.IsWritable);
+        if (!await dialog.ShowDialog<bool>(this))
+        {
+            return;
+        }
+
+        await chat.EnsureWritableAsync(_lifetime.Token);
+        var request = (session, review, (Func<bool>)(() => !FilePane.IsDirty && chat.IsWritable));
+        await _merge.ApplyAsync(chat.Root, request, _lifetime.Token);
+    }
+
     private async Task SendAsync()
     {
         if (Chat is not { CanSend: true, IsRunning: false } chat ||
@@ -434,9 +565,56 @@ public sealed partial class MainWindow : Window
             chat.SetMcpConsent(choice == 0);
         }
 
-        if (chat.Start(text, _lifetime.Token))
+        WorktreeAutoMerge? autoMerge = null;
+        if (AutoMergeEnabled(chat))
+        {
+            Func<WorktreeReview, CancellationToken, Task> apply = (review, token) =>
+                Dispatcher.UIThread.InvokeAsync(() => ApplyAutoMergeAsync(chat, review, token));
+            autoMerge = new WorktreeAutoMerge(_merge, apply);
+        }
+        if (Project?.Sessions.FirstOrDefault(session => session.Id == chat.Session.Id) is { Title: null })
+        {
+            var title = SavedSession.TitleFromPrompt(text);
+            await UpdateProjectAsync(chat.Root, project =>
+            {
+                var sessions = project.Sessions.Select(session => session.Id == chat.Session.Id && session.Title is null
+                    ? session with { Title = title } : session);
+                return project with { Sessions = sessions.ToArray() };
+            });
+        }
+
+        if (chat.Start(text, _lifetime.Token, autoMerge))
         {
             PromptInput.Text = null;
+        }
+    }
+
+    private bool AutoMergeEnabled(ProjectChat chat) =>
+        chat.WorktreeAvailable && chat.IsWritable && _workspace.Preferences.AllowsAutoMerge(chat.Session.AutoMerge);
+
+    private async Task ApplyAutoMergeAsync(ProjectChat chat, WorktreeReview review, CancellationToken token)
+    {
+        if (_working || _closing || !FilePane.CanMerge || !AutoMergeEnabled(chat))
+        {
+            return;
+        }
+
+        _working = true;
+        try
+        {
+            RenderChat();
+            await chat.EnsureWritableAsync(token);
+            var session = (chat.Session.Id, chat.WorkingDirectory);
+            var request = (session, review, (Func<bool>)(() => !_closing && FilePane.CanMerge && AutoMergeEnabled(chat)));
+            await _merge.ApplyAsync(chat.Root, request, token);
+        }
+        finally
+        {
+            _working = false;
+            if (!_closing)
+            {
+                RenderChat();
+            }
         }
     }
 
@@ -599,6 +777,8 @@ public sealed partial class MainWindow : Window
             FilePane.SetRoot(fileRoot);
             FilePane.IsEnabled = !_working;
             AddProjectButton.IsEnabled = !_working;
+        PaletteButton.IsEnabled = !_working;
+        PreferencesButton.IsEnabled = !_working;
             ProjectRows.IsEnabled = !_working;
             SettingsButton.IsVisible = project is not null;
             ConfigurationButton.IsVisible = project is not null;
@@ -635,11 +815,10 @@ public sealed partial class MainWindow : Window
 
     private void UpdateChatControls(WorkspaceProject project, ProjectChat chat)
     {
-        var previous = SessionPicker.ItemsSource as string[];
-        var matching = previous?.Length == project.Sessions.Count && ReferenceEquals(_shownTranscript, chat.Transcript);
-        if (!matching)
+        if (!ReferenceEquals(_shownSessions, project.Sessions))
         {
-            SessionPicker.ItemsSource = project.Sessions.Select(SessionLabel).ToArray();
+            SessionPicker.ItemsSource = project.Sessions.Select(CommandPaletteIndex.SessionLabel).ToArray();
+            _shownSessions = project.Sessions;
         }
 
         for (var index = 0; index < project.Sessions.Count; index++)
@@ -673,14 +852,20 @@ public sealed partial class MainWindow : Window
         ToolTip.SetTip(WorktreeStatus, chat.WorkingDirectory);
         OpenWorktreeButton.IsVisible = chat.WorktreeAvailable;
         OpenWorktreeButton.IsEnabled = !_working;
+        ReviewWorktreeButton.IsVisible = chat.WorktreeAvailable;
+        ReviewWorktreeButton.IsEnabled = !_working && !chat.IsRunning;
         RemoveWorktreeButton.IsVisible = chat.WorktreeAvailable;
         RemoveWorktreeButton.IsEnabled = editable;
-    }
+        AutoMergeOptions.IsVisible = chat.WorktreeAvailable;
+        var defaultLabel = UiText.Get(_workspace.Preferences.AutoMerge ? "AutoMergeDefaultOn" : "AutoMergeDefaultOff");
+        string[] choices = [defaultLabel, UiText.Get("AutoMergeOn"), UiText.Get("AutoMergeOff")];
+        if (AutoMergePicker.ItemsSource is not string[] previousChoices || previousChoices[0] != defaultLabel)
+        {
+            AutoMergePicker.ItemsSource = choices;
+        }
 
-    private static string SessionLabel(SavedSession saved)
-    {
-        var backend = BackendSettingsDialog.BackendName(saved.Profile.Kind);
-        return backend + "  ·  " + saved.CreatedAt.ToLocalTime().ToString("g");
+        AutoMergePicker.SelectedIndex = (int)chat.Session.AutoMerge;
+        AutoMergePicker.IsEnabled = editable;
     }
 
     private void RenderInteraction(ProjectChat chat)

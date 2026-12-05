@@ -1,6 +1,7 @@
 using Parley.Core;
 using Parley.Core.Mcp;
 using Parley.Desktop.Configuration;
+using Parley.Desktop.Infrastructure;
 using Parley.Desktop.Properties;
 using Parley.Desktop.Workspace;
 
@@ -49,6 +50,8 @@ internal sealed class ProjectChat : IAsyncDisposable
     internal IReadOnlyDictionary<string, McpServerStatus> McpStatuses => _mcpStatuses;
     internal bool NeedsMcpConsent => _allowMcp is null && Configuration.Servers.Count > 0 &&
         ProjectConfigurations.AllowsMcp(Session.Mode);
+
+    internal ValueTask EnsureWritableAsync(CancellationToken token) => _access.EnsureWritableAsync(token);
 
     internal ProjectChat(
         (string Root, SavedSession Session, ChatPersistence Persistence) project,
@@ -147,7 +150,9 @@ internal sealed class ProjectChat : IAsyncDisposable
         Session = Session with { Profile = profile };
     }
 
-    internal bool Start(string prompt, CancellationToken token)
+    internal void SetAutoMerge(AutoMergeMode mode) => Session = Session with { AutoMerge = mode };
+
+    internal bool Start(string prompt, CancellationToken token, WorktreeAutoMerge? autoMerge = null)
     {
         if (!CanSend || IsRunning || string.IsNullOrWhiteSpace(prompt))
         {
@@ -158,7 +163,7 @@ internal sealed class ProjectChat : IAsyncDisposable
         _status = ProjectStatus.Running;
         _turnCancellation = CancellationTokenSource.CreateLinkedTokenSource(token);
         Changed?.Invoke(this);
-        _run = RunAsync(prompt, _turnCancellation.Token);
+        _run = RunAsync(prompt, autoMerge, _turnCancellation.Token);
         return true;
     }
 
@@ -246,48 +251,23 @@ internal sealed class ProjectChat : IAsyncDisposable
         }
     }
 
-    private async Task RunAsync(string prompt, CancellationToken token)
+    private async Task RunAsync(string prompt, WorktreeAutoMerge? autoMerge, CancellationToken token)
     {
         try
         {
             await _access.EnsureWritableAsync(token);
-            using var worktree = HasWorktree ? _persistence.LockWorktree(_access.Metadata) : null;
-            await VerifyWorkingDirectoryAsync(token);
-            var context = _access.Metadata.CreateContext() with { BackendSessionId = Transcript.BackendSessionId };
-            await using var mcp = await ConnectMcpAsync(context.WorkingDirectory, token);
-            var builtIn = new DesktopSessionTools();
-            var configuration = (_access.Metadata.Capabilities, mcp);
-            var tools = new ConfiguredSessionTools(builtIn, Configuration.Skills, configuration);
-            var registry = new ToolRegistry(tools);
-            var bypass = Session.Mode == PermissionMode.BypassPermissions;
-            var policy = new SessionToolPolicy(_access, registry, tools) { UseLegacyPermissionModes = bypass };
-            if (_agent is null)
-            {
-                var host = new ChatHost(PublishAsync, UpdateApprovalAsync);
-                var backend = _backend(Session.Profile);
-                _agent = new AgentSession(backend, host, _access.CreateBinding());
-            }
-
-            if (bypass)
-            {
-                await VerifyWorkingDirectoryAsync(token);
-            }
-
-            var request = new TurnRequest(prompt, context, Session.Mode) { ToolPolicy = policy, Execution = Execution };
-            Transcript.Add("SpeakerUser", prompt);
-            Changed?.Invoke(this);
-            var finished = await _agent.RunTurnAsync(request, token);
-            _status = finished.Status switch
+            var session = (Session.Id, WorkingDirectory);
+            var before = autoMerge is null ? null : await autoMerge.CaptureAsync(Root, session, token);
+            var status = await RunTurnAsync(prompt, token);
+            _status = status switch
             {
                 TurnStatus.RateLimited => ProjectStatus.RateLimited,
                 TurnStatus.Failed or TurnStatus.TimedOut => ProjectStatus.Error,
                 _ => ProjectStatus.Idle
             };
-            await _access.EnsureWritableAsync(token);
-            var saved = _access.ReadHistoryAsync(Transcript.HistoryPosition, token);
-            await foreach (var entry in saved)
+            if (autoMerge is not null)
             {
-                Transcript.Advance(entry);
+                await autoMerge.CompleteAsync(Root, (session, before, status), token);
             }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -333,6 +313,44 @@ internal sealed class ProjectChat : IAsyncDisposable
             _busy = false;
             Changed?.Invoke(this);
         }
+    }
+
+    private async Task<TurnStatus> RunTurnAsync(string prompt, CancellationToken token)
+    {
+        using var worktree = HasWorktree ? _persistence.LockWorktree(_access.Metadata) : null;
+        await VerifyWorkingDirectoryAsync(token);
+        var context = _access.Metadata.CreateContext() with { BackendSessionId = Transcript.BackendSessionId };
+        await using var mcp = await ConnectMcpAsync(context.WorkingDirectory, token);
+        var builtIn = new DesktopSessionTools();
+        var configuration = (_access.Metadata.Capabilities, mcp);
+        var tools = new ConfiguredSessionTools(builtIn, Configuration.Skills, configuration);
+        var registry = new ToolRegistry(tools);
+        var bypass = Session.Mode == PermissionMode.BypassPermissions;
+        var policy = new SessionToolPolicy(_access, registry, tools) { UseLegacyPermissionModes = bypass };
+        if (_agent is null)
+        {
+            var host = new ChatHost(PublishAsync, UpdateApprovalAsync);
+            var backend = _backend(Session.Profile);
+            _agent = new AgentSession(backend, host, _access.CreateBinding());
+        }
+
+        if (bypass)
+        {
+            await VerifyWorkingDirectoryAsync(token);
+        }
+
+        var request = new TurnRequest(prompt, context, Session.Mode) { ToolPolicy = policy, Execution = Execution };
+        Transcript.Add("SpeakerUser", prompt);
+        Changed?.Invoke(this);
+        var finished = await _agent.RunTurnAsync(request, token);
+        await _access.EnsureWritableAsync(token);
+        var saved = _access.ReadHistoryAsync(Transcript.HistoryPosition, token);
+        await foreach (var entry in saved)
+        {
+            Transcript.Advance(entry);
+        }
+
+        return finished.Status;
     }
 
     private async Task VerifyWorkingDirectoryAsync(CancellationToken token)

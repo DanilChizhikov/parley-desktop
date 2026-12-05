@@ -8,6 +8,7 @@ using AvaloniaEdit;
 using AvaloniaEdit.TextMate;
 using Parley.Desktop.Properties;
 using Parley.Desktop.Infrastructure;
+using Parley.Desktop.Settings;
 using Parley.Desktop.Workspace;
 using TextMateSharp.Grammars;
 
@@ -29,7 +30,8 @@ public sealed partial class FileBrowser : UserControl, IDisposable
     private bool _restoringSelection;
     private bool _diskChanged;
 
-    private bool IsDirty => _preview is { State: FilePreviewState.Text } && Editor.IsModified;
+    internal bool IsDirty => _preview is { State: FilePreviewState.Text } && Editor.IsModified;
+    internal bool CanMerge => !IsDirty && !_fileAction;
 
     public FileBrowser()
     {
@@ -537,7 +539,8 @@ public sealed partial class FileBrowser : UserControl, IDisposable
             return;
         }
 
-        var theme = ActualThemeVariant == ThemeVariant.Dark ? ThemeName.DarkPlus : ThemeName.LightPlus;
+        var theme = ActualThemeVariant == DesktopThemes.Dracula ? ThemeName.Dracula
+            : ActualThemeVariant == ThemeVariant.Dark ? ThemeName.DarkPlus : ThemeName.LightPlus;
         _languages ??= new RegistryOptions(theme);
         var extension = Path.GetExtension(name).ToLowerInvariant();
         var language = _languages.GetLanguageByExtension(extension);

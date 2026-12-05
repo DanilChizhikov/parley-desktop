@@ -7,12 +7,14 @@
     <Border Grid.Column="0" Padding="16" BorderThickness="0,0,1,0"
             Background="{DynamicResource SystemControlBackgroundAltMediumLowBrush}"
             BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
-      <Grid RowDefinitions="Auto,Auto,*" RowSpacing="12">
+      <Grid RowDefinitions="Auto,Auto,Auto,*,Auto" RowSpacing="8">
         <TextBlock x:Name="WorkspaceHeading" FontSize="19" FontWeight="SemiBold" />
         <Button Grid.Row="1" x:Name="AddProjectButton" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" />
-        <ScrollViewer Grid.Row="2">
+        <Button Grid.Row="2" x:Name="PaletteButton" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" />
+        <ScrollViewer Grid.Row="3">
           <StackPanel x:Name="ProjectRows" Spacing="4" />
         </ScrollViewer>
+        <Button Grid.Row="4" x:Name="PreferencesButton" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" />
       </Grid>
     </Border>
     <Grid Grid.Column="1" RowDefinitions="Auto,Auto,*" Margin="22" RowSpacing="12">
@@ -45,10 +47,15 @@
                   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                     <TextBlock x:Name="WorktreeStatus" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                      <Button x:Name="ReviewWorktreeButton" />
                       <Button x:Name="OpenWorktreeButton" />
                       <Button x:Name="RemoveWorktreeButton" />
                     </StackPanel>
                   </Grid>
+                  <StackPanel x:Name="AutoMergeOptions" Orientation="Horizontal" Spacing="8">
+                    <TextBlock x:Name="AutoMergeLabel" VerticalAlignment="Center" />
+                    <ComboBox x:Name="AutoMergePicker" MinWidth="145" />
+                  </StackPanel>
                 </StackPanel>
                 <ScrollViewer Grid.Row="1" x:Name="TranscriptScroll">
                   <StackPanel x:Name="Messages" Spacing="16" Margin="4,12,12,16" />
