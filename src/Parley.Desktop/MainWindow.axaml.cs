@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
@@ -16,7 +17,9 @@ using Parley.Desktop.Configuration;
 using Parley.Desktop.Infrastructure;
 using Parley.Desktop.Properties;
 using Parley.Desktop.Settings;
+using Parley.Desktop.Updates;
 using Parley.Desktop.Workspace;
+using Velopack;
 
 namespace Parley.Desktop;
 
@@ -26,7 +29,8 @@ public sealed partial class MainWindow : Window
     private static readonly PermissionMode[] WorktreeModes = [.. Modes, PermissionMode.BypassPermissions];
 
     private readonly CancellationTokenSource _lifetime = new();
-    private readonly Dictionary<string, ProjectChat> _chats = new(WorkspacePaths.Comparer);
+    private readonly ProjectChatCache _chats = new();
+    private readonly Dictionary<Guid, string> _drafts = [];
     private readonly Dictionary<string, ToggleButton> _rows = new(WorkspacePaths.Comparer);
     private readonly OperatingSystemSessionFileLocks _locks = new();
     private readonly WorkspaceStore _store;
@@ -36,6 +40,7 @@ public sealed partial class MainWindow : Window
     private readonly ProjectConfigurations _configurations;
     private readonly GitWorktrees _worktrees;
     private readonly WorktreeMerge _merge;
+    private readonly InstalledUpdates? _updates = InstalledUpdates.Create();
     private WorkspaceState _workspace = new();
     private ChatTranscript? _shownTranscript;
     private ProjectChat? _shownChat;
@@ -43,19 +48,30 @@ public sealed partial class MainWindow : Window
     private PermissionMode[]? _shownModes;
     private PendingApproval? _shownApproval;
     private TextBlock? _lastMessage;
+    private Task _selectionLoad = Task.CompletedTask;
+    private Task _updateCheck = Task.CompletedTask;
+    private CancellationTokenSource? _selectionCancellation;
+    private VelopackAsset? _preparedUpdate;
     private int _shownLines;
+    private bool _transcriptRenderQueued;
+    private bool _restartAfterUpdate;
     private bool _working;
     private bool _rendering;
     private bool _closing;
     private bool _closed;
 
     private WorkspaceProject? Project => _workspace.SelectedProject is { } root ? _workspace.Find(root) : null;
-    private ProjectChat? Chat => Project is { } project ? _chats.GetValueOrDefault(project.Root) : null;
+    private ProjectChat? Chat => Project is { SelectedSession: { } id } project &&
+        _chats.Find(project.Root) is { } chat && chat.Session.Id == id ? chat : null;
+    private bool IsOpeningChat => _selectionCancellation is not null && Project?.SelectedSession is not null && Chat is null;
 
-    public MainWindow()
+    public MainWindow() : this(WorkspacePaths.SettingsDirectory())
+    {
+    }
+
+    internal MainWindow(string directory)
     {
         InitializeComponent();
-        var directory = WorkspacePaths.SettingsDirectory();
         _store = new WorkspaceStore(directory, _locks);
         var handler = new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false };
         _http = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
@@ -79,6 +95,7 @@ public sealed partial class MainWindow : Window
         ConfigurationButton.Click += (_, _) => RunAsync(ShowConfigurationAsync);
         SettingsButton.Click += (_, _) => RunAsync(EditSettingsAsync);
         PreferencesButton.Click += (_, _) => RunAsync(EditPreferencesAsync);
+        UpdateButton.Click += (_, _) => RestartForUpdate();
         NewChatButton.Click += (_, _) => RunAsync(NewSessionAsync);
         OpenWorktreeButton.Click += (_, _) => RunAsync(OpenWorktreeAsync);
         ReviewWorktreeButton.Click += (_, _) => RunAsync(ReviewWorktreeAsync);
@@ -129,8 +146,50 @@ public sealed partial class MainWindow : Window
     {
         _workspace = await _store.ReadAsync(_lifetime.Token);
         DesktopThemes.Apply(_workspace.Preferences.Theme);
-        await LoadChatAsync(Project);
+        RestoreSelectedChat();
+        _updateCheck = PrepareUpdateAsync();
     }
+
+    private async Task PrepareUpdateAsync()
+    {
+        if (_updates is null)
+        {
+            return;
+        }
+
+        var token = _lifetime.Token;
+        try
+        {
+            _preparedUpdate = await Task.Run(() => _updates.DownloadAsync(token), token);
+            if (!_closing && _preparedUpdate is { } update)
+            {
+                UpdateButton.Content = UiText.Format("RestartForUpdate", update.Version);
+                UpdateButton.IsVisible = true;
+                UpdateRestartAvailability();
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+        }
+        catch (Exception error)
+        {
+            Trace.TraceWarning($"Parley Desktop update check failed: {error.Message}");
+        }
+    }
+
+    private void RestartForUpdate()
+    {
+        if (_working || _closing || _preparedUpdate is null || _chats.Values.Any(chat => chat.IsRunning))
+        {
+            return;
+        }
+
+        _restartAfterUpdate = true;
+        Close();
+    }
+
+    private void UpdateRestartAvailability() =>
+        UpdateButton.IsEnabled = UpdateButton.IsVisible && !_working && !_chats.Values.Any(chat => chat.IsRunning);
 
     private async Task AddProjectAsync()
     {
@@ -169,12 +228,12 @@ public sealed partial class MainWindow : Window
             var added = state.Find(root) is null ? state.Put(project) : state;
             return added with { SelectedProject = root };
         }, _lifetime.Token);
-        await LoadChatAsync(Project);
+        RestoreSelectedChat();
     }
 
     private async Task EditSettingsAsync()
     {
-        if (Project is not { } project || Chat is { IsRunning: true })
+        if (Project is not { } project || IsOpeningChat || Chat is { IsRunning: true })
         {
             return;
         }
@@ -203,7 +262,7 @@ public sealed partial class MainWindow : Window
         }
 
         _workspace = await _store.UpdateAsync(state => state with { SelectedProject = root }, _lifetime.Token);
-        await LoadChatAsync(Project);
+        RestoreSelectedChat();
     }
 
     private async Task EditPreferencesAsync()
@@ -221,31 +280,49 @@ public sealed partial class MainWindow : Window
 
     private async Task RemoveProjectAsync(string root)
     {
-        if (_chats.GetValueOrDefault(root) is { IsRunning: true } ||
+        if (_chats.Find(root) is { IsRunning: true } ||
             WorkspacePaths.Equal(_workspace.SelectedProject, root) && !await FilePane.CloseForWorkspaceChangeAsync(this))
         {
             return;
         }
 
         var previous = _workspace.SelectedProject;
+        var removedProject = _workspace.Find(root);
         _workspace = await _store.UpdateAsync(state => state.Remove(root), _lifetime.Token);
         if (previous is not null && _workspace.Find(previous) is not null)
         {
             _workspace = _workspace with { SelectedProject = previous };
         }
 
-        if (_chats.Remove(root, out var removed))
+        var selectionChanged = !WorkspacePaths.Equal(previous, _workspace.SelectedProject);
+        if (selectionChanged)
+        {
+            _selectionCancellation?.Cancel();
+        }
+
+        if (_chats.Remove(root) is { } removed)
         {
             removed.Changed -= OnChatChanged;
             await removed.DisposeAsync();
         }
 
-        await LoadChatAsync(Project);
+        if (removedProject is not null)
+        {
+            for (var index = 0; index < removedProject.Sessions.Count; index++)
+            {
+                _drafts.Remove(removedProject.Sessions[index].Id);
+            }
+        }
+
+        if (selectionChanged)
+        {
+            RestoreSelectedChat();
+        }
     }
 
     private async Task NewSessionAsync()
     {
-        if (Project is not { } project || Chat is { IsRunning: true } or { IsWritable: false } ||
+        if (Project is not { } project || IsOpeningChat || Chat is { IsRunning: true } or { IsWritable: false } ||
             !await FilePane.CloseForWorkspaceChangeAsync(this))
         {
             return;
@@ -260,54 +337,159 @@ public sealed partial class MainWindow : Window
             Sessions = current.Sessions.Append(saved).ToArray(),
             SelectedSession = saved.Id
         });
-        await LoadChatAsync(Project, configuration);
+        RestoreSelectedChat(configuration);
         ProjectPane.SelectedItem = ChatTab;
     }
 
-    private async Task LoadChatAsync(WorkspaceProject? project, ProjectConfiguration? configuration = null)
+    private void RestoreSelectedChat(ProjectConfiguration? configuration = null)
     {
-        if (project?.SelectedSession is not { } id)
-        {
-            return;
-        }
+        _selectionCancellation?.Cancel();
+        var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        _selectionCancellation = cancellation;
+        var selection = (Project, configuration);
+        _selectionLoad = RestoreChatAfterAsync(_selectionLoad, selection, cancellation);
+    }
 
-        var saved = project.Sessions.FirstOrDefault(session => session.Id == id);
-        if (saved is null)
+    private async Task RestoreChatAfterAsync(Task previous,
+        (WorkspaceProject? Project, ProjectConfiguration? Configuration) selection, CancellationTokenSource cancellation)
+    {
+        var token = cancellation.Token;
+        try
         {
-            return;
-        }
-
-        if (_chats.TryGetValue(project.Root, out var previous))
-        {
-            if (previous.Session.Id == saved.Id || previous.IsRunning)
+            await previous;
+            token.ThrowIfCancellationRequested();
+            var project = selection.Project;
+            if (project?.SelectedSession is { } id && project.Sessions.FirstOrDefault(session => session.Id == id) is { } saved)
             {
+                await OpenSelectedChatAsync((project.Root, saved, selection.Configuration), token);
+            }
+
+            await TrimChatsAsync();
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+        }
+        catch (Exception) when (token.IsCancellationRequested)
+        {
+        }
+        catch (Exception)
+        {
+            WorkspaceError.Text = UiText.Get("WorkspaceFailure");
+            WorkspaceError.IsVisible = true;
+        }
+        finally
+        {
+            if (ReferenceEquals(_selectionCancellation, cancellation))
+            {
+                _selectionCancellation = null;
+                if (!_closing)
+                {
+                    RenderChat();
+                }
+            }
+
+            cancellation.Dispose();
+        }
+    }
+
+    private async Task OpenSelectedChatAsync(
+        (string Root, SavedSession Saved, ProjectConfiguration? Configuration) selection, CancellationToken token)
+    {
+        var (root, saved, _) = selection;
+        if (_chats.Find(root) is { } existing)
+        {
+            if (existing.Session.Id == saved.Id || existing.IsRunning)
+            {
+                _chats.Touch(root);
                 return;
             }
 
-            _chats.Remove(project.Root);
-            previous.Changed -= OnChatChanged;
-            await previous.DisposeAsync();
+            _chats.Remove(root);
+            await RetireChatAsync(existing);
         }
 
-        configuration ??= await _configurations.LoadAsync(project.Root, _lifetime.Token);
-        var persistence = new ChatPersistence(project.Root, _locks, _worktrees);
-        var access = await persistence.AcquireAsync(saved, _lifetime.Token);
-        var context = (project.Root, saved, persistence);
+        var chat = await Task.Run(() => ReadChatAsync(selection, token), token);
+        if (token.IsCancellationRequested)
+        {
+            await chat.DisposeAsync();
+            token.ThrowIfCancellationRequested();
+        }
+
+        if (_drafts.Remove(saved.Id, out var draft))
+        {
+            chat.Draft = draft;
+        }
+
+        _chats.Add(chat);
+        chat.Changed += OnChatChanged;
+    }
+
+    private async Task<ProjectChat> ReadChatAsync(
+        (string Root, SavedSession Saved, ProjectConfiguration? Configuration) selection, CancellationToken token)
+    {
+        var (root, saved, configuration) = selection;
+        configuration ??= await _configurations.LoadAsync(root, token);
+        var persistence = new ChatPersistence(root, _locks, _worktrees);
+        var access = await persistence.AcquireAsync(saved, token);
+        var context = (root, saved, persistence);
         var runtime = ((Func<BackendProfile, IAgentBackend>)_backend.Create, _configurations, configuration);
         var chat = new ProjectChat(context, access, runtime);
-        _chats.Add(project.Root, chat);
-        chat.Changed += OnChatChanged;
         try
         {
-            await chat.RefreshWorktreeAsync(_lifetime.Token);
-            await chat.RefreshHistoryAsync(_lifetime.Token);
+            await chat.RefreshWorktreeAsync(token);
+            await chat.RefreshHistoryAsync(token);
+            return chat;
         }
         catch
         {
-            _chats.Remove(project.Root);
-            chat.Changed -= OnChatChanged;
             await chat.DisposeAsync();
             throw;
+        }
+    }
+
+    private Task RetireChatAsync(ProjectChat chat)
+    {
+        chat.Changed -= OnChatChanged;
+        var draft = ReferenceEquals(chat, _shownChat) ? PromptInput.Text : chat.Draft;
+        if (!string.IsNullOrEmpty(draft))
+        {
+            _drafts[chat.Session.Id] = draft;
+        }
+
+        return chat.DisposeAsync().AsTask();
+    }
+
+    private async Task TrimChatsAsync()
+    {
+        var evicted = _chats.TakeEvictions(_workspace.SelectedProject);
+        var disposals = evicted.Select(RetireChatAsync);
+        await Task.WhenAll(disposals);
+        if (!_closing)
+        {
+            for (var index = 0; index < evicted.Count; index++)
+            {
+                var chat = evicted[index];
+                OnChatChanged(chat, trim: false);
+            }
+        }
+    }
+
+    private async Task TrimAfterAsync(Task previous)
+    {
+        await previous;
+        if (_closing)
+        {
+            return;
+        }
+
+        try
+        {
+            await TrimChatsAsync();
+        }
+        catch (Exception)
+        {
+            WorkspaceError.Text = UiText.Get("WorkspaceFailure");
+            WorkspaceError.IsVisible = true;
         }
     }
 
@@ -346,7 +528,7 @@ public sealed partial class MainWindow : Window
 
     private async Task SelectSessionAsync(string root, Guid id)
     {
-        var active = _chats.GetValueOrDefault(root);
+        var active = _chats.Find(root);
         if (active is { IsRunning: true } && active.Session.Id != id ||
             _workspace.Find(root)?.Sessions.Any(session => session.Id == id) != true)
         {
@@ -366,7 +548,7 @@ public sealed partial class MainWindow : Window
                 ? state.Put(project with { SelectedSession = id }) with { SelectedProject = root }
                 : state;
         }, _lifetime.Token);
-        await LoadChatAsync(Project);
+        RestoreSelectedChat();
         ProjectPane.SelectedItem = ChatTab;
     }
 
@@ -436,7 +618,7 @@ public sealed partial class MainWindow : Window
 
     private async Task ShowPaletteAsync(bool projectsOnly)
     {
-        var canCreate = Project is not null && Chat is not ({ IsRunning: true } or { IsWritable: false });
+        var canCreate = Project is not null && !IsOpeningChat && Chat is not ({ IsRunning: true } or { IsWritable: false });
         var index = new CommandPaletteIndex(_workspace, ActiveSession, (projectsOnly, canCreate));
         var dialog = new CommandPaletteDialog(index, projectsOnly);
         var choice = await dialog.ShowDialog<CommandPaletteItem?>(this);
@@ -460,7 +642,7 @@ public sealed partial class MainWindow : Window
     }
 
     private (Guid Id, ProjectStatus Status)? ActiveSession(string root) =>
-        _chats.GetValueOrDefault(root) is { } chat ? (chat.Session.Id, chat.Status) : null;
+        _chats.Find(root) is { } chat ? (chat.Session.Id, chat.Status) : null;
 
     private void ChangeMode(PermissionMode mode)
     {
@@ -702,7 +884,7 @@ public sealed partial class MainWindow : Window
             var remove = new MenuItem
             {
                 Header = UiText.Get("RemoveProject"),
-                IsEnabled = _chats.GetValueOrDefault(project.Root) is not { IsRunning: true }
+                IsEnabled = _chats.Find(project.Root) is not { IsRunning: true }
             };
             remove.Click += (_, _) => RunAsync(() => RemoveProjectAsync(project.Root));
             row.ContextMenu = new ContextMenu { Items = { remove } };
@@ -719,7 +901,12 @@ public sealed partial class MainWindow : Window
 
     private void RenderRow(WorkspaceProject project, ToggleButton row)
     {
-        var chat = _chats.GetValueOrDefault(project.Root);
+        var chat = _chats.Find(project.Root);
+        if (row.ContextMenu?.Items[0] is MenuItem remove)
+        {
+            remove.IsEnabled = chat is not { IsRunning: true };
+        }
+
         var status = UiText.Get("Status" + (chat?.Status ?? ProjectStatus.Idle));
         var saved = project.Sessions.FirstOrDefault(session => session.Id == project.SelectedSession);
         var mode = chat?.Session.Mode ?? saved?.Mode ?? PermissionMode.Manual;
@@ -741,7 +928,9 @@ public sealed partial class MainWindow : Window
         ((TextBlock)panel.Children[1]).Text = badge;
     }
 
-    private void OnChatChanged(ProjectChat chat)
+    private void OnChatChanged(ProjectChat chat) => OnChatChanged(chat, trim: true);
+
+    private void OnChatChanged(ProjectChat chat, bool trim)
     {
         if (_closing)
         {
@@ -753,9 +942,14 @@ public sealed partial class MainWindow : Window
             RenderRow(project, row);
         }
 
+        UpdateRestartAvailability();
         if (ReferenceEquals(chat, Chat))
         {
             RenderChat();
+        }
+        else if (trim && !chat.IsRunning)
+        {
+            _selectionLoad = TrimAfterAsync(_selectionLoad);
         }
     }
 
@@ -774,18 +968,20 @@ public sealed partial class MainWindow : Window
             ChatPane.IsVisible = chat is not null;
             var fileRoot = chat is { HasWorktree: true, WorktreeAvailable: false } ? null
                 : chat?.WorkingDirectory ?? project?.Root;
-            FilePane.SetRoot(fileRoot);
-            FilePane.IsEnabled = !_working;
+            FilePane.SetRoot(IsOpeningChat ? null : fileRoot);
+            FilePane.IsEnabled = !_working && !IsOpeningChat;
             AddProjectButton.IsEnabled = !_working;
-        PaletteButton.IsEnabled = !_working;
-        PreferencesButton.IsEnabled = !_working;
+            PaletteButton.IsEnabled = !_working;
+            PreferencesButton.IsEnabled = !_working;
+            UpdateRestartAvailability();
             ProjectRows.IsEnabled = !_working;
             SettingsButton.IsVisible = project is not null;
             ConfigurationButton.IsVisible = project is not null;
             ConfigurationButton.IsEnabled = !_working;
-            SettingsButton.IsEnabled = !_working && chat is not { IsRunning: true };
+            SettingsButton.IsEnabled = !_working && !IsOpeningChat && chat is not { IsRunning: true };
             NewChatButton.IsVisible = project is not null;
-            NewChatButton.IsEnabled = !_working && chat is not ({ IsRunning: true } or { IsWritable: false });
+            NewChatButton.IsEnabled = !_working && !IsOpeningChat && chat is not ({ IsRunning: true } or { IsWritable: false });
+            EmptyChat.Text = UiText.Get(IsOpeningChat ? "LoadingChat" : "EmptyProject");
             if (!ReferenceEquals(chat, _shownChat))
             {
                 if (_shownChat is not null)
@@ -799,6 +995,8 @@ public sealed partial class MainWindow : Window
 
             if (project is null || chat is null)
             {
+                Interaction.Children.Clear();
+                _shownApproval = null;
                 RenderTranscript(null);
                 return;
             }
@@ -930,7 +1128,8 @@ public sealed partial class MainWindow : Window
             _lastMessage.Text = lines[_shownLines - 1].Content.ToString();
         }
 
-        for (var index = _shownLines; index < lines.Count; index++)
+        var limit = Math.Min(lines.Count, _shownLines + 128);
+        for (var index = _shownLines; index < limit; index++)
         {
             var line = lines[index];
             var card = new StackPanel { Spacing = 5 };
@@ -942,10 +1141,23 @@ public sealed partial class MainWindow : Window
             _lastMessage = body;
         }
 
-        _shownLines = lines.Count;
+        _shownLines = limit;
         if (follow)
         {
             Dispatcher.UIThread.Post(() => TranscriptScroll.ScrollToEnd(), DispatcherPriority.Background);
+        }
+
+        if (_shownLines < lines.Count && !_transcriptRenderQueued)
+        {
+            _transcriptRenderQueued = true;
+            Dispatcher.UIThread.Post(() =>
+            {
+                _transcriptRenderQueued = false;
+                if (!_closing)
+                {
+                    RenderTranscript(Chat?.Transcript);
+                }
+            }, DispatcherPriority.Background);
         }
     }
 
@@ -967,6 +1179,7 @@ public sealed partial class MainWindow : Window
         {
             if (!await FilePane.CloseForWorkspaceChangeAsync(this))
             {
+                _restartAfterUpdate = false;
                 return;
             }
         }
@@ -977,13 +1190,20 @@ public sealed partial class MainWindow : Window
 
         _closing = true;
         _lifetime.Cancel();
-        var disposals = _chats.Values.Select(chat => chat.DisposeAsync().AsTask()).ToArray();
         try
         {
+            await _updateCheck;
+            await _selectionLoad;
+            var disposals = _chats.Values.Select(chat => chat.DisposeAsync().AsTask()).ToArray();
             await Task.WhenAll(disposals);
+            if (_updates is not null && _preparedUpdate is { } update)
+            {
+                await _updates.ApplyAsync(update, _restartAfterUpdate);
+            }
         }
-        catch (Exception)
+        catch (Exception error)
         {
+            Trace.TraceWarning($"Parley Desktop shutdown failed: {error.Message}");
             WorkspaceError.Text = UiText.Get("WorkspaceFailure");
             WorkspaceError.IsVisible = true;
         }

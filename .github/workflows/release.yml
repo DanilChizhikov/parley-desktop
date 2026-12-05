@@ -97,78 +97,11 @@ jobs:
 
   pack:
     needs: prepare
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - rid: win-x64
-            os: windows-2025
-            icon: ico
-            executable: Parley.Desktop.exe
-            installer: Setup.exe
-          - rid: win-arm64
-            os: windows-11-arm
-            icon: ico
-            executable: Parley.Desktop.exe
-            installer: Setup.exe
-          - rid: osx-x64
-            os: macos-15-intel
-            icon: icns
-            executable: Parley.Desktop
-            installer: pkg
-          - rid: osx-arm64
-            os: macos-15
-            icon: icns
-            executable: Parley.Desktop
-            installer: pkg
-          - rid: linux-x64
-            os: ubuntu-24.04
-            icon: png
-            executable: Parley.Desktop
-            installer: AppImage
-          - rid: linux-arm64
-            os: ubuntu-24.04-arm
-            icon: png
-            executable: Parley.Desktop
-            installer: AppImage
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
-    env:
-      RID: ${{ matrix.rid }}
-      ICON: ${{ matrix.icon }}
-      MAIN_EXE: ${{ matrix.executable }}
-      INSTALLER: ${{ matrix.installer }}
-      VERSION: ${{ needs.prepare.outputs.version }}
-      CHANNEL: ${{ matrix.rid }}-${{ needs.prepare.outputs.channel }}
-    steps:
-      - uses: actions/checkout@v6.0.3
-        with:
-          ref: ${{ needs.prepare.outputs.sha }}
-          persist-credentials: false
-
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '10.0.x'
-
-      - name: Publish and package Desktop
-        run: |
-          dotnet publish src/Parley.Desktop/Parley.Desktop.csproj --configuration Release \
-            --runtime "$RID" --self-contained true -p:Version="$VERSION" --output publish
-          test -s "publish/$MAIN_EXE"
-          dotnet tool install vpk --version 1.2.161 --tool-path .vpk
-          ./.vpk/vpk pack --packId "Parley.Desktop-$RID" --packTitle "Parley Desktop" \
-            --packVersion "$VERSION" --packDir publish --mainExe "$MAIN_EXE" \
-            --runtime "$RID" --channel "$CHANNEL" --icon "packaging/Parley.Desktop.$ICON" --outputDir packages
-
-      - name: Verify and stage release files
-        run: bash .github/release-tools/stage-assets.sh
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: desktop-${{ matrix.rid }}
-          path: dist/
-          if-no-files-found: error
-          overwrite: true
+    uses: ./.github/workflows/desktop-pack.yml
+    with:
+      sha: ${{ needs.prepare.outputs.sha }}
+      version: ${{ needs.prepare.outputs.version }}
+      channel: ${{ needs.prepare.outputs.channel }}
 
   publish:
     needs: [prepare, pack]
@@ -176,6 +109,11 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v6.0.3
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          persist-credentials: false
+
       - uses: actions/download-artifact@v4
         with:
           pattern: desktop-*
@@ -187,8 +125,10 @@ jobs:
           for rid in win-x64 win-arm64 osx-x64 osx-arm64 linux-x64 linux-arm64; do
             dir="dist/desktop-$rid"
             files=("$dir"/*)
-            if [[ ${#files[@]} != 3 ]]; then
-              echo "::error::Expected three release files for $rid."
+            count=3
+            if [[ "$rid" == linux-* ]]; then count=4; fi
+            if [[ ${#files[@]} != "$count" ]]; then
+              echo "::error::Expected $count release files for $rid."
               exit 1
             fi
             for asset in "${files[@]}"; do
@@ -196,6 +136,13 @@ jobs:
               assets+=("$asset")
             done
           done
+          if [[ "$CHANNEL" == stable ]]; then
+            mkdir -p dist/aur
+            cp dist/desktop-linux-*/*.deb dist/aur/
+            ./scripts/aur-recipe.sh -v "$VERSION" dist/aur > dist/aur/PKGBUILD
+            bash -n dist/aur/PKGBUILD
+            assets+=(dist/aur/PKGBUILD)
+          fi
           names=$(printf '%s\n' "${assets[@]##*/}" | LC_ALL=C sort)
           if [[ $(printf '%s\n' "$names" | uniq | wc -l) -ne ${#assets[@]} ]]; then
             echo "::error::Release asset names must be unique across platforms."
@@ -266,8 +213,8 @@ jobs:
       - name: Merge the released commit into develop
         run: |
           if [[ -z "$GH_TOKEN" ]]; then
-            echo "::error::Set the RELEASE_TOKEN repository secret."
-            exit 1
+            echo "::warning::Merge master into develop manually or set RELEASE_TOKEN for automated back-merges."
+            exit 0
           fi
           if gh api "repos/$GITHUB_REPOSITORY/merges" \
               -f base=develop -f "head=$SHA" \

@@ -20,17 +20,9 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-      - name: Download Parley Core
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force .local/nuget | Out-Null
-          $package = '.local/nuget/Parley.Core.0.5.1.nupkg'
-          Invoke-WebRequest https://github.com/DanilChizhikov/parley-core/releases/download/0.5.1/Parley.Core.0.5.1.nupkg -OutFile $package
-          if ((Get-FileHash $package).Hash -ne '96b1f27b4d5ad5c0f7ffb4df6afe26b8af4aa3edb8376044535cf94baca9331f') {
-            throw 'Parley Core package checksum mismatch'
-          }
       - name: Build
-        run: dotnet build Parley.slnx --configuration Release
+        shell: bash
+        run: ./scripts/build.sh
       - name: Test
         run: dotnet test Parley.slnx --configuration Release --no-build
   issue-status:

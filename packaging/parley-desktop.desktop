@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Parley Desktop
+Exec=parley-desktop
+Icon=parley-desktop
+Categories=Development;
+Terminal=false

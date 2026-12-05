@@ -4,20 +4,24 @@ Parley Desktop runs project-scoped chats with Claude Code, Codex and OpenAI-comp
 
 ## Build and run
 
-Install the .NET 10 SDK and the GitHub CLI. From the repository root, download the pinned Parley Core package and run the app.
+Install the .NET 10 SDK and use Bash (Git Bash on Windows). The build script downloads and verifies the pinned Parley Core package on a fresh checkout.
 
 ```sh
-gh release download 0.5.1 --repo DanilChizhikov/parley-core --pattern Parley.Core.0.5.1.nupkg --dir .local/nuget
-dotnet run --project src/Parley.Desktop
+./scripts/build.sh
+./scripts/run.sh -s
 ```
 
 Run the verification batch with:
 
 ```sh
-dotnet build Parley.slnx --configuration Release
+./scripts/build.sh
 dotnet test Parley.slnx --configuration Release --no-build
 node --test tests/workflow/issue-status.test.cjs
 ```
+
+See [script options](scripts/README.md) for debug builds and self-contained publishing.
+
+See [Desktop releases](docs/releases.md) for installers and update channels.
 
 ## Start a chat
 
