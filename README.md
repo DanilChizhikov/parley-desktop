@@ -35,4 +35,6 @@ New Claude Code and Codex chats create a Git worktree when the project belongs t
 
 The **Files** tab browses the active chat's working directory, or the project folder before a chat is selected. Expand folders to load their contents and select a file to see a syntax-highlighted preview. Use **Open externally** for files outside the built-in preview, including binaries and files over 2 MiB.
 
+Edit text in **Files** and save with **Save** or **Ctrl/Command+S**. If the file changes on disk, choose whether to reload it or overwrite the changed version. Parley prompts about unsaved edits before leaving the file. Right-click a project to remove it from the workspace while keeping its folder and chat history.
+
 Linux keychain access requires `secret-tool` from libsecret and an unlocked Secret Service collection. Windows and macOS use Credential Manager and Keychain. Set `PARLEY_TEST_KEYCHAIN=1` when running the native credential round-trip test with an unlocked keychain.

@@ -1,4 +1,5 @@
 using System.Text;
+using System.Security.Cryptography;
 using Parley.Desktop.Infrastructure;
 
 namespace Parley.Desktop.Files;
@@ -53,6 +54,100 @@ internal sealed class ProjectFiles(string root)
 
     internal string Resolve(string relative, bool directory)
     {
+        var path = ResolveRelativePath(relative);
+        return RegularPath.Check(path, directory);
+    }
+
+    internal Task<FileRevision> ReadRevisionAsync(string relative, CancellationToken token)
+    {
+        var path = ResolveRelativePath(relative);
+        return ReadFileRevisionAsync(path, token);
+    }
+
+    internal async Task<(bool Saved, FileRevision Current)> SaveAsync(
+        string relative, (string Text, FileFormat Format, FileRevision Expected) edit, CancellationToken token)
+    {
+        var path = ResolveRelativePath(relative);
+        var directory = Path.GetDirectoryName(path) ?? throw new IOException("The file has no parent directory.");
+        RegularPath.Check(directory, directory: true);
+        var current = await ReadFileRevisionAsync(path, token);
+        if (current != edit.Expected)
+        {
+            return (false, current);
+        }
+
+        var encoding = edit.Format.Encoding;
+        var text = edit.Format.NewLine is { } newLine
+            ? edit.Text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Replace("\n", newLine, StringComparison.Ordinal)
+            : edit.Text;
+        var bytes = new byte[encoding.Preamble.Length + encoding.GetByteCount(text)];
+        encoding.Preamble.CopyTo(bytes);
+        encoding.GetBytes(text, bytes.AsSpan(encoding.Preamble.Length));
+
+        var name = $".parley-save-{Guid.NewGuid():N}.tmp";
+        var temporary = Path.Combine(directory, name);
+        try
+        {
+            await using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None,
+                bufferSize: 8192, useAsync: true))
+            {
+                await output.WriteAsync(bytes, token);
+                output.Flush(flushToDisk: true);
+            }
+
+            if (current.Exists && !OperatingSystem.IsWindows())
+            {
+                try
+                {
+                    var mode = File.GetUnixFileMode(path);
+                    File.SetUnixFileMode(temporary, mode);
+                }
+                catch (FileNotFoundException)
+                {
+                    return (false, default);
+                }
+            }
+
+            RegularPath.Check(directory, directory: true);
+            current = await ReadFileRevisionAsync(path, token);
+            if (current != edit.Expected)
+            {
+                return (false, current);
+            }
+
+            token.ThrowIfCancellationRequested();
+            try
+            {
+                if (current.Exists)
+                {
+                    File.Replace(temporary, path, destinationBackupFileName: null);
+                }
+                else
+                {
+                    File.Move(temporary, path);
+                }
+            }
+            catch (IOException)
+            {
+                var updated = await ReadFileRevisionAsync(path, token);
+                if (updated != current)
+                {
+                    return (false, updated);
+                }
+
+                throw;
+            }
+
+            return (true, FileRevision.FromBytes(bytes));
+        }
+        finally
+        {
+            File.Delete(temporary);
+        }
+    }
+
+    private string ResolveRelativePath(string relative)
+    {
         if (Path.IsPathRooted(relative))
         {
             throw new IOException("A file entry must be relative to its project.");
@@ -65,15 +160,29 @@ internal sealed class ProjectFiles(string root)
         for (var i = 0; i < parts.Length; i++)
         {
             var part = parts[i];
-            if (part == ".." || IsMetadata(part) || OperatingSystem.IsWindows() && part.Contains(':'))
+            if (part == ".." || IsMetadata(part) ||
+                OperatingSystem.IsWindows() && (part.Contains(':') || part.EndsWith(' ') || part.EndsWith('.')))
             {
                 throw new IOException("The file entry leaves the project or uses an internal path.");
             }
         }
 
         var basePath = Path.GetFullPath(root);
-        var path = Path.GetFullPath(relative, basePath);
-        return RegularPath.Check(path, directory);
+        return relative.Length == 0 ? basePath : Path.GetFullPath(relative, basePath);
+    }
+
+    private static async Task<FileRevision> ReadFileRevisionAsync(string path, CancellationToken token)
+    {
+        try
+        {
+            await using var input = RegularFileRead.Open(path);
+            var digest = await SHA256.HashDataAsync(input, token);
+            return new FileRevision(Convert.ToHexString(digest));
+        }
+        catch (FileNotFoundException)
+        {
+            return default;
+        }
     }
 
     private ProjectFileEntry[] List(string relative, CancellationToken token)
@@ -137,12 +246,46 @@ internal sealed class ProjectFiles(string root)
                 }
             }
 
-            return new FilePreview(FilePreviewState.Text, text);
+            var newLine = UniformNewLine(text);
+            return new FilePreview(FilePreviewState.Text, text)
+            {
+                Format = new FileFormat(encoding, newLine),
+                Revision = FileRevision.FromBytes(bytes)
+            };
         }
         catch (DecoderFallbackException)
         {
             return new FilePreview(FilePreviewState.Binary);
         }
+    }
+
+    private static string? UniformNewLine(string text)
+    {
+        string? lineBreak = null;
+        for (var i = 0; i < text.Length; i++)
+        {
+            var character = text[i];
+            if (character is not ('\r' or '\n'))
+            {
+                continue;
+            }
+
+            var current = character == '\n' ? "\n" : "\r";
+            if (character == '\r' && i + 1 < text.Length && text[i + 1] == '\n')
+            {
+                current = "\r\n";
+                i++;
+            }
+
+            if (lineBreak is not null && lineBreak != current)
+            {
+                return null;
+            }
+
+            lineBreak = current;
+        }
+
+        return lineBreak;
     }
 
     private static bool IsMetadata(string name) =>

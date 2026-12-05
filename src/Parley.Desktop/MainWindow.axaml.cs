@@ -142,7 +142,7 @@ public sealed partial class MainWindow : Window
         var project = new WorkspaceProject(root, initial);
         var dialog = new BackendSettingsDialog(_settings, project);
         var profile = await dialog.ShowDialog<BackendProfile?>(this);
-        if (profile is null)
+        if (profile is null || !await FilePane.CloseForWorkspaceChangeAsync(this))
         {
             return;
         }
@@ -181,13 +181,43 @@ public sealed partial class MainWindow : Window
 
     private async Task SelectProjectAsync(string root)
     {
+        if (WorkspacePaths.Equal(_workspace.SelectedProject, root) || !await FilePane.CloseForWorkspaceChangeAsync(this))
+        {
+            return;
+        }
+
         _workspace = await _store.UpdateAsync(state => state with { SelectedProject = root }, _lifetime.Token);
+        await LoadChatAsync(Project);
+    }
+
+    private async Task RemoveProjectAsync(string root)
+    {
+        if (_chats.GetValueOrDefault(root) is { IsRunning: true } ||
+            WorkspacePaths.Equal(_workspace.SelectedProject, root) && !await FilePane.CloseForWorkspaceChangeAsync(this))
+        {
+            return;
+        }
+
+        var previous = _workspace.SelectedProject;
+        _workspace = await _store.UpdateAsync(state => state.Remove(root), _lifetime.Token);
+        if (previous is not null && _workspace.Find(previous) is not null)
+        {
+            _workspace = _workspace with { SelectedProject = previous };
+        }
+
+        if (_chats.Remove(root, out var removed))
+        {
+            removed.Changed -= OnChatChanged;
+            await removed.DisposeAsync();
+        }
+
         await LoadChatAsync(Project);
     }
 
     private async Task NewSessionAsync()
     {
-        if (Project is not { } project || Chat is { IsRunning: true } or { IsWritable: false })
+        if (Project is not { } project || Chat is { IsRunning: true } or { IsWritable: false } ||
+            !await FilePane.CloseForWorkspaceChangeAsync(this))
         {
             return;
         }
@@ -276,8 +306,18 @@ public sealed partial class MainWindow : Window
         }
 
         var id = project.Sessions[index].Id;
+        if (id == project.SelectedSession)
+        {
+            return;
+        }
+
         RunAsync(async () =>
         {
+            if (!await FilePane.CloseForWorkspaceChangeAsync(this))
+            {
+                return;
+            }
+
             await UpdateProjectAsync(project.Root, current => current with { SelectedSession = id });
             await LoadChatAsync(Project);
         });
@@ -366,7 +406,7 @@ public sealed partial class MainWindow : Window
         var message = UiText.Format("RemoveWorktreeConfirmation", chat.WorkingDirectory);
         var cancel = UiText.Get("CancelAction");
         var choice = await ChoiceDialog.ShowAsync(this, (title, message), title, cancel);
-        if (choice == 0)
+        if (choice == 0 && await FilePane.CloseForWorkspaceChangeAsync(this))
         {
             await chat.RemoveWorktreeAsync(_lifetime.Token);
         }
@@ -481,6 +521,13 @@ public sealed partial class MainWindow : Window
                 HorizontalContentAlignment = HorizontalAlignment.Left,
                 IsChecked = WorkspacePaths.Equal(project.Root, _workspace.SelectedProject)
             };
+            var remove = new MenuItem
+            {
+                Header = UiText.Get("RemoveProject"),
+                IsEnabled = _chats.GetValueOrDefault(project.Root) is not { IsRunning: true }
+            };
+            remove.Click += (_, _) => RunAsync(() => RemoveProjectAsync(project.Root));
+            row.ContextMenu = new ContextMenu { Items = { remove } };
             row.Click += (_, _) => RunAsync(() => SelectProjectAsync(project.Root));
             ToolTip.SetTip(row, project.Root);
             ProjectRows.Children.Add(row);
@@ -550,6 +597,7 @@ public sealed partial class MainWindow : Window
             var fileRoot = chat is { HasWorktree: true, WorktreeAvailable: false } ? null
                 : chat?.WorkingDirectory ?? project?.Root;
             FilePane.SetRoot(fileRoot);
+            FilePane.IsEnabled = !_working;
             AddProjectButton.IsEnabled = !_working;
             ProjectRows.IsEnabled = !_working;
             SettingsButton.IsVisible = project is not null;
@@ -727,6 +775,19 @@ public sealed partial class MainWindow : Window
         if (_closing || _working)
         {
             return;
+        }
+
+        _working = true;
+        try
+        {
+            if (!await FilePane.CloseForWorkspaceChangeAsync(this))
+            {
+                return;
+            }
+        }
+        finally
+        {
+            _working = false;
         }
 
         _closing = true;

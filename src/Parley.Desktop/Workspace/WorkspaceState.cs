@@ -23,4 +23,11 @@ internal sealed record WorkspaceState
 
         return this with { Projects = projects };
     }
+
+    public WorkspaceState Remove(string root)
+    {
+        var projects = Projects.Where(project => !WorkspacePaths.Equal(project.Root, root)).ToArray();
+        var selected = WorkspacePaths.Equal(SelectedProject, root) ? projects.FirstOrDefault()?.Root : SelectedProject;
+        return this with { Projects = projects, SelectedProject = selected };
+    }
 }

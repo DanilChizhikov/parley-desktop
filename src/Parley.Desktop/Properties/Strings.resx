@@ -116,4 +116,14 @@
   <data name="FileReadFailed" xml:space="preserve"><value>The file could not be read.</value></data>
   <data name="FilePreviewTooLarge" xml:space="preserve"><value>Open externally to view this file. The preview limit is 2 MiB.</value></data>
   <data name="FilePreviewBinary" xml:space="preserve"><value>Open externally to view this file.</value></data>
+  <data name="ReloadFile" xml:space="preserve"><value>Reload from disk</value></data>
+  <data name="CloseFile" xml:space="preserve"><value>Close file</value></data>
+  <data name="UnsavedFile" xml:space="preserve"><value>Unsaved edits</value></data>
+  <data name="UnsavedFileConfirmation" xml:space="preserve"><value>{0} has unsaved edits. Choose what to do with them.</value></data>
+  <data name="DiscardFileChanges" xml:space="preserve"><value>Discard edits</value></data>
+  <data name="OverwriteFile" xml:space="preserve"><value>Overwrite on disk</value></data>
+  <data name="FileChangedOnDisk" xml:space="preserve"><value>The file changed on disk.</value></data>
+  <data name="FileConflictConfirmation" xml:space="preserve"><value>{0} changed on disk while it was open. Reload the disk version, overwrite it, or keep editing.</value></data>
+  <data name="FileSaveFailed" xml:space="preserve"><value>The file could not be saved. Your edits are still open.</value></data>
+  <data name="RemoveProject" xml:space="preserve"><value>Remove from workspace</value></data>
 </root>

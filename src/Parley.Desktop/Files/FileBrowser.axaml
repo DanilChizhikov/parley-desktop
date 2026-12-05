@@ -2,14 +2,20 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:edit="clr-namespace:AvaloniaEdit;assembly=AvaloniaEdit"
              x:Class="Parley.Desktop.Files.FileBrowser">
-  <Grid ColumnDefinitions="170,8,*" RowDefinitions="Auto,*" RowSpacing="8">
+  <Grid ColumnDefinitions="170,8,*" RowDefinitions="Auto,Auto,*" RowSpacing="8">
     <Grid Grid.ColumnSpan="3" ColumnDefinitions="*,Auto" ColumnSpacing="8">
       <TextBlock x:Name="FileLocation" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-      <Button Grid.Column="1" x:Name="OpenExternalButton" />
+      <WrapPanel Grid.Column="1" ItemSpacing="6" HorizontalAlignment="Right">
+        <Button x:Name="OpenExternalButton" />
+        <Button x:Name="ReloadFileButton" />
+        <Button x:Name="SaveFileButton" Classes="accent" />
+        <Button x:Name="CloseFileButton" />
+      </WrapPanel>
     </Grid>
-    <TreeView Grid.Row="1" x:Name="FileTree" />
-    <GridSplitter Grid.Row="1" Grid.Column="1" ResizeDirection="Columns" Background="Transparent" />
-    <Grid Grid.Row="1" Grid.Column="2">
+    <TextBlock Grid.Row="1" Grid.ColumnSpan="3" x:Name="FileNotice" TextWrapping="Wrap" IsVisible="False" />
+    <TreeView Grid.Row="2" x:Name="FileTree" />
+    <GridSplitter Grid.Row="2" Grid.Column="1" ResizeDirection="Columns" Background="Transparent" />
+    <Grid Grid.Row="2" Grid.Column="2">
       <TextBlock x:Name="PreviewMessage" HorizontalAlignment="Center" VerticalAlignment="Center"
                  Margin="14" TextWrapping="Wrap" />
       <edit:TextEditor x:Name="Editor" IsReadOnly="True" ShowLineNumbers="True" IsVisible="False"
