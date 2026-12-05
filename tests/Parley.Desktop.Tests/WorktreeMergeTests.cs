@@ -97,6 +97,71 @@ public sealed class WorktreeMergeTests
         Assert.AreEqual(review.MainHead, (await repo.GitAsync(repo.Main, "rev-parse", "HEAD")).Trim());
     }
 
+    [TestMethod]
+    [DataRow(TurnStatus.Completed, true)]
+    [DataRow(TurnStatus.Failed, false)]
+    [DataRow(TurnStatus.Cancelled, false)]
+    [DataRow(TurnStatus.TimedOut, false)]
+    [DataRow(TurnStatus.RateLimited, false)]
+    public async Task AutoMergeRequiresNewChangesAndSuccessfulCompletion(TurnStatus status, bool shouldMerge)
+    {
+        using var repo = new Repository();
+        await repo.InitializeAsync();
+        var applications = 0;
+        var automatic = new WorktreeAutoMerge(repo.Merge, async (review, _) =>
+        {
+            applications++;
+            await repo.ApplyAsync(review);
+        });
+        var before = await automatic.CaptureAsync(repo.Main, repo.Session, repo.Token);
+        await automatic.CompleteAsync(repo.Main, (repo.Session, before, TurnStatus.Completed), repo.Token);
+        Assert.AreEqual(0, applications);
+
+        var path = Path.Combine(repo.Cwd, "modified.txt");
+        await File.WriteAllTextAsync(path, "automatic\n");
+        await automatic.CompleteAsync(repo.Main, (repo.Session, before, status), repo.Token);
+
+        Assert.AreEqual(shouldMerge ? 1 : 0, applications);
+        var target = Path.Combine(repo.Main, "modified.txt");
+        Assert.AreEqual(shouldMerge ? "automatic\n" : "original\n", await File.ReadAllTextAsync(target));
+    }
+
+    [TestMethod]
+    public async Task RejectedAutomaticMergeLeavesChangesForManualReview()
+    {
+        using var repo = new Repository();
+        await repo.InitializeAsync();
+        var attempts = 0;
+        var automatic = new WorktreeAutoMerge(repo.Merge, async (review, _) =>
+        {
+            attempts++;
+            await repo.ApplyAsync(review);
+        });
+        var before = await automatic.CaptureAsync(repo.Main, repo.Session, repo.Token);
+        await File.WriteAllTextAsync(Path.Combine(repo.Cwd, "modified.txt"), "session\n");
+        await File.WriteAllTextAsync(Path.Combine(repo.Main, "dirty.txt"), "untracked\n");
+        await automatic.CompleteAsync(repo.Main, (repo.Session, before, TurnStatus.Completed), repo.Token);
+        Assert.AreEqual(1, attempts);
+        Assert.AreEqual(1, (await repo.ReviewAsync()).Changes.Count);
+
+        var next = await automatic.CaptureAsync(repo.Main, repo.Session, repo.Token);
+        await automatic.CompleteAsync(repo.Main, (repo.Session, next, TurnStatus.Completed), repo.Token);
+        Assert.AreEqual(1, attempts);
+    }
+
+    [TestMethod]
+    [DataRow(false, (byte)AutoMergeMode.None, false)]
+    [DataRow(false, (byte)AutoMergeMode.On, true)]
+    [DataRow(false, (byte)AutoMergeMode.Off, false)]
+    [DataRow(true, (byte)AutoMergeMode.None, true)]
+    [DataRow(true, (byte)AutoMergeMode.On, true)]
+    [DataRow(true, (byte)AutoMergeMode.Off, false)]
+    public void SessionOverrideTakesPrecedence(bool enabled, byte mode, bool expected)
+    {
+        var preferences = new WorkspacePreferences { AutoMerge = enabled };
+        Assert.AreEqual(expected, preferences.AllowsAutoMerge((AutoMergeMode)mode));
+    }
+
     private sealed class Repository : IDisposable
     {
         private readonly TemporaryDirectory _temp = new();

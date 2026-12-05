@@ -4,6 +4,7 @@ internal sealed record WorkspaceState
 {
     public IReadOnlyList<WorkspaceProject> Projects { get; init; } = [];
     public string? SelectedProject { get; init; }
+    public WorkspacePreferences Preferences { get; init; } = new();
 
     public WorkspaceProject? Find(string path) =>
         Projects.FirstOrDefault(project => WorkspacePaths.Equal(project.Root, path));

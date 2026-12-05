@@ -11,6 +11,12 @@ internal sealed class WorktreeMerge(GitCommands git, GitWorktrees worktrees, ISe
         return await InspectAsync(project, (session, true), token);
     }
 
+    internal async Task<WorktreeReview> CaptureAsync(string project, (Guid Id, string Cwd) session, CancellationToken token)
+    {
+        using var gate = worktrees.Lock(project, session.Id);
+        return await InspectAsync(project, (session, false), token);
+    }
+
     internal async Task<string?> PatchAsync(WorktreeReview review, WorktreeChange change, CancellationToken token)
     {
         var path = ":(literal)" + change.Path;

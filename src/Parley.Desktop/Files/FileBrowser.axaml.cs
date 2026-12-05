@@ -30,6 +30,7 @@ public sealed partial class FileBrowser : UserControl, IDisposable
     private bool _diskChanged;
 
     internal bool IsDirty => _preview is { State: FilePreviewState.Text } && Editor.IsModified;
+    internal bool CanMerge => !IsDirty && !_fileAction;
 
     public FileBrowser()
     {

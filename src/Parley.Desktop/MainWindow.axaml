@@ -50,6 +50,10 @@
                       <Button x:Name="RemoveWorktreeButton" />
                     </StackPanel>
                   </Grid>
+                  <StackPanel x:Name="AutoMergeOptions" Orientation="Horizontal" Spacing="8">
+                    <TextBlock x:Name="AutoMergeLabel" VerticalAlignment="Center" />
+                    <ComboBox x:Name="AutoMergePicker" MinWidth="145" />
+                  </StackPanel>
                 </StackPanel>
                 <ScrollViewer Grid.Row="1" x:Name="TranscriptScroll">
                   <StackPanel x:Name="Messages" Spacing="16" Margin="4,12,12,16" />
