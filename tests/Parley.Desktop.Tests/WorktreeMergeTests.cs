@@ -194,6 +194,7 @@ public sealed class WorktreeMergeTests
             await GitAsync(Main, "config", "user.name", "Fixture");
             await GitAsync(Main, "config", "user.email", "fixture@example.invalid");
             await GitAsync(Main, "config", "commit.gpgSign", "false");
+            await GitAsync(Main, "config", "core.autocrlf", "false");
             await File.WriteAllTextAsync(Path.Combine(Main, ".gitignore"), "*.log\n", Token);
             await File.WriteAllTextAsync(Path.Combine(Main, "modified.txt"), "original\n", Token);
             await File.WriteAllTextAsync(Path.Combine(Main, "deleted.txt"), "original\n", Token);
