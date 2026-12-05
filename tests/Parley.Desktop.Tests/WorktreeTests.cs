@@ -10,6 +10,35 @@ namespace Parley.Desktop.Tests;
 public sealed class WorktreeTests
 {
     [TestMethod]
+    [DataRow(1024 * 1024, true)]
+    [DataRow(1024 * 1024 + 1, false)]
+    public async Task GitReadReturnsOnlyCompleteOutputWithinLimit(int length, bool fits)
+    {
+        using var temp = new TemporaryDirectory();
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var token = deadline.Token;
+        var root = temp.Path;
+        var git = new GitCommands(new DesktopProcessRunner());
+        Assert.IsNotNull(await git.ReadAsync(root, ["init", "--quiet"], token));
+
+        var contents = new string('x', length);
+        var file = Path.Combine(root, "blob.txt");
+        await File.WriteAllTextAsync(file, contents, token);
+        var hash = await git.ReadAsync(root, ["hash-object", "-w", "--no-filters", "--", file], token);
+        Assert.IsNotNull(hash);
+
+        var output = await git.ReadAsync(root, ["cat-file", "blob", hash.Trim()], token);
+        if (fits)
+        {
+            Assert.IsTrue(output == contents);
+        }
+        else
+        {
+            Assert.IsNull(output);
+        }
+    }
+
+    [TestMethod]
     public async Task SessionRestoresVerifiedWorktreeAndRemovalKeepsHistory()
     {
         using var temp = new TemporaryDirectory();

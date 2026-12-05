@@ -6,6 +6,8 @@ namespace Parley.Desktop.Infrastructure;
 
 internal sealed class GitCommands(IProcessRunner processes)
 {
+    private const int MaxOutputCharacters = 1024 * 1024;
+
     private static readonly IReadOnlyDictionary<string, string?> RepositoryEnvironment = new Dictionary<string, string?>
     {
         ["GIT_DIR"] = null,
@@ -43,7 +45,7 @@ internal sealed class GitCommands(IProcessRunner processes)
             await using var process = await processes.StartAsync(request, deadline.Token);
             await process.StandardInput.DisposeAsync();
             using var output = new StreamReader(process.StandardOutput, Encoding.UTF8);
-            var reading = output.ReadToEndAsync(deadline.Token);
+            var reading = ReadOutputAsync(output, deadline.Token);
             var draining = process.StandardError.CopyToAsync(Stream.Null, deadline.Token);
             var exiting = process.WaitForExitAsync(deadline.Token).AsTask();
             await Task.WhenAll(reading, draining, exiting);
@@ -53,5 +55,26 @@ internal sealed class GitCommands(IProcessRunner processes)
         {
             throw new AgentBackendException("worktree_git_timeout", "Git did not finish in time.");
         }
+    }
+
+    private static async Task<string?> ReadOutputAsync(StreamReader output, CancellationToken token)
+    {
+        StringBuilder? result = new();
+        var buffer = new char[4096];
+        var chunk = buffer.AsMemory();
+        int count;
+        while ((count = await output.ReadAsync(chunk, token)) != 0)
+        {
+            if (result is not null && count <= MaxOutputCharacters - result.Length)
+            {
+                result.Append(buffer, 0, count);
+            }
+            else
+            {
+                result = null;
+            }
+        }
+
+        return result?.ToString();
     }
 }
