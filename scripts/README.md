@@ -40,3 +40,42 @@ example:
 ```
 
 ___
+
+---
+script: package-linux.sh
+
+description: Uses `dpkg-deb` on Linux to package an existing self-contained Release build in `artifacts/parley-desktop/deb/`.
+
+Options:
+- `-r` published runtime (`linux-x64` or `linux-arm64`, required)
+- `-v` release version (required)
+- `-h` show usage
+
+> [!IMPORTANT]
+> Replaces the Debian package for the same runtime and version in the output directory.
+
+example:
+
+```sh
+./scripts/build.sh -r linux-x64 -v 0.1.0
+./scripts/package-linux.sh -r linux-x64 -v 0.1.0
+```
+
+___
+
+---
+script: aur-recipe.sh
+
+description: Renders a `PKGBUILD` to stdout from both Debian packages of the given stable version. Requires `sha256sum` and a directory containing the two packages.
+
+Options:
+- `-v` stable release version (required)
+- `-h` show usage
+
+example:
+
+```sh
+./scripts/aur-recipe.sh -v 0.1.0 artifacts/parley-desktop/deb
+```
+
+___

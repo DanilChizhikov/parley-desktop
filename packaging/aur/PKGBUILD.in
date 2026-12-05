@@ -1,0 +1,26 @@
+pkgname=parley-desktop-bin
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc='Desktop workspace for coding agents'
+arch=('x86_64' 'aarch64')
+url='https://github.com/DanilChizhikov/parley-desktop'
+license=('MIT')
+depends=('ca-certificates' 'fontconfig' 'gcc-libs' 'glibc' 'icu' 'krb5' 'libglvnd' 'libice' 'libsm' 'libx11' 'openssl' 'tzdata' 'zlib')
+optdepends=('libsecret: OpenAI-compatible API credentials')
+provides=('parley-desktop')
+conflicts=('parley-desktop')
+options=('!strip' '!debug')
+source_x86_64=("$url/releases/download/$pkgver/parley-desktop_${pkgver}_amd64.deb")
+source_aarch64=("$url/releases/download/$pkgver/parley-desktop_${pkgver}_arm64.deb")
+sha256sums_x86_64=('@AMD64_SHA256@')
+sha256sums_aarch64=('@ARM64_SHA256@')
+noextract=("parley-desktop_${pkgver}_amd64.deb" "parley-desktop_${pkgver}_arm64.deb")
+
+package() {
+  local architecture=amd64
+  if [[ "$CARCH" == aarch64 ]]; then
+    architecture=arm64
+  fi
+  bsdtar -xOf "$srcdir/parley-desktop_${pkgver}_${architecture}.deb" data.tar.xz | bsdtar -xf - -C "$pkgdir"
+  install -Dm644 "$pkgdir/usr/share/doc/parley-desktop/copyright" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

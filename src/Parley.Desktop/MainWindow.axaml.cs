@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
@@ -16,7 +17,9 @@ using Parley.Desktop.Configuration;
 using Parley.Desktop.Infrastructure;
 using Parley.Desktop.Properties;
 using Parley.Desktop.Settings;
+using Parley.Desktop.Updates;
 using Parley.Desktop.Workspace;
+using Velopack;
 
 namespace Parley.Desktop;
 
@@ -37,6 +40,7 @@ public sealed partial class MainWindow : Window
     private readonly ProjectConfigurations _configurations;
     private readonly GitWorktrees _worktrees;
     private readonly WorktreeMerge _merge;
+    private readonly InstalledUpdates? _updates = InstalledUpdates.Create();
     private WorkspaceState _workspace = new();
     private ChatTranscript? _shownTranscript;
     private ProjectChat? _shownChat;
@@ -45,9 +49,12 @@ public sealed partial class MainWindow : Window
     private PendingApproval? _shownApproval;
     private TextBlock? _lastMessage;
     private Task _selectionLoad = Task.CompletedTask;
+    private Task _updateCheck = Task.CompletedTask;
     private CancellationTokenSource? _selectionCancellation;
+    private VelopackAsset? _preparedUpdate;
     private int _shownLines;
     private bool _transcriptRenderQueued;
+    private bool _restartAfterUpdate;
     private bool _working;
     private bool _rendering;
     private bool _closing;
@@ -88,6 +95,7 @@ public sealed partial class MainWindow : Window
         ConfigurationButton.Click += (_, _) => RunAsync(ShowConfigurationAsync);
         SettingsButton.Click += (_, _) => RunAsync(EditSettingsAsync);
         PreferencesButton.Click += (_, _) => RunAsync(EditPreferencesAsync);
+        UpdateButton.Click += (_, _) => RestartForUpdate();
         NewChatButton.Click += (_, _) => RunAsync(NewSessionAsync);
         OpenWorktreeButton.Click += (_, _) => RunAsync(OpenWorktreeAsync);
         ReviewWorktreeButton.Click += (_, _) => RunAsync(ReviewWorktreeAsync);
@@ -139,7 +147,49 @@ public sealed partial class MainWindow : Window
         _workspace = await _store.ReadAsync(_lifetime.Token);
         DesktopThemes.Apply(_workspace.Preferences.Theme);
         RestoreSelectedChat();
+        _updateCheck = PrepareUpdateAsync();
     }
+
+    private async Task PrepareUpdateAsync()
+    {
+        if (_updates is null)
+        {
+            return;
+        }
+
+        var token = _lifetime.Token;
+        try
+        {
+            _preparedUpdate = await Task.Run(() => _updates.DownloadAsync(token), token);
+            if (!_closing && _preparedUpdate is { } update)
+            {
+                UpdateButton.Content = UiText.Format("RestartForUpdate", update.Version);
+                UpdateButton.IsVisible = true;
+                UpdateRestartAvailability();
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+        }
+        catch (Exception error)
+        {
+            Trace.TraceWarning($"Parley Desktop update check failed: {error.Message}");
+        }
+    }
+
+    private void RestartForUpdate()
+    {
+        if (_working || _closing || _preparedUpdate is null || _chats.Values.Any(chat => chat.IsRunning))
+        {
+            return;
+        }
+
+        _restartAfterUpdate = true;
+        Close();
+    }
+
+    private void UpdateRestartAvailability() =>
+        UpdateButton.IsEnabled = UpdateButton.IsVisible && !_working && !_chats.Values.Any(chat => chat.IsRunning);
 
     private async Task AddProjectAsync()
     {
@@ -892,6 +942,7 @@ public sealed partial class MainWindow : Window
             RenderRow(project, row);
         }
 
+        UpdateRestartAvailability();
         if (ReferenceEquals(chat, Chat))
         {
             RenderChat();
@@ -922,6 +973,7 @@ public sealed partial class MainWindow : Window
             AddProjectButton.IsEnabled = !_working;
             PaletteButton.IsEnabled = !_working;
             PreferencesButton.IsEnabled = !_working;
+            UpdateRestartAvailability();
             ProjectRows.IsEnabled = !_working;
             SettingsButton.IsVisible = project is not null;
             ConfigurationButton.IsVisible = project is not null;
@@ -1127,6 +1179,7 @@ public sealed partial class MainWindow : Window
         {
             if (!await FilePane.CloseForWorkspaceChangeAsync(this))
             {
+                _restartAfterUpdate = false;
                 return;
             }
         }
@@ -1139,12 +1192,18 @@ public sealed partial class MainWindow : Window
         _lifetime.Cancel();
         try
         {
+            await _updateCheck;
             await _selectionLoad;
             var disposals = _chats.Values.Select(chat => chat.DisposeAsync().AsTask()).ToArray();
             await Task.WhenAll(disposals);
+            if (_updates is not null && _preparedUpdate is { } update)
+            {
+                await _updates.ApplyAsync(update, _restartAfterUpdate);
+            }
         }
-        catch (Exception)
+        catch (Exception error)
         {
+            Trace.TraceWarning($"Parley Desktop shutdown failed: {error.Message}");
             WorkspaceError.Text = UiText.Get("WorkspaceFailure");
             WorkspaceError.IsVisible = true;
         }
