@@ -21,6 +21,8 @@ node --test tests/workflow/issue-status.test.cjs
 
 See [script options](scripts/README.md) for debug builds and self-contained publishing.
 
+See [Desktop releases](docs/releases.md) for installers and update channels.
+
 ## Start a chat
 
 1. Select **Add folder** and choose a project folder.
