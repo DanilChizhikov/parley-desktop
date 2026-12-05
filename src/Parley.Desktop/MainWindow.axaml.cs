@@ -61,7 +61,8 @@ public sealed partial class MainWindow : Window
         _http = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
         var processes = new DesktopProcessRunner();
         _worktrees = new GitWorktrees(processes, _locks);
-        _merge = new WorktreeMerge(_worktrees.Commands, _worktrees, _locks);
+        var git = _worktrees.Commands;
+        _merge = new WorktreeMerge(git, _worktrees, _locks);
         var secrets = OsSecretStore.Create(processes);
         _backend = new BackendFactory(processes, _http, secrets);
         _settings = new BackendSettings(secrets);
@@ -564,9 +565,13 @@ public sealed partial class MainWindow : Window
             chat.SetMcpConsent(choice == 0);
         }
 
-        var autoMerge = AutoMergeEnabled(chat)
-            ? new WorktreeAutoMerge(_merge, (review, token) => ApplyAutoMergeAsync(chat, review, token))
-            : null;
+        WorktreeAutoMerge? autoMerge = null;
+        if (AutoMergeEnabled(chat))
+        {
+            Func<WorktreeReview, CancellationToken, Task> apply = (review, token) =>
+                Dispatcher.UIThread.InvokeAsync(() => ApplyAutoMergeAsync(chat, review, token));
+            autoMerge = new WorktreeAutoMerge(_merge, apply);
+        }
         if (Project?.Sessions.FirstOrDefault(session => session.Id == chat.Session.Id) is { Title: null })
         {
             var title = SavedSession.TitleFromPrompt(text);
