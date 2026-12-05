@@ -27,6 +27,14 @@ node --test tests/workflow/issue-status.test.cjs
 
 Projects stay active when you switch folders. Restore a saved chat from the chat selector. For a read-only chat, **Reconnect** refreshes the history and attempts to acquire an available lease. **Take over this chat** explicitly takes ownership from the current writer.
 
+**MCP and skills** shows the configuration resolved from `~/.parley/` and the project's `.parley/`. Put MCP definitions in `mcp.json` and each skill in a `skills/<folder>/SKILL.md` file. Project entries override global entries by name. MCP credentials use keychain references. Allow MCP connections when prompted for the chat. The servers run during turns, so their status returns to disconnected when the turn ends. Start a new Codex chat to register a changed MCP tool set.
+
 Desktop stores workspace settings in the system's local application data directory and writes chat history to the project's `.parley/` directory. For a Git working tree, starting the first chat adds `/.parley/` to the selected folder's `.gitignore`.
+
+New Claude Code and Codex chats create a Git worktree when the project belongs to a repository with a commit. The chat displays its active folder. Remove an inactive, clean worktree from the chat header. Its branch and chat history are kept. **Bypass permissions** is available in verified worktrees after confirmation. It runs commands and edits without approval, and the CLI may access files outside the worktree.
+
+The **Files** tab browses the active chat's working directory, or the project folder before a chat is selected. Expand folders to load their contents and select a file to see a syntax-highlighted preview. Use **Open externally** for files outside the built-in preview, including binaries and files over 2 MiB.
+
+Edit text in **Files** and save with **Save** or **Ctrl/Command+S**. If the file changes on disk, choose whether to reload it or overwrite the changed version. Parley prompts about unsaved edits before leaving the file. Right-click a project to remove it from the workspace while keeping its folder and chat history.
 
 Linux keychain access requires `secret-tool` from libsecret and an unlocked Secret Service collection. Windows and macOS use Credential Manager and Keychain. Set `PARLEY_TEST_KEYCHAIN=1` when running the native credential round-trip test with an unlocked keychain.

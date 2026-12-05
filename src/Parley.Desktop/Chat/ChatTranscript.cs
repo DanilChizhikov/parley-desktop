@@ -87,6 +87,8 @@ internal sealed class ChatTranscript
         "claude_auth_required" => UiText.Get("ClaudeNeedsLogin"),
         "codex_auth_required" => UiText.Get("CodexNeedsLogin"),
         "openai_secret_unavailable" => UiText.Get("OpenAiCredentialsMissing"),
+        "worktree_unavailable" => UiText.Get("WorktreeUnavailable"),
+        "worktree_busy" => UiText.Get("WorktreeBusy"),
         null or "" => UiText.Get("TurnFailed"),
         _ => UiText.Format("TurnErrorCode", code)
     };
