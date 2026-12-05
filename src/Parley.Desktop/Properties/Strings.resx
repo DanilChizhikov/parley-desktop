@@ -150,4 +150,13 @@
   <data name="AutoMergeDefaultOff" xml:space="preserve"><value>Use default (off)</value></data>
   <data name="AutoMergeOn" xml:space="preserve"><value>On for this session</value></data>
   <data name="AutoMergeOff" xml:space="preserve"><value>Off for this session</value></data>
+  <data name="CommandPalette" xml:space="preserve"><value>Command palette</value></data>
+  <data name="PaletteShortcut" xml:space="preserve"><value>Ctrl+K</value></data>
+  <data name="PaletteShortcutMac" xml:space="preserve"><value>⌘K</value></data>
+  <data name="SwitchProject" xml:space="preserve"><value>Switch project</value></data>
+  <data name="FindProject" xml:space="preserve"><value>Find a project</value></data>
+  <data name="FindCommandOrSession" xml:space="preserve"><value>Find commands, projects, and sessions</value></data>
+  <data name="PaletteResults" xml:space="preserve"><value>Search results</value></data>
+  <data name="PaletteNoResults" xml:space="preserve"><value>No matches</value></data>
+  <data name="PaletteOpen" xml:space="preserve"><value>Open</value></data>
 </root>
