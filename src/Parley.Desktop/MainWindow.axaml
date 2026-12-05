@@ -7,13 +7,14 @@
     <Border Grid.Column="0" Padding="16" BorderThickness="0,0,1,0"
             Background="{DynamicResource SystemControlBackgroundAltMediumLowBrush}"
             BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
-      <Grid RowDefinitions="Auto,Auto,Auto,*" RowSpacing="8">
+      <Grid RowDefinitions="Auto,Auto,Auto,*,Auto" RowSpacing="8">
         <TextBlock x:Name="WorkspaceHeading" FontSize="19" FontWeight="SemiBold" />
         <Button Grid.Row="1" x:Name="AddProjectButton" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" />
         <Button Grid.Row="2" x:Name="PaletteButton" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" />
         <ScrollViewer Grid.Row="3">
           <StackPanel x:Name="ProjectRows" Spacing="4" />
         </ScrollViewer>
+        <Button Grid.Row="4" x:Name="PreferencesButton" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" />
       </Grid>
     </Border>
     <Grid Grid.Column="1" RowDefinitions="Auto,Auto,*" Margin="22" RowSpacing="12">

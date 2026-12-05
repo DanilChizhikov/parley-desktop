@@ -1,6 +1,26 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:settings="using:Parley.Desktop.Settings"
              x:Class="Parley.Desktop.App">
+  <Application.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="{x:Static settings:DesktopThemes.Dracula}">
+          <Color x:Key="SystemAccentColor">#BD93F9</Color>
+          <Color x:Key="SystemAccentColorLight1">#CFB1FF</Color>
+          <Color x:Key="SystemAccentColorDark1">#9A6ADB</Color>
+          <SolidColorBrush x:Key="SystemRegionBrush" Color="#282A36" />
+          <SolidColorBrush x:Key="SystemControlBackgroundAltHighBrush" Color="#282A36" />
+          <SolidColorBrush x:Key="SystemControlBackgroundAltMediumLowBrush" Color="#21222C" />
+          <SolidColorBrush x:Key="SystemControlBackgroundBaseLowBrush" Color="#44475A" />
+          <SolidColorBrush x:Key="SystemControlForegroundBaseLowBrush" Color="#545970" />
+          <SolidColorBrush x:Key="SystemControlForegroundBaseHighBrush" Color="#F8F8F2" />
+          <SolidColorBrush x:Key="TextControlBackground" Color="#21222C" />
+          <SolidColorBrush x:Key="TextControlForeground" Color="#F8F8F2" />
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+    </ResourceDictionary>
+  </Application.Resources>
   <Application.Styles>
     <FluentTheme />
     <StyleInclude Source="avares://AvaloniaEdit/Themes/Fluent/AvaloniaEdit.xaml" />

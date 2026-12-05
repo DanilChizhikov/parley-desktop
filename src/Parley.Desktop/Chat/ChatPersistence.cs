@@ -10,19 +10,20 @@ internal sealed class ChatPersistence(string root, ISessionFileLocks locks, GitW
 {
     private readonly FileSessionStore _files = new(root, DesktopFileSystem.Instance);
 
-    internal async Task<SavedSession> CreateAsync(BackendProfile profile, CancellationToken token, SkillCatalog? skills = null)
+    internal async Task<SavedSession> CreateAsync(BackendProfile profile, CancellationToken token,
+        (SkillCatalog? Skills, bool SkipWorktree) options = default)
     {
         ProjectStoragePaths.Validate(root, null);
         await ProjectGitIgnore.EnsureAsync(root, worktrees?.Commands, token);
         var backend = BackendFactory.Id(profile.Kind);
         var id = Guid.NewGuid();
-        var cwd = worktrees is not null && CanUseWorktree(profile.Kind)
+        var cwd = worktrees is not null && !options.SkipWorktree && CanUseWorktree(profile.Kind)
             ? await worktrees.TryCreateAsync(root, id, token)
             : null;
 
         try
         {
-            var snapshot = CreateSnapshot(profile.Kind, (cwd is not null, skills));
+            var snapshot = CreateSnapshot(profile.Kind, (cwd is not null, options.Skills));
             var request = new SessionCreateRequest(cwd ?? root, backend, snapshot);
             var metadata = new SessionMetadata(id, DateTimeOffset.UtcNow, request);
             await _files.ImportAsync(metadata, [], token);

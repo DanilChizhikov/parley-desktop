@@ -77,6 +77,7 @@ public sealed partial class MainWindow : Window
         PaletteButton.Click += (_, _) => RunAsync(() => ShowPaletteAsync(projectsOnly: false));
         ConfigurationButton.Click += (_, _) => RunAsync(ShowConfigurationAsync);
         SettingsButton.Click += (_, _) => RunAsync(EditSettingsAsync);
+        PreferencesButton.Click += (_, _) => RunAsync(EditPreferencesAsync);
         NewChatButton.Click += (_, _) => RunAsync(NewSessionAsync);
         OpenWorktreeButton.Click += (_, _) => RunAsync(OpenWorktreeAsync);
         ReviewWorktreeButton.Click += (_, _) => RunAsync(ReviewWorktreeAsync);
@@ -99,6 +100,7 @@ public sealed partial class MainWindow : Window
         PaletteButton.Content = UiText.Get("CommandPalette");
         ToolTip.SetTip(PaletteButton, UiText.Get(OperatingSystem.IsMacOS() ? "PaletteShortcutMac" : "PaletteShortcut"));
         SettingsButton.Content = UiText.Get("BackendSettings");
+        PreferencesButton.Content = UiText.Get("Preferences");
         ConfigurationButton.Content = UiText.Get("ProjectConfiguration");
         NewChatButton.Content = UiText.Get("NewChat");
         ChatTab.Header = UiText.Get("ChatTab");
@@ -125,6 +127,7 @@ public sealed partial class MainWindow : Window
     private async Task LoadAsync()
     {
         _workspace = await _store.ReadAsync(_lifetime.Token);
+        DesktopThemes.Apply(_workspace.Preferences.Theme);
         await LoadChatAsync(Project);
     }
 
@@ -202,6 +205,19 @@ public sealed partial class MainWindow : Window
         await LoadChatAsync(Project);
     }
 
+    private async Task EditPreferencesAsync()
+    {
+        var dialog = new PreferencesDialog(_workspace.Preferences);
+        var preferences = await dialog.ShowDialog<WorkspacePreferences?>(this);
+        if (preferences is null)
+        {
+            return;
+        }
+
+        _workspace = await _store.UpdateAsync(state => state with { Preferences = preferences }, _lifetime.Token);
+        DesktopThemes.Apply(preferences.Theme);
+    }
+
     private async Task RemoveProjectAsync(string root)
     {
         if (_chats.GetValueOrDefault(root) is { IsRunning: true } ||
@@ -236,7 +252,8 @@ public sealed partial class MainWindow : Window
 
         var persistence = new ChatPersistence(project.Root, _locks, _worktrees);
         var configuration = await _configurations.LoadAsync(project.Root, _lifetime.Token);
-        var saved = await persistence.CreateAsync(project.Profile, _lifetime.Token, configuration.Skills);
+        var isolation = (configuration.Skills, !_workspace.Preferences.UseWorktrees);
+        var saved = await persistence.CreateAsync(project.Profile, _lifetime.Token, isolation);
         await UpdateProjectAsync(project.Root, current => current with
         {
             Sessions = current.Sessions.Append(saved).ToArray(),
@@ -756,6 +773,7 @@ public sealed partial class MainWindow : Window
             FilePane.IsEnabled = !_working;
             AddProjectButton.IsEnabled = !_working;
         PaletteButton.IsEnabled = !_working;
+        PreferencesButton.IsEnabled = !_working;
             ProjectRows.IsEnabled = !_working;
             SettingsButton.IsVisible = project is not null;
             ConfigurationButton.IsVisible = project is not null;
