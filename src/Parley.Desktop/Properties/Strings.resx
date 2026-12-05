@@ -126,4 +126,23 @@
   <data name="FileConflictConfirmation" xml:space="preserve"><value>{0} changed on disk while it was open. Reload the disk version, overwrite it, or keep editing.</value></data>
   <data name="FileSaveFailed" xml:space="preserve"><value>The file could not be saved. Your edits are still open.</value></data>
   <data name="RemoveProject" xml:space="preserve"><value>Remove from workspace</value></data>
+  <data name="ReviewWorktree" xml:space="preserve"><value>Review changes</value></data>
+  <data name="MergeWorktree" xml:space="preserve"><value>Merge changes</value></data>
+  <data name="MergeIntoBranch" xml:space="preserve"><value>Merge these changes into {0}</value></data>
+  <data name="WorktreeChangedFiles" xml:space="preserve"><value>Changed files</value></data>
+  <data name="WorktreeDiff" xml:space="preserve"><value>File diff</value></data>
+  <data name="WorktreeNoChanges" xml:space="preserve"><value>No changes to merge.</value></data>
+  <data name="WorktreeDiffLoading" xml:space="preserve"><value>Loading diff…</value></data>
+  <data name="WorktreeDiffUnavailable" xml:space="preserve"><value>The file diff is unavailable or exceeds 1 MiB.</value></data>
+  <data name="WorktreeChangeA" xml:space="preserve"><value>Added</value></data>
+  <data name="WorktreeChangeD" xml:space="preserve"><value>Deleted</value></data>
+  <data name="WorktreeChangeM" xml:space="preserve"><value>Modified</value></data>
+  <data name="WorktreeChangeT" xml:space="preserve"><value>Type changed</value></data>
+  <data name="worktree_diff_failed" xml:space="preserve"><value>Git could not read the session changes.</value></data>
+  <data name="worktree_review_stale" xml:space="preserve"><value>The files or target branch changed. Review the changes again before merging.</value></data>
+  <data name="worktree_target_changed" xml:space="preserve"><value>Check out the target branch in the main working tree before merging.</value></data>
+  <data name="worktree_main_dirty" xml:space="preserve"><value>Commit or set aside the changes in the main working tree before merging.</value></data>
+  <data name="worktree_git_operation" xml:space="preserve"><value>Finish the Git operation already in progress before merging.</value></data>
+  <data name="worktree_merge_conflict" xml:space="preserve"><value>The session changes conflict with the target branch. The worktree is still available.</value></data>
+  <data name="worktree_merge_failed" xml:space="preserve"><value>Git could not merge the changes. Check the target branch and worktree before trying again.</value></data>
 </root>

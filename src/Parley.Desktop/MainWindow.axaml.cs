@@ -11,6 +11,7 @@ using Avalonia.Threading;
 using Parley.Core;
 using Parley.Core.Mcp;
 using Parley.Desktop.Chat;
+using Parley.Desktop.Files;
 using Parley.Desktop.Configuration;
 using Parley.Desktop.Infrastructure;
 using Parley.Desktop.Properties;
@@ -34,6 +35,7 @@ public sealed partial class MainWindow : Window
     private readonly BackendSettings _settings;
     private readonly ProjectConfigurations _configurations;
     private readonly GitWorktrees _worktrees;
+    private readonly WorktreeMerge _merge;
     private WorkspaceState _workspace = new();
     private ChatTranscript? _shownTranscript;
     private ProjectChat? _shownChat;
@@ -58,6 +60,7 @@ public sealed partial class MainWindow : Window
         _http = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
         var processes = new DesktopProcessRunner();
         _worktrees = new GitWorktrees(processes, _locks);
+        _merge = new WorktreeMerge(_worktrees.Commands, _worktrees, _locks);
         var secrets = OsSecretStore.Create(processes);
         _backend = new BackendFactory(processes, _http, secrets);
         _settings = new BackendSettings(secrets);
@@ -74,6 +77,7 @@ public sealed partial class MainWindow : Window
         SettingsButton.Click += (_, _) => RunAsync(EditSettingsAsync);
         NewChatButton.Click += (_, _) => RunAsync(NewSessionAsync);
         OpenWorktreeButton.Click += (_, _) => RunAsync(OpenWorktreeAsync);
+        ReviewWorktreeButton.Click += (_, _) => RunAsync(ReviewWorktreeAsync);
         RemoveWorktreeButton.Click += (_, _) => RunAsync(RemoveWorktreeAsync);
         SessionPicker.SelectionChanged += OnSessionChanged;
         ModePicker.SelectionChanged += OnModeChanged;
@@ -97,6 +101,7 @@ public sealed partial class MainWindow : Window
         EmptyState.Text = UiText.Get("EmptyWorkspace");
         EmptyChat.Text = UiText.Get("EmptyProject");
         OpenWorktreeButton.Content = UiText.Get("OpenFolder");
+        ReviewWorktreeButton.Content = UiText.Get("ReviewWorktree");
         RemoveWorktreeButton.Content = UiText.Get("RemoveWorktree");
         SendButton.Content = UiText.Get("Send");
         CancelTurnButton.Content = UiText.Get("CancelAction");
@@ -412,6 +417,27 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    private async Task ReviewWorktreeAsync()
+    {
+        if (Chat is not { WorktreeAvailable: true, IsRunning: false } chat ||
+            FilePane.IsDirty && !await FilePane.CloseForWorkspaceChangeAsync(this))
+        {
+            return;
+        }
+
+        var session = (chat.Session.Id, chat.WorkingDirectory);
+        var review = await _merge.ReviewAsync(chat.Root, session, _lifetime.Token);
+        var dialog = new WorktreeReviewDialog(_merge, review, chat.IsWritable);
+        if (!await dialog.ShowDialog<bool>(this))
+        {
+            return;
+        }
+
+        await chat.EnsureWritableAsync(_lifetime.Token);
+        var request = (session, review, (Func<bool>)(() => !FilePane.IsDirty && chat.IsWritable));
+        await _merge.ApplyAsync(chat.Root, request, _lifetime.Token);
+    }
+
     private async Task SendAsync()
     {
         if (Chat is not { CanSend: true, IsRunning: false } chat ||
@@ -673,6 +699,8 @@ public sealed partial class MainWindow : Window
         ToolTip.SetTip(WorktreeStatus, chat.WorkingDirectory);
         OpenWorktreeButton.IsVisible = chat.WorktreeAvailable;
         OpenWorktreeButton.IsEnabled = !_working;
+        ReviewWorktreeButton.IsVisible = chat.WorktreeAvailable;
+        ReviewWorktreeButton.IsEnabled = !_working && !chat.IsRunning;
         RemoveWorktreeButton.IsVisible = chat.WorktreeAvailable;
         RemoveWorktreeButton.IsEnabled = editable;
     }

@@ -29,7 +29,7 @@ Projects stay active when you switch folders. Restore a saved chat from the chat
 
 **MCP and skills** shows the configuration resolved from `~/.parley/` and the project's `.parley/`. Put MCP definitions in `mcp.json` and each skill in a `skills/<folder>/SKILL.md` file. Project entries override global entries by name. MCP credentials use keychain references. Allow MCP connections when prompted for the chat. The servers run during turns, so their status returns to disconnected when the turn ends. Start a new Codex chat to register a changed MCP tool set.
 
-Desktop stores workspace settings in the system's local application data directory and writes chat history to the project's `.parley/` directory. For a Git working tree, starting the first chat adds `/.parley/` to the selected folder's `.gitignore`.
+Desktop stores workspace settings in the system's local application data directory and writes chat history to the project's `.parley/` directory. For a Git working tree, Desktop uses the repository's local excludes to keep `.parley/` out of Git status.
 
 New Claude Code and Codex chats create a Git worktree when the project belongs to a repository with a commit. The chat displays its active folder. Remove an inactive, clean worktree from the chat header. Its branch and chat history are kept. **Bypass permissions** is available in verified worktrees after confirmation. It runs commands and edits without approval, and the CLI may access files outside the worktree.
 

@@ -24,6 +24,13 @@ internal sealed class GitCommands(IProcessRunner processes)
 
     internal async Task<string?> ReadAsync(string cwd, string[] arguments, CancellationToken token)
     {
+        var result = await RunAsync(cwd, (arguments, null), token);
+        return result is { ExitCode: 0 } ? result.Value.Output : null;
+    }
+
+    internal async Task<(int ExitCode, string? Output)?> RunAsync(
+        string cwd, (string[] Arguments, string? Index) invocation, CancellationToken token)
+    {
         string executable;
         try
         {
@@ -37,9 +44,11 @@ internal sealed class GitCommands(IProcessRunner processes)
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         deadline.CancelAfter(TimeSpan.FromSeconds(30));
         var hooks = OperatingSystem.IsWindows() ? "core.hooksPath=NUL" : "core.hooksPath=/dev/null";
-        string[] command = ["-c", hooks, .. arguments];
+        string[] command = ["-c", hooks, .. invocation.Arguments];
         var request = new ProcessRequest(executable, command, cwd);
-        request = request.WithEnvironment(RepositoryEnvironment);
+        var environment = invocation.Index is null ? RepositoryEnvironment
+            : new Dictionary<string, string?>(RepositoryEnvironment) { ["GIT_INDEX_FILE"] = invocation.Index };
+        request = request.WithEnvironment(environment);
         try
         {
             await using var process = await processes.StartAsync(request, deadline.Token);
@@ -49,7 +58,7 @@ internal sealed class GitCommands(IProcessRunner processes)
             var draining = process.StandardError.CopyToAsync(Stream.Null, deadline.Token);
             var exiting = process.WaitForExitAsync(deadline.Token).AsTask();
             await Task.WhenAll(reading, draining, exiting);
-            return await exiting == 0 ? await reading : null;
+            return (await exiting, await reading);
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested)
         {

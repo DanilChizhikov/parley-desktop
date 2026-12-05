@@ -45,6 +45,7 @@
                   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                     <TextBlock x:Name="WorktreeStatus" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                      <Button x:Name="ReviewWorktreeButton" />
                       <Button x:Name="OpenWorktreeButton" />
                       <Button x:Name="RemoveWorktreeButton" />
                     </StackPanel>

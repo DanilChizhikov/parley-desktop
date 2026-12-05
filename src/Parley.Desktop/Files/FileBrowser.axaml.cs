@@ -29,7 +29,7 @@ public sealed partial class FileBrowser : UserControl, IDisposable
     private bool _restoringSelection;
     private bool _diskChanged;
 
-    private bool IsDirty => _preview is { State: FilePreviewState.Text } && Editor.IsModified;
+    internal bool IsDirty => _preview is { State: FilePreviewState.Text } && Editor.IsModified;
 
     public FileBrowser()
     {

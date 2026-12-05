@@ -13,7 +13,7 @@ internal sealed class ChatPersistence(string root, ISessionFileLocks locks, GitW
     internal async Task<SavedSession> CreateAsync(BackendProfile profile, CancellationToken token, SkillCatalog? skills = null)
     {
         ProjectStoragePaths.Validate(root, null);
-        await ProjectGitIgnore.EnsureAsync(root, token);
+        await ProjectGitIgnore.EnsureAsync(root, worktrees?.Commands, token);
         var backend = BackendFactory.Id(profile.Kind);
         var id = Guid.NewGuid();
         var cwd = worktrees is not null && CanUseWorktree(profile.Kind)

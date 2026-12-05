@@ -50,6 +50,8 @@ internal sealed class ProjectChat : IAsyncDisposable
     internal bool NeedsMcpConsent => _allowMcp is null && Configuration.Servers.Count > 0 &&
         ProjectConfigurations.AllowsMcp(Session.Mode);
 
+    internal ValueTask EnsureWritableAsync(CancellationToken token) => _access.EnsureWritableAsync(token);
+
     internal ProjectChat(
         (string Root, SavedSession Session, ChatPersistence Persistence) project,
         SessionAccess access,
