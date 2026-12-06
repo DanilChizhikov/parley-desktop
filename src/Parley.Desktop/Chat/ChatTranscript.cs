@@ -25,6 +25,7 @@ internal sealed class ChatTranscript
     private readonly ChatUsage _usage = new();
 
     internal IReadOnlyList<ChatLine> Lines => _lines;
+    internal string LatestReply => _reply.ToString();
     internal string? BackendSessionId { get; private set; }
     internal long HistoryPosition { get; private set; }
     internal ChatUsage Usage => _usage;

@@ -11,7 +11,7 @@ internal sealed class RolePresetCatalog
     [
         new("orchestrator", "", "Coordinate the work through permitted child chats. Review the returned results before continuing.")
         {
-            BuiltIn = true, HandoffMode = RoleHandoffMode.AskApproval, AllowedTargets = ["worker", "reviewer"]
+            BuiltIn = true, HandoffMode = RoleHandoffMode.Auto, AllowedTargets = ["worker", "reviewer"]
         },
         new("worker", "", "Complete the assigned task within its scope. Explain the outcome and verification.") { BuiltIn = true },
         new("reviewer", "", "Review the work and report concrete findings with file references.") { BuiltIn = true }

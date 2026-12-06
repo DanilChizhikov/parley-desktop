@@ -4,6 +4,7 @@ internal sealed record WorkspaceProject(string Root, BackendProfile Profile)
 {
     public Guid? SelectedSession { get; init; }
     public IReadOnlyList<SavedSession> Sessions { get; init; } = [];
+    public IReadOnlyDictionary<Guid, DelegationSnapshot> DelegationHistory { get; init; } = new Dictionary<Guid, DelegationSnapshot>();
     public BackendProfile? DraftProfile { get; init; }
     public Parley.Core.PermissionMode DraftMode { get; init; } = Parley.Core.PermissionMode.Manual;
     public string? Draft { get; init; }

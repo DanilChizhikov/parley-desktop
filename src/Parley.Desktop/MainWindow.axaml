@@ -119,6 +119,13 @@
                         <Button x:Name="OpenWorktreeButton" Classes="quiet" />
                         <Button x:Name="RemoveWorktreeButton" Classes="quiet danger" />
                       </WrapPanel>
+                      <Button x:Name="DelegationBarButton" Classes="quiet navigation" IsVisible="False">
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                          <ui:LineIcon Data="{x:Static ui:IconGeometry.Chat}" />
+                          <TextBlock Grid.Column="1" x:Name="DelegationBarLabel" Classes="caption" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                          <ui:LineIcon Grid.Column="2" Data="{x:Static ui:IconGeometry.ChevronRight}" />
+                        </Grid>
+                      </Button>
                     </StackPanel>
                   </Border>
                   <Grid Grid.Row="1">

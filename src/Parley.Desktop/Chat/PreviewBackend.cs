@@ -16,6 +16,30 @@ internal sealed class PreviewBackend(BackendKind kind) : IAgentBackend
             return;
         }
 
+        if (scenario == PreviewScenario.Delegation && request.ToolPolicy is { } policy)
+        {
+            await PreviewDelegationAsync(policy, (request.Mode, sink), cancellationToken);
+            return;
+        }
+
+        if (request.Prompt.StartsWith("Inspect the fixture report\n", StringComparison.Ordinal))
+        {
+            await sink.PublishAsync(new TextDelta("Reviewer found one missing check."), cancellationToken);
+            return;
+        }
+
+        if (request.Prompt.StartsWith("Summarize the fixture output\n", StringComparison.Ordinal))
+        {
+            await sink.PublishAsync(new TextDelta("Worker found two sample files."), cancellationToken);
+            return;
+        }
+
+        if (request.Prompt.StartsWith("Delegation results\n", StringComparison.Ordinal))
+        {
+            await sink.PublishAsync(new TextDelta("I processed the returned delegation results."), cancellationToken);
+            return;
+        }
+
         if (scenario == PreviewScenario.LongTurn)
         {
             var progressEvents = LongTurnEvents().ToArray();
@@ -141,6 +165,19 @@ internal sealed class PreviewBackend(BackendKind kind) : IAgentBackend
         var outcome = decision.Allowed ? "The request was approved." : "The request was declined.";
         await sink.PublishAsync(new ToolCompleted(call.Id, outcome, false), token);
         await sink.PublishAsync(new TextDelta(outcome), token);
+    }
+
+    private static async Task PreviewDelegationAsync(SessionToolPolicy policy, (PermissionMode Mode, IAgentSink Sink) turn,
+        CancellationToken token)
+    {
+        var reviewer = new ToolCall("preview-delegate-reviewer", DesktopSessionTools.DelegateTask,
+            """{"role":"reviewer","prompt":"Inspect the fixture report"}""");
+        var worker = new ToolCall("preview-delegate-worker", DesktopSessionTools.DelegateTask,
+            """{"role":"worker","prompt":"Summarize the fixture output"}""");
+        await policy.DispatchAsync(reviewer, turn, token);
+        await policy.DispatchAsync(worker, turn, token);
+        var message = new TextDelta("I prepared the fixture handoffs.");
+        await turn.Sink.PublishAsync(message, token);
     }
 
     private static async Task PlayAsync(IReadOnlyList<BackendEvent> events, IAgentSink sink, CancellationToken token)

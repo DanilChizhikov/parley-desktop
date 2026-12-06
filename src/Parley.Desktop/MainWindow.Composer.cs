@@ -266,7 +266,7 @@ public sealed partial class MainWindow
         }
 
         ModePicker.SelectedIndex = Math.Max(0, Array.IndexOf(modes, ComposerMode));
-        var editable = !_working && project is not null && !IsOpeningChat && chat?.CanSend != false;
+        var editable = !_working && project is not null && !IsOpeningChat && chat?.CanCompose != false;
         ProviderPicker.IsEnabled = editable;
         ModelPicker.IsEnabled = editable;
         EffortPicker.IsEnabled = editable;

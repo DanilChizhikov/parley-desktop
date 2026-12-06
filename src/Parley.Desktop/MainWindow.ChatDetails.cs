@@ -24,7 +24,6 @@ public sealed partial class MainWindow
     ];
 
     private (Guid Id, ChatDetailsSection Section, string State)? _renderedDetails;
-    private Task _delegationWork = Task.CompletedTask;
     private bool _usageTurnsExpanded;
     private bool _largeResultsExpanded;
 
@@ -86,7 +85,7 @@ public sealed partial class MainWindow
             ChatDetailsSection.Todos => transcript.TodoRevision.ToString(CultureInfo.InvariantCulture),
             ChatDetailsSection.Plan => $"{ComposerMode}:{chat.CanSend}:{transcript.LatestPlan}",
             ChatDetailsSection.Tasks => $"{chat.Status}:{chat.QueuedCount}:{transcript.Progress}",
-            ChatDetailsSection.Agents => string.Join(',', Project?.Sessions.Select(session => $"{session.Id}:{_chats.Find(session.Id)?.Status}") ?? []),
+            ChatDetailsSection.Agents => DelegationDetailsState(chat),
             ChatDetailsSection.Mcp => chat.Configuration.McpSnapshot?.Revision + "|" + chat.Configuration.McpError +
                 "|" + string.Join(',', chat.McpStatuses.Values.Select(status => status.ToString())) + "|" + string.Join(',', options.DisabledServers),
             ChatDetailsSection.Skills => string.Join(',', chat.Configuration.Skills.Skills) +
@@ -750,11 +749,18 @@ public sealed partial class MainWindow
     private void RenderAgents(ProjectChat chat)
     {
         var controls = ChatDetailsContent.Children;
+        RenderDelegations(chat);
+        var delegated = ReadDelegations(chat);
         var sessions = Project?.Sessions ?? [];
         for (var index = 0; index < sessions.Count; index++)
         {
             var session = sessions[index];
             if (session.ParentChat != chat.Session.Id && session.Id != chat.Session.ParentChat)
+            {
+                continue;
+            }
+
+            if (delegated?.Rows.Any(row => row.ChildId == session.Id) == true)
             {
                 continue;
             }
@@ -779,27 +785,10 @@ public sealed partial class MainWindow
         controls.Add(DetailButton("StartOrchestrator", () => RunAsync(() => CreateRelatedChatAsync(chat, "StartOrchestrator"))));
         controls.Add(DetailButton("StartWorker", () => RunAsync(() => CreateRelatedChatAsync(chat, "StartWorker"))));
         controls.Add(DetailButton("StartReviewer", () => RunAsync(() => CreateRelatedChatAsync(chat, "StartReviewer"))));
-        if (chat.Session.ParentChat is { } parent && chat.Transcript.Context() is not null)
+        if (chat.Session.ParentChat is { } parent && chat.Transcript.Context() is not null &&
+            !_delegationRuns.ContainsKey(parent))
         {
             controls.Add(DetailButton("ReturnResult", () => RunAsync(() => ShowContextHandoffAsync(chat, parent: parent))));
-        }
-
-        if (chat.Role?.AllowedTargets.Count > 0 && sessions.Any(session =>
-            session.ParentChat == chat.Session.Id && _chats.Find(session.Id)?.IsRunning == true))
-        {
-            controls.Add(DetailButton("StopChain", () =>
-            {
-                chat.ClearQueue();
-                chat.Cancel(false);
-                for (var index = 0; index < sessions.Count; index++)
-                {
-                    if (sessions[index].ParentChat == chat.Session.Id && _chats.Find(sessions[index].Id) is { } child)
-                    {
-                        child.ClearQueue();
-                        child.Cancel(false);
-                    }
-                }
-            }));
         }
     }
 
@@ -848,65 +837,6 @@ public sealed partial class MainWindow
         });
         RestoreSelectedChat(source.Configuration);
         ProjectPane.SelectedItem = ChatTab;
-    }
-
-    private void OnDelegationApproved(ProjectChat parent, IReadOnlyList<ChatDelegation> requests) =>
-        _delegationWork = RunDelegationsAsync(_delegationWork, (parent, requests));
-
-    private async Task RunDelegationsAsync(Task predecessor,
-        (ProjectChat Parent, IReadOnlyList<ChatDelegation> Requests) work)
-    {
-        await predecessor;
-        var token = _lifetime.Token;
-        var parent = work.Parent;
-        for (var index = 0; index < work.Requests.Count && !_closing && !token.IsCancellationRequested; index++)
-        {
-            var task = work.Requests[index];
-            try
-            {
-                if (_workspace.Find(parent.Root) is not { } project ||
-                    parent.Role?.AllowedTargets.Contains(task.Role, StringComparer.Ordinal) != true ||
-                    !_roleCatalog.Roles.TryGetValue(task.Role, out var role))
-                {
-                    throw new InvalidOperationException("The handoff target is no longer available.");
-                }
-
-                var current = parent.Session.Profile;
-                var profiles = _workspace.ProfilesFor(project);
-                var profile = role.ResolveProfile(current, profiles).Profile
-                    ?? throw new InvalidOperationException("The handoff target cannot resolve a provider and model.");
-                var persistence = new ChatPersistence(parent.Root, _locks, _previewDirectory is null ? _worktrees : null);
-                var isolation = (parent.Configuration.Skills, !_workspace.Preferences.UseWorktrees, true);
-                var session = await persistence.CreateAsync(profile, token, isolation);
-                session = session with
-                {
-                    ParentChat = parent.Session.Id, Title = SavedSession.TitleFromPrompt(task.Prompt), Role = role.Name,
-                    RolePreset = role, PendingContext = parent.Transcript.Context(), DelegationDepth = parent.Session.DelegationDepth + 1
-                };
-                await UpdateProjectAsync(parent.Root, value => value with { Sessions = [.. value.Sessions, session] });
-                if (_workspace.Find(parent.Root)?.Sessions.Any(item => item.Id == session.Id) != true)
-                {
-                    continue;
-                }
-
-                var request = (parent.Root, session, parent.Configuration);
-                await OpenSelectedChatAsync(request, token);
-                if (_chats.Find(session.Id) is { } child)
-                {
-                    child.Start(task.Prompt, token);
-                }
-                RenderWorkspace();
-            }
-            catch (OperationCanceledException) when (token.IsCancellationRequested)
-            {
-                return;
-            }
-            catch (Exception)
-            {
-                parent.Transcript.Add("SpeakerError", UiText.Get("DelegationFailed"));
-                OnChatChanged(parent);
-            }
-        }
     }
 
     private async Task UpdateOptionsAsync(ProjectChat chat, ChatOptions options, IReadOnlyList<QueuedAutoSkill>? pending = null)

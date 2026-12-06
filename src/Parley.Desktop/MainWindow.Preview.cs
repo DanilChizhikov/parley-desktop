@@ -1,7 +1,9 @@
 using Avalonia.Controls;
 using Avalonia.Threading;
 using Parley.Desktop.Chat;
+using Parley.Desktop.Configuration;
 using Parley.Desktop.Properties;
+using Parley.Desktop.Workspace;
 
 namespace Parley.Desktop;
 
@@ -39,6 +41,12 @@ public sealed partial class MainWindow
         }
 
         ProjectPane.SelectedItem = ChatTab;
+        if (scenario == PreviewScenario.Delegation && RolePresetCatalog.BuiltIn("orchestrator") is { } preset)
+        {
+            var role = preset with { HandoffMode = RoleHandoffMode.AskApproval };
+            await NewSessionAsync(role);
+        }
+
         var command = PreviewBackend.Command(scenario);
         await SendAsync(command);
         if (scenario is PreviewScenario.Todos or PreviewScenario.LongTurn)

@@ -7,7 +7,13 @@ namespace Parley.Desktop.Infrastructure;
 
 internal static class ChoiceDialog
 {
-    internal static async Task<int> ShowAsync(Window owner, (string Title, string Body) text, params string[] options)
+    internal static Task<int> ShowAsync(Window owner, (string Title, string Body) text, params string[] options)
+    {
+        var body = new TextBlock { Text = text.Body, TextWrapping = TextWrapping.Wrap };
+        return ShowAsync(owner, (text.Title, (Control)body), options);
+    }
+
+    internal static async Task<int> ShowAsync(Window owner, (string Title, Control Body) text, params string[] options)
     {
         var dialog = new Window
         {
@@ -19,10 +25,9 @@ internal static class ChoiceDialog
         };
         dialog.Classes.Add("dialog");
         var buttons = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, ItemSpacing = 8 };
-        var body = new TextBlock { Text = text.Body, TextWrapping = TextWrapping.Wrap };
         var divider = new Border();
         divider.Classes.Add("divider");
-        dialog.Content = new StackPanel { Spacing = 14, Margin = new Avalonia.Thickness(22), Children = { body, divider, buttons } };
+        dialog.Content = new StackPanel { Spacing = 14, Margin = new Avalonia.Thickness(22), Children = { text.Body, divider, buttons } };
         var cancel = UiText.Get("CancelAction");
         for (var i = 0; i < options.Length; i++)
         {

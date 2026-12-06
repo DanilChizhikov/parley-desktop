@@ -40,6 +40,9 @@ internal sealed class ProjectChat : IAsyncDisposable
     private bool _disposing;
     private PermissionMode? _approvedMode;
     private bool _interruptionShown;
+    private bool _delegatedExecution;
+    private bool _awaitingDelegationReview;
+    private TurnStatus _lastTurnStatus;
 
     internal event Action<ProjectChat>? Changed;
 
@@ -48,6 +51,7 @@ internal sealed class ProjectChat : IAsyncDisposable
     internal bool HasWorktree => ChatPersistence.HasWorktree(_access.Metadata);
     internal bool WorktreeAvailable { get; private set; }
     internal bool CanSend => IsWritable && (!HasWorktree || WorktreeAvailable);
+    internal bool CanCompose => CanSend && !_delegatedExecution;
     internal SavedSession Session { get; private set; }
     internal RolePreset? Role => Session.RolePreset ?? RolePresetCatalog.BuiltIn(Session.Role);
     internal string? Draft { get; set; }
@@ -57,7 +61,7 @@ internal sealed class ProjectChat : IAsyncDisposable
     internal bool IsWritable => _access.IsWritable && !_ownershipLost;
     internal bool CanTakeOver => _access.ActiveLease is { } lease && lease.SessionId == Session.ActiveRuntime && !IsWritable;
     internal SessionLeaseInfo? BlockingLease => IsWritable ? null : _access.ActiveLease;
-    internal ProjectStatus Status => Approval is null ? _status : ProjectStatus.NeedsInput;
+    internal ProjectStatus Status => Approval is not null || _awaitingDelegationReview ? ProjectStatus.NeedsInput : _status;
     internal ProjectConfiguration Configuration { get; private set; }
     internal IReadOnlyDictionary<string, McpServerStatus> McpStatuses => _mcpStatuses;
     internal int QueuedCount => _queue.Count;
@@ -66,7 +70,7 @@ internal sealed class ProjectChat : IAsyncDisposable
     internal Func<PermissionMode, Task>? PersistApprovedMode { get; set; }
     internal Action<ChatSubmission>? RestoreDraft { get; set; }
     internal Func<string?>? ReadProjectInstructions { get; set; }
-    internal event Action<ProjectChat, IReadOnlyList<ChatDelegation>>? DelegationApproved;
+    internal Func<ProjectChat, IReadOnlyList<ChatDelegation>, CancellationToken, Task<DelegationReply?>>? RunDelegations { get; set; }
 
     internal ValueTask EnsureWritableAsync(CancellationToken token) => _access.EnsureWritableAsync(token);
 
@@ -89,6 +93,15 @@ internal sealed class ProjectChat : IAsyncDisposable
     }
 
     internal void SetMcpConsent(bool allowed) => _allowMcp = allowed;
+
+    internal void SetDelegationReview(bool pending)
+    {
+        if (_awaitingDelegationReview != pending)
+        {
+            _awaitingDelegationReview = pending;
+            Changed?.Invoke(this);
+        }
+    }
 
     internal bool NeedsMcpConsent(PermissionMode mode) => _allowMcp is null &&
         Configuration.Servers.Any(server => !Session.Options.DisabledServers.Contains(server, StringComparer.Ordinal)) &&
@@ -253,7 +266,36 @@ internal sealed class ProjectChat : IAsyncDisposable
         Changed?.Invoke(this);
     }
 
-    internal bool Start(ChatSubmission submission, CancellationToken token, WorktreeAutoMerge? autoMerge = null)
+    internal bool Start(ChatSubmission submission, CancellationToken token, WorktreeAutoMerge? autoMerge = null) =>
+        CanCompose && StartCore(submission, token, autoMerge);
+
+    internal async Task<DelegationResult> ExecuteDelegatedAsync(string prompt, CancellationToken token)
+    {
+        if (IsRunning || !CanCompose)
+        {
+            return new DelegationResult(TurnStatus.Failed, string.Empty);
+        }
+
+        _delegatedExecution = true;
+        try
+        {
+            var submission = new ChatSubmission(prompt, Session.Profile, Session.Mode) { Options = Session.Options };
+            if (!StartCore(submission, token, null) || _run is not { } completion)
+            {
+                return new DelegationResult(TurnStatus.Failed, string.Empty);
+            }
+
+            await completion;
+            return new DelegationResult(_lastTurnStatus, Transcript.LatestReply);
+        }
+        finally
+        {
+            _delegatedExecution = false;
+            Changed?.Invoke(this);
+        }
+    }
+
+    private bool StartCore(ChatSubmission submission, CancellationToken token, WorktreeAutoMerge? autoMerge)
     {
         if (!CanSend || _disposing || string.IsNullOrWhiteSpace(submission.Prompt) && submission.Attachments.Count == 0)
         {
@@ -387,26 +429,43 @@ internal sealed class ProjectChat : IAsyncDisposable
 
     private async Task RunAsync(ChatSubmission submission, WorktreeAutoMerge? autoMerge, CancellationToken token)
     {
+        DelegationReply? reply = null;
+        var next = submission;
+        _lastTurnStatus = TurnStatus.Failed;
         try
         {
-            using var project = HasWorktree ? null : await _persistence.LockProjectTurnAsync(token);
-            var session = (Session.Id, WorkingDirectory);
-            WorktreeReview? before;
             TurnStatus status;
-            using (HasWorktree ? _persistence.LockWorktree(_access.Metadata, Session.Id) : null)
+            while (true)
             {
-                await _access.EnsureWritableAsync(token);
-                var configuration = (Configuration, _allowMcp == true);
-                await ApplySelectionAsync(submission, configuration, token);
-                before = autoMerge is null ? null : await autoMerge.CaptureAsync(Root, session, token);
-                _approvedMode = null;
-                status = await RunTurnAsync(submission, configuration, token);
-            }
+                token.ThrowIfCancellationRequested();
+                status = await RunProviderTurnAsync(next, autoMerge, token);
+                _lastTurnStatus = status;
+                if (reply is { } returned)
+                {
+                    reply = null;
+                    await returned.Complete(status);
+                }
 
-            if (status == TurnStatus.Completed && !_delegation.IsEmpty)
-            {
+                if (status != TurnStatus.Completed || _delegation.IsEmpty || RunDelegations is not { } run)
+                {
+                    break;
+                }
+
                 var requests = _delegation.ToArray();
-                DelegationApproved?.Invoke(this, requests);
+                _delegation.Clear();
+                reply = await run(this, requests, token);
+                if (reply is null)
+                {
+                    break;
+                }
+
+                var label = UiText.Get("DelegationResults");
+                next = new ChatSubmission(label, Session.Profile, Session.Mode)
+                {
+                    Options = Session.Options,
+                    ProjectInstructions = submission.ProjectInstructions,
+                    DelegatedContext = reply.Context
+                };
             }
 
             _status = status switch
@@ -415,42 +474,43 @@ internal sealed class ProjectChat : IAsyncDisposable
                 TurnStatus.Failed or TurnStatus.TimedOut => ProjectStatus.Error,
                 _ => ProjectStatus.Idle
             };
-            if (status is TurnStatus.Failed or TurnStatus.TimedOut or TurnStatus.RateLimited)
+            if (next == submission && status is (TurnStatus.Failed or TurnStatus.TimedOut or TurnStatus.RateLimited))
             {
                 RestoreDraft?.Invoke(submission);
-            }
-            if (autoMerge is not null)
-            {
-                await autoMerge.CompleteAsync(Root, (session, before, status), token);
-            }
-
-            if (status == TurnStatus.Completed && _approvedMode is { } mode && PersistApprovedMode is { } persist)
-            {
-                await persist(mode);
             }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
+            _lastTurnStatus = TurnStatus.Cancelled;
             _status = ProjectStatus.Idle;
         }
         catch (SessionOwnershipException)
         {
+            _lastTurnStatus = TurnStatus.Failed;
             _ownershipLost = true;
             _status = ProjectStatus.Error;
             Transcript.RecordError("desktop_chat_ownership_lost");
         }
         catch (AgentBackendException error)
         {
+            _lastTurnStatus = TurnStatus.Failed;
             _ownershipLost |= error.Code == "desktop_chat_ownership_lost";
             _status = ProjectStatus.Error;
             Transcript.RecordError(error.Code);
-            RestoreDraft?.Invoke(submission);
+            if (next == submission)
+            {
+                RestoreDraft?.Invoke(submission);
+            }
         }
         catch (Exception)
         {
+            _lastTurnStatus = TurnStatus.Failed;
             _status = ProjectStatus.Error;
             Transcript.RecordError(null);
-            RestoreDraft?.Invoke(submission);
+            if (next == submission)
+            {
+                RestoreDraft?.Invoke(submission);
+            }
             try
             {
                 await _access.EnsureWritableAsync(token);
@@ -471,7 +531,41 @@ internal sealed class ProjectChat : IAsyncDisposable
                 WorktreeAvailable = false;
             }
 
+            if (reply is { } pending)
+            {
+                await pending.Complete(_lastTurnStatus);
+            }
         }
+    }
+
+    private async Task<TurnStatus> RunProviderTurnAsync(ChatSubmission submission, WorktreeAutoMerge? autoMerge, CancellationToken token)
+    {
+        using var project = HasWorktree ? null : await _persistence.LockProjectTurnAsync(token);
+        var session = (Session.Id, WorkingDirectory);
+        WorktreeReview? before;
+        TurnStatus status;
+        using (HasWorktree ? _persistence.LockWorktree(_access.Metadata, Session.Id) : null)
+        {
+            await _access.EnsureWritableAsync(token);
+            var configuration = (Configuration, _allowMcp == true);
+            await ApplySelectionAsync(submission, configuration, token);
+            before = autoMerge is null ? null : await autoMerge.CaptureAsync(Root, session, token);
+            _approvedMode = null;
+            status = await RunTurnAsync(submission, configuration, token);
+        }
+
+        if (autoMerge is not null)
+        {
+            var work = (session, before, status);
+            await autoMerge.CompleteAsync(Root, work, token);
+        }
+
+        if (status == TurnStatus.Completed && _approvedMode is { } mode && PersistApprovedMode is { } persist)
+        {
+            await persist(mode);
+        }
+
+        return status;
     }
 
     private async Task ApplySelectionAsync(ChatSubmission submission, (ProjectConfiguration Configuration, bool McpAllowed) turn,
@@ -580,6 +674,11 @@ internal sealed class ProjectChat : IAsyncDisposable
 
         var autoSkills = Session.PendingAutoSkills ?? [];
         var prompt = ChatContext.Compose(submission, Session.PendingContext);
+        if (submission.DelegatedContext is { } delegationContext)
+        {
+            prompt = ChatContext.AppendContext(prompt, delegationContext);
+        }
+
         prompt = PrepareSkills(prompt, (submission, skills), autoSkills);
         if (role is not null)
         {
@@ -632,7 +731,7 @@ internal sealed class ProjectChat : IAsyncDisposable
 
     private bool AutomaticallyApproveHandoff(ToolCall call)
     {
-        if (call.Name != DesktopSessionTools.DelegateTask || Role is not { HandoffMode: RoleHandoffMode.Auto } role ||
+        if (call.Name != DesktopSessionTools.DelegateTask || Session.RolePreset is not { HandoffMode: RoleHandoffMode.Auto } role ||
             !CanDelegate(role.AllowedTargets))
         {
             return false;

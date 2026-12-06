@@ -17,4 +17,5 @@ internal enum PreviewScenario : byte
     Failure = 12,
     LongTurn = 13,
     ContextFull = 14,
+    Delegation = 15,
 }

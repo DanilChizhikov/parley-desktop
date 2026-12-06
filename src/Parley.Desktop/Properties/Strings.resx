@@ -414,6 +414,7 @@
   <data name="DismissProviderRecovery" xml:space="preserve"><value>Dismiss</value></data>
   <data name="PreviewLongTurn" xml:space="preserve"><value>Long request</value></data>
   <data name="PreviewContextFull" xml:space="preserve"><value>Context and usage limits</value></data>
+  <data name="PreviewDelegation" xml:space="preserve"><value>Delegation and result review</value></data>
   <data name="MoreOptions" xml:space="preserve"><value>More options</value></data>
   <data name="Commands" xml:space="preserve"><value>Commands</value></data>
   <data name="ClearContext" xml:space="preserve"><value>Clear conversation context</value></data>
@@ -456,6 +457,24 @@
   <data name="ReturnResult" xml:space="preserve"><value>Review and return result</value></data>
   <data name="StopChain" xml:space="preserve"><value>Stop chain</value></data>
   <data name="DelegationFailed" xml:space="preserve"><value>Could not start the approved child chat.</value></data>
+  <data name="DelegationResults" xml:space="preserve"><value>Delegation results</value></data>
+  <data name="DelegationQueued" xml:space="preserve"><value>Queued</value></data>
+  <data name="DelegationRunning" xml:space="preserve"><value>Running</value></data>
+  <data name="DelegationAwaitingReview" xml:space="preserve"><value>Awaiting review</value></data>
+  <data name="DelegationReady" xml:space="preserve"><value>Ready to return</value></data>
+  <data name="DelegationDelivered" xml:space="preserve"><value>Returned</value></data>
+  <data name="DelegationWithheld" xml:space="preserve"><value>Withheld</value></data>
+  <data name="DelegationCancelled" xml:space="preserve"><value>Cancelled</value></data>
+  <data name="DelegationStepFailed" xml:space="preserve"><value>Failed</value></data>
+  <data name="DelegationInterrupted" xml:space="preserve"><value>Interrupted</value></data>
+  <data name="DelegationActive" xml:space="preserve"><value>Child chats · {0} in progress</value></data>
+  <data name="DelegationNeedsReview" xml:space="preserve"><value>Child chats · {0} awaiting review</value></data>
+  <data name="DelegationReturning" xml:space="preserve"><value>Returning child results</value></data>
+  <data name="OpenDelegatedChat" xml:space="preserve"><value>Open child chat</value></data>
+  <data name="ReviewDelegationResult" xml:space="preserve"><value>Review result</value></data>
+  <data name="ReturnDelegationResult" xml:space="preserve"><value>Return to parent</value></data>
+  <data name="WithholdDelegationResult" xml:space="preserve"><value>Withhold result</value></data>
+  <data name="DelegationNoOutput" xml:space="preserve"><value>The child chat returned no text.</value></data>
   <data name="McpCredential" xml:space="preserve"><value>MCP credential</value></data>
   <data name="SaveMcpCredential" xml:space="preserve"><value>Save MCP credential to keychain</value></data>
   <data name="ToolsUpdated" xml:space="preserve"><value>Updated the tools available to this chat.</value></data>

@@ -117,6 +117,11 @@ public sealed partial class MainWindow : Window
         BindSettings();
         BindComposer();
         BindChatDetails();
+        DelegationBarButton.Click += (_, _) =>
+        {
+            DetailsSectionPicker.SelectedIndex = Array.IndexOf(DetailsSections, ChatDetailsSection.Agents);
+            SetChatDetailsOpen(true);
+        };
         BindPreview();
         ProjectPane.SelectionChanged += (_, args) =>
         {
@@ -469,7 +474,7 @@ public sealed partial class MainWindow : Window
             chat.PersistApprovedMode = mode => SaveApprovedModeAsync(chat, mode);
             chat.RestoreDraft = submission => RecoverComposerDraft(chat, submission);
             chat.ReadProjectInstructions = () => _workspace.Find(root)?.Instructions;
-            chat.DelegationApproved += OnDelegationApproved;
+            chat.RunDelegations = RunDelegationsAsync;
             return chat;
         }
         catch
@@ -525,13 +530,13 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private async Task UpdateProjectAsync(string root, Func<WorkspaceProject, WorkspaceProject> update)
+    private async Task UpdateProjectAsync(string root, Func<WorkspaceProject, WorkspaceProject> update, CancellationToken? token = null)
     {
         var updated = await _store.UpdateAsync(state =>
         {
             var current = state.Find(root);
             return current is null ? state : state.Put(update(current));
-        }, _lifetime.Token);
+        }, token ?? _lifetime.Token);
         _workspace = updated with { SelectedProject = _workspace.SelectedProject };
     }
 
@@ -763,7 +768,7 @@ public sealed partial class MainWindow : Window
     private async Task SendAsync(string? previewPrompt)
     {
         var text = previewPrompt ?? PromptInput.Text ?? string.Empty;
-        if (Project is not { } project || IsOpeningChat || Chat is { CanSend: false } ||
+        if (Project is not { } project || IsOpeningChat || Chat is { CanCompose: false } ||
             string.IsNullOrWhiteSpace(text) && ComposerAttachments.Count == 0)
         {
             return;
@@ -1063,6 +1068,7 @@ public sealed partial class MainWindow : Window
             EmptyChat.Text = UiText.Get(IsOpeningChat ? "LoadingChat" : "ChatLanding");
             RenderSessionTabs(project);
             RenderComposer(project, chat);
+            RenderDelegationBar(chat);
             RenderChatDetails(chat);
 
             if (project is null || chat is null)
@@ -1292,7 +1298,6 @@ public sealed partial class MainWindow : Window
             _lifetime.Cancel();
             await _updateCheck;
             await _selectionLoad;
-            await _delegationWork;
             var disposals = _chats.Values.Select(chat => chat.DisposeAsync().AsTask()).ToArray();
             await Task.WhenAll(disposals);
             if (_updates is not null && _preparedUpdate is { } update)
