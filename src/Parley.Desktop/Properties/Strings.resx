@@ -286,4 +286,35 @@
   <data name="McpCredential" xml:space="preserve"><value>MCP credential</value></data>
   <data name="SaveMcpCredential" xml:space="preserve"><value>Save MCP credential to keychain</value></data>
   <data name="ToolsUpdated" xml:space="preserve"><value>Updated the tools available to this chat.</value></data>
+  <data name="ClaudeAuthGateway" xml:space="preserve"><value>LLM gateway</value></data>
+  <data name="ClaudeAuthApiKeyHelper" xml:space="preserve"><value>API key helper</value></data>
+  <data name="ClaudeAuthBedrock" xml:space="preserve"><value>Amazon Bedrock</value></data>
+  <data name="ClaudeAuthVertex" xml:space="preserve"><value>Google Vertex AI</value></data>
+  <data name="ClaudeAuthFoundry" xml:space="preserve"><value>Microsoft Foundry</value></data>
+  <data name="ClaudeAuthAnthropicProfile" xml:space="preserve"><value>Anthropic profile</value></data>
+  <data name="LoginEmail" xml:space="preserve"><value>Login email (optional)</value></data>
+  <data name="GatewayUrl" xml:space="preserve"><value>Gateway base URL</value></data>
+  <data name="GatewayToken" xml:space="preserve"><value>Gateway auth token (optional)</value></data>
+  <data name="GatewayHeaders" xml:space="preserve"><value>Gateway headers (optional)</value></data>
+  <data name="ApiKeyHelper" xml:space="preserve"><value>API key helper command</value></data>
+  <data name="AwsRegion" xml:space="preserve"><value>AWS region</value></data>
+  <data name="BedrockBaseUrl" xml:space="preserve"><value>Bedrock base URL (optional)</value></data>
+  <data name="BedrockDefaultChain" xml:space="preserve"><value>Default AWS credential chain</value></data>
+  <data name="BedrockProfile" xml:space="preserve"><value>AWS profile</value></data>
+  <data name="BedrockAccessKeys" xml:space="preserve"><value>AWS access keys</value></data>
+  <data name="BedrockBearerToken" xml:space="preserve"><value>Bedrock API key</value></data>
+  <data name="AwsProfile" xml:space="preserve"><value>AWS profile name</value></data>
+  <data name="AwsAccessKeyId" xml:space="preserve"><value>AWS access key ID</value></data>
+  <data name="AwsSecretAccessKey" xml:space="preserve"><value>AWS secret access key</value></data>
+  <data name="AwsSessionToken" xml:space="preserve"><value>AWS session token (optional)</value></data>
+  <data name="VertexRegion" xml:space="preserve"><value>Vertex region</value></data>
+  <data name="VertexProjectId" xml:space="preserve"><value>Google Cloud project ID</value></data>
+  <data name="GoogleCredentials" xml:space="preserve"><value>Google credentials file (optional)</value></data>
+  <data name="FoundryResource" xml:space="preserve"><value>Foundry resource name</value></data>
+  <data name="FoundryBaseUrl" xml:space="preserve"><value>Foundry base URL</value></data>
+  <data name="FoundryEntra" xml:space="preserve"><value>Use Microsoft Entra ID</value></data>
+  <data name="FoundryConfigurationRequired" xml:space="preserve"><value>Enter the Foundry resource name or base URL.</value></data>
+  <data name="AnthropicProfile" xml:space="preserve"><value>Anthropic profile name</value></data>
+  <data name="MissingProfileField" xml:space="preserve"><value>Enter {0}.</value></data>
+  <data name="OptionalModel" xml:space="preserve"><value>Default model ID (optional)</value></data>
 </root>

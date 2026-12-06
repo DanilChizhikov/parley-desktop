@@ -187,7 +187,7 @@ public sealed partial class MainWindow
 
         ProviderPicker.SelectedIndex = list.FindIndex(item => item.SameAccount(profile));
         var hasCatalog = _modelCatalogs.TryGetValue(CatalogKey(profile), out var catalog);
-        var label = UiText.Get("DefaultModel");
+        var label = UiText.Get(profile.Kind == BackendKind.OpenAi ? "ChooseModel" : "DefaultModel");
         var models = new List<BackendModel> { new(string.Empty, label, null) };
         if (hasCatalog && catalog is not null)
         {

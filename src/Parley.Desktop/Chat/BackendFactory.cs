@@ -35,10 +35,13 @@ internal sealed class BackendFactory(IProcessRunner processes, HttpClient http, 
     private ClaudeCodeBackend CreateClaude(BackendProfile profile)
     {
         var executable = CliLocator.Find(profile.Executable, "claude");
-        var authentication = new ClaudeAuthProfile
+        var connection = profile.ClaudeConnection ?? new ClaudeAuthProfile();
+        var prefix = profile.SecretReference is { } key && key.LastIndexOf('/') is var separator && separator > 0
+            ? key[..separator] : connection.SecretPrefix;
+        var authentication = connection with
         {
             Method = profile.ClaudeAuthentication, ConfigDirectory = profile.ConfigDirectory,
-            SecretPrefix = profile.SecretReference is { } key ? key[..key.LastIndexOf('/')] : null
+            SecretPrefix = prefix
         };
         var options = new ClaudeOptions(executable)
         {

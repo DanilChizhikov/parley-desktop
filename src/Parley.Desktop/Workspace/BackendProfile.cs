@@ -11,6 +11,7 @@ internal sealed record BackendProfile(BackendKind Kind)
     public string? SecretReference { get; init; }
     public string? ConfigDirectory { get; init; }
     public Parley.Core.Claude.ClaudeAuthMethod ClaudeAuthentication { get; init; }
+    public Parley.Core.Claude.ClaudeAuthProfile? ClaudeConnection { get; init; }
     public bool Vision { get; init; }
     public bool TextToolCalls { get; init; }
     public int ContextWindow { get; init; } = 8192;
@@ -21,6 +22,7 @@ internal sealed record BackendProfile(BackendKind Kind)
         string.Equals(Endpoint, other.Endpoint, StringComparison.Ordinal) &&
         string.Equals(ConfigDirectory, other.ConfigDirectory, StringComparison.Ordinal) &&
         ClaudeAuthentication == other.ClaudeAuthentication &&
+        ClaudeConnection == other.ClaudeConnection &&
         string.Equals(SecretReference, other.SecretReference, StringComparison.Ordinal);
 
     internal static Uri? ParseEndpoint(string? value)

@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using Parley.Core;
+using Parley.Core.Claude;
 using Parley.Desktop.Properties;
 using Parley.Desktop.Workspace;
 
@@ -44,11 +45,6 @@ internal sealed class BackendSettings(ISecretStore secrets)
 
         var endpoint = BackendProfile.ParseEndpoint(profile.Endpoint)
             ?? throw new ArgumentException(UiText.Get("InvalidEndpoint"));
-        if (string.IsNullOrWhiteSpace(profile.Model))
-        {
-            throw new ArgumentException(UiText.Get("ModelRequired"));
-        }
-
         var reference = Reference(project, endpoint);
         var secret = string.Equals(profile.SecretReference, reference, StringComparison.Ordinal) ? reference : null;
         if (!string.IsNullOrWhiteSpace(draft.Key))
@@ -67,7 +63,7 @@ internal sealed class BackendSettings(ISecretStore secrets)
             secret = null;
         }
 
-        var model = profile.Model.Trim();
+        var model = string.IsNullOrWhiteSpace(profile.Model) ? null : profile.Model.Trim();
         return profile with { Endpoint = endpoint.AbsoluteUri, Model = model, SecretReference = secret };
     }
 
@@ -77,5 +73,41 @@ internal sealed class BackendSettings(ISecretStore secrets)
         var value = Encoding.UTF8.GetBytes(root + "\n" + endpoint.AbsoluteUri);
         var digest = SHA256.HashData(value);
         return "openai/" + Convert.ToHexString(digest);
+    }
+
+    internal async Task<ClaudeAuthProfile?> SaveClaudeConnectionAsync(string scope,
+        (ClaudeAuthProfile? Profile, IReadOnlyDictionary<string, string> Secrets) settings, CancellationToken token)
+    {
+        if (settings.Profile is not { } profile)
+        {
+            return null;
+        }
+
+        var urls = new[] { profile.BaseUrl, profile.BedrockBaseUrl, profile.FoundryBaseUrl };
+        for (var index = 0; index < urls.Length; index++)
+        {
+            if (urls[index] is { } url && BackendProfile.ParseEndpoint(url) is null)
+            {
+                throw new ArgumentException(UiText.Get("InvalidEndpoint"));
+            }
+
+            if (urls[index] is { } endpoint && BackendProfile.ParseEndpoint(endpoint)?.Scheme == Uri.UriSchemeHttp &&
+                settings.Secrets.Count > 0)
+            {
+                throw new ArgumentException(UiText.Get("KeyRequiresHttps"));
+            }
+        }
+
+        var identity = $"{scope}\n{profile.Method}\n{profile.BaseUrl}\n{profile.BedrockBaseUrl}\n{profile.FoundryBaseUrl}\n{profile.FoundryResource}";
+        var bytes = Encoding.UTF8.GetBytes(identity);
+        var digest = SHA256.HashData(bytes);
+        var prefix = "claude-config/" + Convert.ToHexString(digest);
+        foreach (var secret in settings.Secrets)
+        {
+            var key = $"{prefix}/{secret.Key}";
+            await secrets.SetAsync(key, secret.Value, token);
+        }
+
+        return profile with { SecretPrefix = prefix };
     }
 }

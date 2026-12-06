@@ -8,12 +8,12 @@ namespace Parley.Desktop.Settings;
 internal sealed partial class BackendSettingsEditor : UserControl
 {
     private static readonly BackendKind[] Kinds = [BackendKind.Claude, BackendKind.Codex, BackendKind.OpenAi];
-    private static readonly ClaudeAuthMethod[] ClaudeMethods =
-        [ClaudeAuthMethod.CliDefault, ClaudeAuthMethod.Subscription, ClaudeAuthMethod.Console, ClaudeAuthMethod.Sso, ClaudeAuthMethod.ApiKey, ClaudeAuthMethod.OAuthToken];
+    private static readonly ClaudeAuthMethod[] ClaudeMethods = Enum.GetValues<ClaudeAuthMethod>();
 
     private readonly BackendSettings _settings;
     private readonly BackendProfile _profile;
     private readonly string _scope;
+    private readonly ClaudeConnectionEditor _claudeConnection;
     private bool _saving;
 
     internal event Func<BackendProfile, Task>? Saved;
@@ -24,6 +24,8 @@ internal sealed partial class BackendSettingsEditor : UserControl
         _profile = profile;
         _scope = scope;
         InitializeComponent();
+        _claudeConnection = new ClaudeConnectionEditor(profile.ClaudeConnection);
+        ClaudeConnectionHost.Content = _claudeConnection;
         ProfileName.Text = profile.Name;
         ProfileName.PlaceholderText = UiText.Get("ProfileName");
         BackendLabel.Text = UiText.Get("BackendLabel");
@@ -44,7 +46,7 @@ internal sealed partial class BackendSettingsEditor : UserControl
         EndpointInput.Text = profile.Endpoint ?? "http://localhost:1234/v1";
         EndpointInput.PlaceholderText = UiText.Get("ApiEndpoint");
         ModelInput.Text = profile.Model;
-        ModelInput.PlaceholderText = UiText.Get("ApiModel");
+        ModelInput.PlaceholderText = UiText.Get("OptionalModel");
         ContextWindowInput.Text = profile.ContextWindow.ToString(System.Globalization.CultureInfo.InvariantCulture);
         ContextWindowInput.PlaceholderText = UiText.Get("ContextWindow");
         VisionOption.Content = UiText.Get("VisionOption");
@@ -72,6 +74,8 @@ internal sealed partial class BackendSettingsEditor : UserControl
         CliHint.Text = UiText.Get(kind == BackendKind.Claude ? "ClaudeLoginHint" : "CodexLoginHint");
         var endpoint = BackendProfile.ParseEndpoint(EndpointInput.Text);
         var auth = ClaudeMethods[ClaudeAuthPicker.SelectedIndex];
+        ClaudeConnectionHost.IsVisible = kind == BackendKind.Claude;
+        _claudeConnection.Show(auth);
         var hasReference = kind == BackendKind.OpenAi ? HasReference(endpoint) :
             _profile.Kind == kind && _profile.SecretReference is not null && _profile.ClaudeAuthentication == auth;
         KeyInput.IsVisible = kind != BackendKind.Claude || auth is ClaudeAuthMethod.ApiKey or ClaudeAuthMethod.OAuthToken;
@@ -157,6 +161,13 @@ internal sealed partial class BackendSettingsEditor : UserControl
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
             var saved = await Task.Run(() => _settings.SaveAsync(_scope, draft, timeout.Token));
+            if (saved.Kind == BackendKind.Claude)
+            {
+                var advanced = _claudeConnection.Read(saved.ClaudeAuthentication);
+                var connection = await Task.Run(() => _settings.SaveClaudeConnectionAsync(_scope, advanced, timeout.Token));
+                saved = saved with { ClaudeConnection = connection };
+            }
+
             if (Saved is { } publish)
             {
                 await publish(saved);

@@ -10,6 +10,7 @@
       <TextBox x:Name="Executable" />
       <TextBox x:Name="ConfigDirectoryInput" />
       <ComboBox x:Name="ClaudeAuthPicker" HorizontalAlignment="Stretch" />
+      <ContentControl x:Name="ClaudeConnectionHost" HorizontalContentAlignment="Stretch" />
     </StackPanel>
     <StackPanel x:Name="ApiOptions" Spacing="8">
       <TextBox x:Name="EndpointInput" />
