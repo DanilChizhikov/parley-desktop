@@ -33,7 +33,7 @@
                    Margin="14" TextWrapping="Wrap" TextAlignment="Center" />
         <edit:TextEditor x:Name="Editor" IsReadOnly="True" ShowLineNumbers="True" IsVisible="False"
                          Background="{DynamicResource ParleySurfaceBrush}" Foreground="{DynamicResource ParleyTextBrush}"
-                         FontFamily="Cascadia Code,Consolas,Menlo,monospace" FontSize="13" />
+                         FontFamily="{StaticResource ParleyMono}" FontSize="{StaticResource ParleyTextBody}" />
       </Grid>
     </Border>
   </Grid>

@@ -5,6 +5,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Parley.Core;
 using Parley.Core.Mcp;
+using Parley.Desktop.Appearance;
 using Parley.Desktop.Chat;
 using Parley.Desktop.Properties;
 
@@ -21,8 +22,8 @@ internal sealed class ProjectNavigationRow : StackPanel
     private readonly Button _project = new();
     private readonly MenuItem _remove = new();
     private readonly TextBlock _title = new() { FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
-    private readonly TextBlock _status = new() { FontSize = 11 };
-    private readonly TextBlock _detail = new() { FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis };
+    private readonly TextBlock _status = new() { FontSize = Typography.Small };
+    private readonly TextBlock _detail = new() { FontSize = Typography.Small, TextTrimming = TextTrimming.CharacterEllipsis };
     private readonly StackPanel _sessions = new() { Spacing = 2, Margin = new Thickness(28, 2, 0, 2) };
     private readonly Dictionary<Guid, (Button Button, TextBlock Status)> _buttons = [];
     private IReadOnlyList<SavedSession>? _renderedSessions;
@@ -134,7 +135,7 @@ internal sealed class ProjectNavigationRow : StackPanel
             var session = sessions[index];
             var label = CommandPaletteIndex.SessionLabel(session);
             var title = new TextBlock { Text = label, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
-            var status = new TextBlock { FontSize = 10, VerticalAlignment = VerticalAlignment.Center };
+            var status = new TextBlock { FontSize = Typography.Caption, VerticalAlignment = VerticalAlignment.Center };
             Grid.SetColumn(status, 1);
             var content = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 6, Children = { title, status } };
             var button = new Button { Content = content, Padding = new Thickness(8, 3) };

@@ -1,3 +1,4 @@
+using Parley.Desktop.Appearance;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
@@ -27,7 +28,7 @@ internal sealed class ChatCodeEditor : Border
         _editor = new TextEditor
         {
             Text = source, IsReadOnly = true, ShowLineNumbers = false, Background = Brushes.Transparent,
-            FontSize = 12, FontFamily = FontFamily.Parse("monospace"), Height = Math.Clamp(lines * 17 + 5, 25, 295)
+            FontSize = 12, FontFamily = Typography.Mono, Height = Math.Clamp(lines * 17 + 5, 25, 295)
         };
         _editor.Options.EnableHyperlinks = false;
         _editor[!TextEditor.ForegroundProperty] = new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("ParleyTextBrush");

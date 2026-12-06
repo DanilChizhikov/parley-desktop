@@ -547,7 +547,9 @@ public sealed partial class MainWindow
                 var content = new StackPanel { Spacing = 2, Children = { title } };
                 if (!string.IsNullOrWhiteSpace(suggestion.Description))
                 {
-                    var description = new TextBlock { Text = suggestion.Description, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis };
+                    var description = new TextBlock { Text = suggestion.Description, TextTrimming = TextTrimming.CharacterEllipsis };
+                    description.Classes.Add("small");
+                    description.Classes.Add("muted");
                     description.Classes.Add("muted");
                     content.Children.Add(description);
                 }

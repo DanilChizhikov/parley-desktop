@@ -54,11 +54,7 @@ public sealed partial class MainWindow
                 open.Classes.Add("quiet");
                 LineIcon.Label(open, label);
                 open.Click += (_, _) => RunAsync(() => SelectSessionAsync(project.Root, session.Id));
-                var closeIcon = new LineIcon { Data = IconGeometry.Close, Width = 12, Height = 12 };
-                var close = new Button { Content = closeIcon, Width = 24, Padding = new Thickness(0) };
-                close.Classes.Add("quiet");
-                close.Classes.Add("icon");
-                LineIcon.Label(close, UiText.Format("CloseSessionTab", label));
+                var close = LineIcon.CompactButton(IconGeometry.Close, UiText.Format("CloseSessionTab", label));
                 close.Click += (_, _) => RunAsync(() => CloseSessionAsync(project, session.Id));
                 var duplicate = new MenuItem { Header = UiText.Get("DuplicateChat") };
                 duplicate.Click += (_, _) => RunAsync(async () =>

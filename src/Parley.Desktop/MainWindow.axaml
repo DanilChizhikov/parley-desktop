@@ -111,7 +111,7 @@
                         <TextBlock x:Name="WorktreeStatus" Classes="path" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                         <StackPanel Grid.Column="1" x:Name="AutoMergeOptions" Orientation="Horizontal" Spacing="6">
                           <TextBlock x:Name="AutoMergeLabel" Classes="caption" VerticalAlignment="Center" />
-                          <ComboBox x:Name="AutoMergePicker" MinWidth="140" FontSize="12" />
+                          <ComboBox x:Name="AutoMergePicker" MinWidth="140" Classes="quiet" />
                         </StackPanel>
                       </Grid>
                       <WrapPanel x:Name="WorktreeActions" ItemSpacing="3" LineSpacing="3">
@@ -236,7 +236,7 @@
     <Border Grid.Column="1" Background="{DynamicResource ParleySurfaceBrush}">
       <ScrollViewer x:Name="SettingsScroll" HorizontalScrollBarVisibility="Disabled">
         <StackPanel MaxWidth="720" Margin="32,26" Spacing="18" HorizontalAlignment="Stretch">
-          <TextBlock x:Name="SettingsSectionHeading" FontSize="22" FontWeight="SemiBold" />
+          <TextBlock x:Name="SettingsSectionHeading" Classes="title" />
           <ContentControl x:Name="SettingsContent" HorizontalContentAlignment="Stretch" />
         </StackPanel>
       </ScrollViewer>

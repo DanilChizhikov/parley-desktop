@@ -77,7 +77,8 @@ internal sealed class ChatHistoryDialog : Window
             }
 
             var title = new TextBlock { Text = name, TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis };
-            var description = new TextBlock { Text = detail, FontSize = 12 };
+            var description = new TextBlock { Text = detail };
+            description.Classes.Add("small");
             description.Classes.Add("muted");
             var row = new StackPanel { Spacing = 2, Children = { title, description } };
             var item = new ListBoxItem { Content = row, Tag = session.Id };

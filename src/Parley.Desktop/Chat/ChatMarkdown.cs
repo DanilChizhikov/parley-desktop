@@ -28,7 +28,7 @@ internal static class ChatMarkdown
     }
 
     internal static SelectableTextBlock Plain(string? text = null) =>
-        new() { Text = text, TextWrapping = TextWrapping.Wrap, FontSize = 13, LineHeight = 20 };
+        new() { Text = text, TextWrapping = TextWrapping.Wrap, FontSize = Typography.Body, LineHeight = Typography.BodyLine };
 
     private static void AddBlocks(ContainerBlock blocks, StackPanel panel, Action<ChatFileLink>? openFile)
     {
@@ -65,8 +65,10 @@ internal static class ChatMarkdown
                     var text = Plain();
                     if (leaf is HeadingBlock heading)
                     {
-                        text.FontSize = heading.Level <= 2 ? 17 : 15;
+                        text.FontSize = heading.Level switch { 1 => 18, 2 => 16, 3 => Typography.Title, _ => Typography.Body };
+                        text.LineHeight = heading.Level switch { 1 => 26, 2 => 24, 3 => 22, _ => Typography.BodyLine };
                         text.FontWeight = FontWeight.SemiBold;
+                        text.Margin = index == 0 ? default : new Thickness(0, 6, 0, 0);
                     }
 
                     AddInlines(content, text.Inlines!, openFile);
@@ -82,7 +84,7 @@ internal static class ChatMarkdown
     internal static Control RenderCode(string source, bool diff, string? language = null)
     {
         var code = Plain();
-        code.FontFamily = FontFamily.Parse("monospace");
+        code.FontFamily = Typography.Mono;
         code.FontSize = 12;
         code.LineHeight = 18;
         if (diff)
@@ -174,11 +176,16 @@ internal static class ChatMarkdown
                 continue;
             }
 
-            var marker = new TextBlock { Text = list.IsOrdered ? $"{start + index}." : "•" };
+            var marker = new TextBlock
+            {
+                Text = list.IsOrdered ? $"{start + index}." : "•", FontSize = Typography.Body, LineHeight = Typography.BodyLine,
+                HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 0, 8, 0)
+            };
+            marker.Classes.Add("muted");
             var content = new StackPanel { Spacing = 4 };
             AddBlocks(item, content, openFile);
             Grid.SetColumn(content, 1);
-            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("23,*"), Children = { marker, content } };
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("24,*"), Children = { marker, content } };
             panel.Children.Add(row);
         }
     }
@@ -196,7 +203,7 @@ internal static class ChatMarkdown
                     target.Add(FileLink(codePath, code.Content, openFile));
                     break;
                 case CodeInline code:
-                    var codeRun = new Run(code.Content) { FontFamily = FontFamily.Parse("monospace") };
+                    var codeRun = new Run(code.Content) { FontFamily = Typography.Mono, FontSize = Typography.Small };
                     target.Add(codeRun);
                     break;
                 case LineBreakInline { IsHard: true }:
@@ -216,9 +223,10 @@ internal static class ChatMarkdown
                 case LinkInline link when !link.IsImage && Uri.TryCreate(link.Url, UriKind.Absolute, out var uri) &&
                     uri.Scheme is "http" or "https":
                     var label = string.Concat(link.OfType<LiteralInline>().Select(value => value.Content.ToString()));
-                    var button = InlineButton(label.Length == 0 ? uri.AbsoluteUri : label);
-                    button.NavigateUri = uri;
-                    target.Add(new InlineUIContainer { Child = button });
+                    var web = new InlineLink(label.Length == 0 ? uri.AbsoluteUri : label);
+                    ToolTip.SetTip(web, uri.AbsoluteUri);
+                    web.Activated += () => OpenUri(web, uri);
+                    target.Add(new InlineUIContainer { Child = web });
                     break;
                 case LinkInline { IsImage: false } link when openFile is not null && ChatFileLink.Parse(link.Url) is { } path:
                     var title = string.Concat(link.OfType<LiteralInline>().Select(value => value.Content.ToString()));
@@ -233,20 +241,17 @@ internal static class ChatMarkdown
 
     private static InlineUIContainer FileLink(ChatFileLink link, string label, Action<ChatFileLink> open)
     {
-        var button = InlineButton(label);
-        button.Click += (_, _) => open(link);
-        return new InlineUIContainer { Child = button };
+        var file = new InlineLink(label) { FontFamily = Typography.Mono, FontSize = Typography.Small };
+        ToolTip.SetTip(file, link.Path);
+        file.Activated += () => open(link);
+        return new InlineUIContainer { Child = file };
     }
 
-    private static HyperlinkButton InlineButton(string label)
+    private static void OpenUri(Control source, Uri uri)
     {
-        var button = new HyperlinkButton
+        if (TopLevel.GetTopLevel(source)?.Launcher is { } launcher)
         {
-            Content = label, Padding = new Thickness(0), FontSize = 13, MinHeight = 0, Height = 18,
-            VerticalContentAlignment = VerticalAlignment.Center
-        };
-        TextBlock.SetBaselineOffset(button, 13);
-        return button;
+            _ = launcher.LaunchUriAsync(uri);
+        }
     }
-
 }

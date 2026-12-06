@@ -13,7 +13,7 @@
             <DataTemplate x:DataType="workspace:CommandPaletteItem">
               <StackPanel Spacing="2">
                 <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                <TextBlock Text="{Binding Detail}" Classes="muted" FontSize="12"
+                <TextBlock Text="{Binding Detail}" Classes="muted small"
                            TextTrimming="CharacterEllipsis"
                            IsVisible="{Binding Detail, Converter={x:Static converters:StringConverters.IsNotNullOrEmpty}}" />
               </StackPanel>
