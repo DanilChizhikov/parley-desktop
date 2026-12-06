@@ -106,9 +106,7 @@ public sealed partial class MainWindow : Window
         PreferencesButton.Click += (_, _) => OpenSettings(SettingsCategory.Appearance);
         UpdateButton.Click += (_, _) => RestartForUpdate();
         NewChatButton.Click += (_, _) => RunAsync(NewSessionAsync);
-        NewOrchestratorItem.Click += (_, _) => RunAsync(() => NewSessionAsync("StartOrchestrator"));
-        NewWorkerItem.Click += (_, _) => RunAsync(() => NewSessionAsync("StartWorker"));
-        NewReviewerItem.Click += (_, _) => RunAsync(() => NewSessionAsync("StartReviewer"));
+        RenderRoleMenu();
         JumpToLatestButton.Click += (_, _) =>
         {
             PromptInput.Focus();
@@ -159,9 +157,6 @@ public sealed partial class MainWindow : Window
         var newChat = UiText.Get("NewChat");
         LineIcon.Label(NewChatButton, newChat);
         LineIcon.Label(NewRoleButton, UiText.Get("NewRoleChat"));
-        NewOrchestratorItem.Header = UiText.Get("StartOrchestrator");
-        NewWorkerItem.Header = UiText.Get("StartWorker");
-        NewReviewerItem.Header = UiText.Get("StartReviewer");
         LineIcon.Label(HistoryButton, UiText.Get("ChatHistory"));
         ChatTab.Header = UiText.Get("ChatTab");
         FilesTab.Header = UiText.Get("FilesTab");
@@ -195,6 +190,7 @@ public sealed partial class MainWindow : Window
             var profile = new BackendProfile(BackendKind.Codex);
             var project = new WorkspaceProject(root, profile);
             _workspace = await _store.UpdateAsync(state => state.Put(project) with { SelectedProject = root }, _lifetime.Token);
+            await ReloadRolesAsync();
             RenderWorkspace();
             return;
         }
@@ -203,6 +199,7 @@ public sealed partial class MainWindow : Window
         DesktopThemes.Apply(_workspace.Preferences.Theme);
         RestoreSelectedChat();
         _updateCheck = PrepareUpdateAsync();
+        await ReloadRolesAsync();
     }
 
     private async Task PrepareUpdateAsync()
@@ -347,7 +344,7 @@ public sealed partial class MainWindow : Window
 
     private Task NewSessionAsync() => NewSessionAsync(null);
 
-    private async Task NewSessionAsync(string? role)
+    private async Task NewSessionAsync(RolePreset? role)
     {
         if (Project is not { } project || IsOpeningChat ||
             !await FilePane.CloseForWorkspaceChangeAsync(this))
@@ -355,8 +352,15 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        var profile = ComposerProfile;
-        var draft = (profile, _workspace.Preferences.DefaultPermission, string.Empty);
+        var current = ComposerProfile;
+        var profile = role is null ? current : ResolveRoleProfile(role, current, project);
+        if (profile is null)
+        {
+            return;
+        }
+
+        var mode = _workspace.Preferences.DefaultPermission;
+        var draft = (profile, mode, string.Empty);
         await OpenDraftAsync(project, draft, role);
         ProjectPane.SelectedItem = ChatTab;
         Dispatcher.UIThread.Post(() => PromptInput.Focus());

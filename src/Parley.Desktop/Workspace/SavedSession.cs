@@ -20,6 +20,8 @@ internal sealed record SavedSession(Guid Id, BackendProfile Profile, DateTimeOff
     public IReadOnlyList<QueuedAutoSkill>? PendingAutoSkills { get; init; }
     public Guid? ParentChat { get; init; }
     public string? Role { get; init; }
+    public RolePreset? RolePreset { get; init; }
+    public int DelegationDepth { get; init; }
     public string? ForkBackendSessionId { get; init; }
     public IReadOnlyList<string> AppliedDisabledServers { get; init; } = [];
     public bool ToolsChanged { get; init; }

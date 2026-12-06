@@ -777,7 +777,7 @@ public sealed partial class MainWindow
             controls.Add(DetailButton("ReturnResult", () => RunAsync(() => ShowContextHandoffAsync(chat, parent: parent))));
         }
 
-        if (chat.Session.Role == "orchestrator" && sessions.Any(session =>
+        if (chat.Role?.AllowedTargets.Count > 0 && sessions.Any(session =>
             session.ParentChat == chat.Session.Id && _chats.Find(session.Id)?.IsRunning == true))
         {
             controls.Add(DetailButton("StopChain", () =>
@@ -804,21 +804,29 @@ public sealed partial class MainWindow
         }
 
         var duplicate = role == "DuplicateChat";
-        var profile = duplicate ? source.Session.Profile : ComposerProfile;
-        var rolePrompt = role switch
+        var name = role switch
         {
-            "StartOrchestrator" => "Coordinate this task and delegate independent work or review as needed.\n\n",
-            "StartWorker" => "Complete the assigned task using the project context and report the outcome.\n\n",
-            "StartReviewer" => "Review the project changes described in the context. Report findings with file references.\n\n",
+            "StartOrchestrator" => "orchestrator",
+            "StartWorker" => "worker",
+            "StartReviewer" => "reviewer",
             _ => null
         };
+        var preset = duplicate ? source.Role : name is null ? null : _roleCatalog.Roles.GetValueOrDefault(name);
+        var profile = duplicate ? source.Session.Profile : preset is null ? ComposerProfile : ResolveRoleProfile(preset, ComposerProfile, project);
+        if (profile is null)
+        {
+            return;
+        }
+
         var persistence = new ChatPersistence(project.Root, _locks, _previewDirectory is null ? _worktrees : null);
         var isolation = (source.Configuration.Skills, !_workspace.Preferences.UseWorktrees, true);
         var saved = await persistence.CreateAsync(profile, _lifetime.Token, isolation);
+        var title = duplicate ? UiText.Get("DuplicateChat") : preset is null ? null : RoleLabel(preset);
         saved = saved with
         {
             ParentChat = source.Session.Id, PendingContext = source.Transcript.Context(), Options = source.Session.Options,
-            Title = role is null ? null : UiText.Get(role), Draft = rolePrompt, Role = RoleName(role)
+            Title = title,
+            Role = preset?.Name, RolePreset = duplicate ? source.Session.RolePreset : preset
         };
         if (duplicate)
         {
@@ -835,14 +843,6 @@ public sealed partial class MainWindow
         ProjectPane.SelectedItem = ChatTab;
     }
 
-    private static string? RoleName(string? role) => role switch
-    {
-        "StartOrchestrator" => "orchestrator",
-        "StartWorker" => "worker",
-        "StartReviewer" => "reviewer",
-        _ => null
-    };
-
     private void OnDelegationApproved(ProjectChat parent, IReadOnlyList<ChatDelegation> requests) =>
         _delegationWork = RunDelegationsAsync(_delegationWork, (parent, requests));
 
@@ -857,12 +857,26 @@ public sealed partial class MainWindow
             var task = work.Requests[index];
             try
             {
+                if (_workspace.Find(parent.Root) is not { } project ||
+                    parent.Role?.AllowedTargets.Contains(task.Role, StringComparer.Ordinal) != true ||
+                    !_roleCatalog.Roles.TryGetValue(task.Role, out var role))
+                {
+                    throw new InvalidOperationException("The handoff target is no longer available.");
+                }
+
+                var current = parent.Session.Profile;
+                var profiles = _workspace.ProfilesFor(project);
+                var profile = role.ResolveProfile(current, profiles).Profile
+                    ?? throw new InvalidOperationException("The handoff target cannot resolve a provider and model.");
                 var persistence = new ChatPersistence(parent.Root, _locks, _previewDirectory is null ? _worktrees : null);
                 var isolation = (parent.Configuration.Skills, !_workspace.Preferences.UseWorktrees, true);
-                var profile = parent.Session.Profile;
                 var session = await persistence.CreateAsync(profile, token, isolation);
-                session = session with { ParentChat = parent.Session.Id, Title = SavedSession.TitleFromPrompt(task.Prompt), Role = task.Role };
-                await UpdateProjectAsync(parent.Root, project => project with { Sessions = [.. project.Sessions, session] });
+                session = session with
+                {
+                    ParentChat = parent.Session.Id, Title = SavedSession.TitleFromPrompt(task.Prompt), Role = role.Name,
+                    RolePreset = role, PendingContext = parent.Transcript.Context(), DelegationDepth = parent.Session.DelegationDepth + 1
+                };
+                await UpdateProjectAsync(parent.Root, value => value with { Sessions = [.. value.Sessions, session] });
                 if (_workspace.Find(parent.Root)?.Sessions.Any(item => item.Id == session.Id) != true)
                 {
                     continue;

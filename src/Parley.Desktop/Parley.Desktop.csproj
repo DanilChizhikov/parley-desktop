@@ -12,6 +12,7 @@
     <PackageReference Include="Markdig" Version="1.5.1" />
     <PackageReference Include="Parley.Core" Version="[0.5.1]" />
     <PackageReference Include="Velopack" Version="1.2.161" />
+    <PackageReference Include="YamlDotNet" Version="13.1.1" />
     <InternalsVisibleTo Include="Parley.Desktop.Tests" />
   </ItemGroup>
 </Project>

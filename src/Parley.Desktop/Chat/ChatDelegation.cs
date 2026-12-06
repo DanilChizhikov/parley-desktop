@@ -4,12 +4,11 @@ namespace Parley.Desktop.Chat;
 
 internal sealed record ChatDelegation(string Role, string Prompt)
 {
-    internal static ChatDelegation? Parse(JObject arguments)
+    internal static ChatDelegation? Parse(JObject arguments, IReadOnlyList<string> targets)
     {
-        var role = (string?)arguments["role"];
-        var prompt = (string?)arguments["prompt"];
-        return arguments.Count == 2 && role is "worker" or "reviewer" &&
-            prompt is { Length: > 0 and <= 8192 } && !string.IsNullOrWhiteSpace(prompt)
+        return arguments.Count == 2 &&
+            arguments["role"] is JValue { Value: string role } && targets.Contains(role, StringComparer.Ordinal) &&
+            arguments["prompt"] is JValue { Value: string { Length: > 0 and <= 8192 } prompt } && !string.IsNullOrWhiteSpace(prompt)
             ? new ChatDelegation(role, prompt) : null;
     }
 }

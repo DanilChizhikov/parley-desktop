@@ -322,7 +322,7 @@ public sealed partial class MainWindow
     }
 
     private async Task<ProjectChat> OpenDraftAsync(WorkspaceProject project,
-        (BackendProfile Profile, PermissionMode Mode, string Prompt) draft, string? role = null)
+        (BackendProfile Profile, PermissionMode Mode, string Prompt) draft, RolePreset? role = null)
     {
         var token = _lifetime.Token;
         var configuration = await _configurations.LoadAsync(project.Root, token);
@@ -334,7 +334,7 @@ public sealed partial class MainWindow
         saved = saved with
         {
             Mode = draft.Mode, Draft = draft.Prompt, Options = options, PendingAutoSkills = AutoSkillQueue.FromOptions(options),
-            Title = role is null ? null : UiText.Get(role), Role = RoleName(role)
+            Title = role is null ? null : RoleLabel(role), Role = role?.Name, RolePreset = role
         };
         var selected = (project.Root, saved, configuration);
         var chat = await ReadChatAsync(selected, token);

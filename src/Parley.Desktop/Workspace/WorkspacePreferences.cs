@@ -9,6 +9,7 @@ internal sealed record WorkspacePreferences
     public bool ShowReasoning { get; init; } = true;
     public PermissionMode DefaultPermission { get; init; } = PermissionMode.Manual;
     public DesktopTheme Theme { get; init; } = DesktopTheme.System;
+    public string? RoleDirectory { get; init; }
 
     internal bool AllowsAutoMerge(AutoMergeMode mode) =>
         mode == AutoMergeMode.On || mode == AutoMergeMode.None && AutoMerge;

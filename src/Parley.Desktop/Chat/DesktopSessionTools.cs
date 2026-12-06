@@ -4,7 +4,8 @@ using Parley.Core;
 
 namespace Parley.Desktop.Chat;
 
-internal sealed class DesktopSessionTools(Action<ChatDelegation>? delegateTask = null) : IToolProvider, IBoundedToolExecutor
+internal sealed class DesktopSessionTools(
+    (Action<ChatDelegation> Submit, IReadOnlyList<string> Targets)? delegation = null) : IToolProvider, IBoundedToolExecutor
 {
     internal const string DescribeSession = "describe_session";
     internal const string AskUser = "ask_user";
@@ -19,12 +20,8 @@ internal sealed class DesktopSessionTools(Action<ChatDelegation>? delegateTask =
             { Effect = ToolEffect.UserInput }
     ];
 
-    private static readonly ToolDefinition DelegationTool = new(DelegateTask,
-        "Queue a task for a worker or reviewer after this turn. The user approves the handoff.",
-        """{"type":"object","properties":{"role":{"type":"string","enum":["worker","reviewer"]},"prompt":{"type":"string"}},"required":["role","prompt"],"additionalProperties":false}""")
-    { Effect = ToolEffect.UserInput };
-
-    public IReadOnlyList<ToolDefinition> Tools { get; } = delegateTask is null ? BaseTools : [.. BaseTools, DelegationTool];
+    public IReadOnlyList<ToolDefinition> Tools { get; } = delegation is { } route
+        ? [.. BaseTools, DescribeDelegation(route.Targets)] : BaseTools;
 
     public bool ValidateArguments(ToolCall call)
     {
@@ -33,7 +30,7 @@ internal sealed class DesktopSessionTools(Action<ChatDelegation>? delegateTask =
         {
             DescribeSession => arguments.Count == 0,
             AskUser => arguments.Count == 1 && arguments["question"] is JValue { Value: string { Length: > 0 and <= 4096 } },
-            DelegateTask => delegateTask is not null && ChatDelegation.Parse(arguments) is not null,
+            DelegateTask => delegation is { } route && ChatDelegation.Parse(arguments, route.Targets) is not null,
             _ => false
         };
     }
@@ -43,14 +40,19 @@ internal sealed class DesktopSessionTools(Action<ChatDelegation>? delegateTask =
         cancellationToken.ThrowIfCancellationRequested();
         if (invocation.Call.Name == DelegateTask)
         {
-            var arguments = JObject.Parse(invocation.Call.ArgumentsJson);
-            var request = ChatDelegation.Parse(arguments);
-            if (invocation.Mode == PermissionMode.Plan || request is null || delegateTask is null)
+            if (invocation.Mode == PermissionMode.Plan || delegation is not { } route)
             {
                 return ValueTask.FromResult(new ToolCompleted(invocation.Call.Id, "Delegation is unavailable in this turn.", true));
             }
 
-            delegateTask(request);
+            var arguments = JObject.Parse(invocation.Call.ArgumentsJson);
+            var request = ChatDelegation.Parse(arguments, route.Targets);
+            if (request is null)
+            {
+                return ValueTask.FromResult(new ToolCompleted(invocation.Call.Id, "The selected role is unavailable.", true));
+            }
+
+            route.Submit(request);
             return ValueTask.FromResult(new ToolCompleted(invocation.Call.Id, "The approved task will start after this turn."));
         }
 
@@ -59,5 +61,25 @@ internal sealed class DesktopSessionTools(Action<ChatDelegation>? delegateTask =
             : JsonConvert.SerializeObject(invocation.Session);
         var result = new ToolCompleted(invocation.Call.Id, payload);
         return ValueTask.FromResult(result);
+    }
+
+    private static ToolDefinition DescribeDelegation(IReadOnlyList<string> targets)
+    {
+        var schema = new JObject
+        {
+            ["type"] = "object",
+            ["properties"] = new JObject
+            {
+                ["role"] = new JObject { ["type"] = "string", ["enum"] = new JArray(targets) },
+                ["prompt"] = new JObject { ["type"] = "string" }
+            },
+            ["required"] = new JArray("role", "prompt"),
+            ["additionalProperties"] = false
+        };
+        var arguments = schema.ToString(Formatting.None);
+        return new ToolDefinition(DelegateTask, "Queue a task for an allowed role after this turn.", arguments)
+        {
+            Effect = ToolEffect.UserInput
+        };
     }
 }

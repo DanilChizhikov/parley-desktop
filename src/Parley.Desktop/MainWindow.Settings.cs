@@ -382,6 +382,7 @@ public sealed partial class MainWindow
         var actions = new WrapPanel { ItemSpacing = 6, LineSpacing = 6, Children = { newSkill, import, saveSkill, remove } };
         skillEditor.Content = new StackPanel { Spacing = 6, Children = { source, name, instructions, actions } };
         content.Children.Add(skillEditor);
+        content.Children.Add(CreateRoleSettings());
         content.Children.Add(ConfigurationDefaults(configuration));
         content.Children.Add(status);
         SettingsContent.Content = content;
@@ -389,6 +390,7 @@ public sealed partial class MainWindow
 
     private async Task RefreshChatSkillsAsync()
     {
+        await ReloadRolesAsync();
         var chats = _chats.Values.ToArray();
         foreach (var group in chats.GroupBy(chat => chat.Root, WorkspacePaths.Comparer))
         {

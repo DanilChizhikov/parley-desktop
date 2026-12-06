@@ -10,6 +10,8 @@ namespace Parley.Desktop.Chat;
 
 internal sealed class ProjectChat : IAsyncDisposable
 {
+    private const int MaxDelegationHops = 4;
+
     private static readonly TurnExecutionOptions Execution = new()
     {
         Deadline = TimeSpan.FromMinutes(5),
@@ -47,6 +49,7 @@ internal sealed class ProjectChat : IAsyncDisposable
     internal bool WorktreeAvailable { get; private set; }
     internal bool CanSend => IsWritable && (!HasWorktree || WorktreeAvailable);
     internal SavedSession Session { get; private set; }
+    internal RolePreset? Role => Session.RolePreset ?? RolePresetCatalog.BuiltIn(Session.Role);
     internal string? Draft { get; set; }
     internal ChatTranscript Transcript { get; private set; } = new();
     internal PendingApproval? Approval => _approvals.Count == 0 ? null : _approvals[0];
@@ -531,8 +534,10 @@ internal sealed class ProjectChat : IAsyncDisposable
             ForkBackendSessionId = Transcript.BackendSessionId is null ? Session.ForkBackendSessionId : null
         };
         await using var mcp = await ConnectMcpAsync(context.WorkingDirectory, submission.Options, token);
-        Action<ChatDelegation>? delegateTask = Session.Role == "orchestrator" ? _delegation.Enqueue : null;
-        var builtIn = new DesktopSessionTools(delegateTask);
+        var role = Role;
+        var targets = role?.AllowedTargets ?? [];
+        (Action<ChatDelegation>, IReadOnlyList<string>)? delegation = CanDelegate(targets) ? (QueueDelegation, targets) : null;
+        var builtIn = new DesktopSessionTools(delegation);
         var configuration = (_access.Metadata.Capabilities, mcp, submission.Options.DisabledSkills);
         var tools = new ConfiguredSessionTools(builtIn, skills, configuration);
         var registry = new ToolRegistry(tools);
@@ -541,7 +546,7 @@ internal sealed class ProjectChat : IAsyncDisposable
         var policy = new SessionToolPolicy(_access, registry, tools) { UseLegacyPermissionModes = legacyMode };
         if (_agent is null)
         {
-            var host = new ChatHost(PublishAsync, UpdateApprovalAsync);
+            var host = new ChatHost(PublishAsync, UpdateApprovalAsync, AutomaticallyApproveHandoff);
             var backend = _backend(Session.Profile);
             _agent = new AgentSession(backend, host, _access.CreateBinding());
         }
@@ -554,16 +559,9 @@ internal sealed class ProjectChat : IAsyncDisposable
         var autoSkills = Session.PendingAutoSkills ?? [];
         var prompt = ChatContext.Compose(submission, Session.PendingContext);
         prompt = PrepareSkills(prompt, (submission, skills), autoSkills);
-        var role = Session.Role switch
-        {
-            "orchestrator" => "Coordinate the work with delegate_task. Wait for the user to return reviewed results before continuing.",
-            "worker" => "Complete the assigned task and report measurable results.",
-            "reviewer" => "Review the work and report concrete findings with file references.",
-            _ => null
-        };
         if (role is not null)
         {
-            prompt = ChatContext.AppendContext(prompt, role);
+            prompt = ChatContext.AppendContext(prompt, role.Instructions);
         }
         var images = submission.Attachments.Select(attachment => attachment.Image).OfType<TurnImage>().ToArray();
         var request = new TurnRequest(prompt, context, Session.Mode) { ToolPolicy = policy, Execution = Execution, Images = images };
@@ -605,6 +603,36 @@ internal sealed class ProjectChat : IAsyncDisposable
         }
 
         return finished.Status;
+    }
+
+    private bool CanDelegate(IReadOnlyList<string> targets) =>
+        targets.Count > 0 && Session.DelegationDepth < MaxDelegationHops && Session.Mode != PermissionMode.Plan;
+
+    private bool AutomaticallyApproveHandoff(ToolCall call)
+    {
+        if (call.Name != DesktopSessionTools.DelegateTask || Role is not { HandoffMode: RoleHandoffMode.Auto } role ||
+            !CanDelegate(role.AllowedTargets))
+        {
+            return false;
+        }
+
+        try
+        {
+            var data = Newtonsoft.Json.Linq.JObject.Parse(call.ArgumentsJson);
+            return ChatDelegation.Parse(data, role.AllowedTargets) is not null;
+        }
+        catch (Newtonsoft.Json.JsonException)
+        {
+            return false;
+        }
+    }
+
+    private void QueueDelegation(ChatDelegation request)
+    {
+        if (!_delegation.Contains(request))
+        {
+            _delegation.Enqueue(request);
+        }
     }
 
     private async Task VerifyWorkingDirectoryAsync(CancellationToken token)

@@ -380,6 +380,17 @@
   <data name="DuplicateChat" xml:space="preserve"><value>Duplicate chat</value></data>
   <data name="StartWorker" xml:space="preserve"><value>New worker chat</value></data>
   <data name="NewRoleChat" xml:space="preserve"><value>New chat with a role</value></data>
+  <data name="RoleDirectory" xml:space="preserve"><value>Custom roles folder</value></data>
+  <data name="RoleSettings" xml:space="preserve"><value>Role presets</value></data>
+  <data name="RoleDirectoryHelp" xml:space="preserve"><value>Roles use a Markdown file with a name, preferred_provider, model, and instructions. Files from this folder override roles in the library.</value></data>
+  <data name="BrowseRoleDirectory" xml:space="preserve"><value>Browse folders</value></data>
+  <data name="ClearRoleDirectory" xml:space="preserve"><value>Clear folder</value></data>
+  <data name="ReloadRoles" xml:space="preserve"><value>Reload roles</value></data>
+  <data name="RoleFileInvalid" xml:space="preserve"><value>Could not load role from {0}</value></data>
+  <data name="RoleFileOverride" xml:space="preserve"><value>Overrides a role from an earlier source · {0}</value></data>
+  <data name="RoleProviderUnavailable" xml:space="preserve"><value>Provider profile “{0}” is unavailable.</value></data>
+  <data name="RoleProviderAmbiguous" xml:space="preserve"><value>More than one profile matches “{0}”. Use a unique profile name or ID.</value></data>
+  <data name="RoleModelRequired" xml:space="preserve"><value>Select a model before opening this role.</value></data>
   <data name="StartReviewer" xml:space="preserve"><value>New reviewer chat</value></data>
   <data name="ChildChat" xml:space="preserve"><value>Child chat</value></data>
   <data name="ParentChat" xml:space="preserve"><value>Parent chat</value></data>
