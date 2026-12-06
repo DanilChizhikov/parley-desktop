@@ -53,21 +53,56 @@ public sealed partial class MainWindow
         }
         else
         {
-            var persistence = new ChatPersistence(source.Root, _locks, _previewDirectory is null ? _worktrees : null);
-            var isolation = (source.Configuration.Skills, !_workspace.Preferences.UseWorktrees, true);
-            var saved = await persistence.CreateAsync(choice.Profile, _lifetime.Token, isolation);
-            saved = saved with { PendingContext = choice.Snapshot, ParentChat = source.Session.Id, Options = source.Session.Options };
-            await UpdateProjectAsync(source.Root, current => current with
-            {
-                Sessions = [.. current.Sessions, saved], SelectedSession = saved.Id
-            });
-            RestoreSelectedChat();
-            ProjectPane.SelectedItem = ChatTab;
+            await HandoffToNewChatAsync(source, choice.Profile, choice.Snapshot);
+            return;
         }
 
         await _selectionLoad;
         Dispatcher.UIThread.Post(() => PromptInput.Focus());
+        ShowContextPrepared();
 
         bool Unavailable(Guid id) => _chats.Find(id) is { } chat && (chat.IsRunning || !chat.CanSend);
+    }
+
+    private async Task HandoffRecentAsync(ProjectChat source, BackendProfile profile, int count)
+    {
+        var messages = source.Transcript.HandoffMessages(null, responseOnly: false);
+        if (messages.Length == 0)
+        {
+            WorkspaceError.Text = UiText.Get("HandoffNoMessages");
+            WorkspaceError.IsVisible = true;
+            return;
+        }
+
+        var snapshot = string.Join("\n\n", messages.TakeLast(count));
+        await HandoffToNewChatAsync(source, profile, snapshot);
+    }
+
+    private async Task HandoffToNewChatAsync(ProjectChat source, BackendProfile profile, string snapshot)
+    {
+        if (!await FilePane.CloseForWorkspaceChangeAsync(this))
+        {
+            return;
+        }
+
+        var persistence = new ChatPersistence(source.Root, _locks, _previewDirectory is null ? _worktrees : null);
+        var isolation = (source.Configuration.Skills, !_workspace.Preferences.UseWorktrees, true);
+        var saved = await persistence.CreateAsync(profile, _lifetime.Token, isolation);
+        saved = saved with { PendingContext = snapshot, ParentChat = source.Session.Id, Options = source.Session.Options };
+        await UpdateProjectAsync(source.Root, current => current with
+        {
+            Sessions = [.. current.Sessions, saved], SelectedSession = saved.Id
+        });
+        RestoreSelectedChat();
+        ProjectPane.SelectedItem = ChatTab;
+        await _selectionLoad;
+        Dispatcher.UIThread.Post(() => PromptInput.Focus());
+        ShowContextPrepared();
+    }
+
+    private void ShowContextPrepared()
+    {
+        var toast = new Shell.Toast(Shell.ToastLevel.Info, UiText.Get("ToastContextPrepared"));
+        ShowToast(toast);
     }
 }
