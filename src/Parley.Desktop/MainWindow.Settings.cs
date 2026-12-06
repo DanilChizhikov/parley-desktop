@@ -89,8 +89,15 @@ public sealed partial class MainWindow
             _workspace = await _store.UpdateAsync(state =>
             {
                 var settings = appearance
-                    ? state.Preferences with { Theme = preferences.Theme, ShowReasoning = preferences.ShowReasoning }
-                    : state.Preferences with { AutoMerge = preferences.AutoMerge, UseWorktrees = preferences.UseWorktrees, DefaultPermission = preferences.DefaultPermission };
+                    ? state.Preferences with
+                    {
+                        Theme = preferences.Theme, ShowReasoning = preferences.ShowReasoning, OpenSignInLinks = preferences.OpenSignInLinks
+                    }
+                    : state.Preferences with
+                    {
+                        AutoMerge = preferences.AutoMerge, UseWorktrees = preferences.UseWorktrees,
+                        DefaultPermission = preferences.DefaultPermission, MaxDelegationHops = preferences.MaxDelegationHops
+                    };
                 var updated = state with { Preferences = settings };
                 if (!appearance && project is not null && updated.Find(project.Root) is { } current)
                 {
@@ -100,6 +107,8 @@ public sealed partial class MainWindow
                 return updated;
             }, _lifetime.Token);
             DesktopThemes.Apply(_workspace.Preferences.Theme);
+            var toast = new Shell.Toast(Shell.ToastLevel.Success, UiText.Get("PreferencesSaved"));
+            ShowToast(toast);
         });
         if (appearance || project is null)
         {
@@ -123,16 +132,39 @@ public sealed partial class MainWindow
 
     private void ShowProviders(BackendProfile? selected = null)
     {
-        var profiles = _workspace.ProfilesFor(Project);
-        var picker = new ComboBox { ItemsSource = profiles.Select(profile => profile.DisplayName).ToArray() };
+        var profiles = _workspace.ProfilesFor(Project).ToList();
+        var list = new StackPanel { Spacing = 6 };
         var editorHost = new ContentControl { HorizontalContentAlignment = HorizontalAlignment.Stretch };
-        var add = new Button { Content = UiText.Get("AddProfile") };
-        var duplicate = new Button { Content = UiText.Get("DuplicateProfile") };
-        var remove = new Button { Content = UiText.Get("RemoveProfile") };
-        var toolbar = new WrapPanel { ItemSpacing = 6, LineSpacing = 6, Children = { picker, add, duplicate, remove } };
-        SettingsContent.Content = new StackPanel { Spacing = 14, Children = { toolbar, editorHost } };
+        var add = LineIcon.CompactButton(IconGeometry.Add, UiText.Get("AddProfile"));
+        var duplicate = LineIcon.CompactButton(IconGeometry.Copy, UiText.Get("DuplicateProfile"));
+        var remove = LineIcon.CompactButton(IconGeometry.Trash, UiText.Get("RemoveProfile"));
+        remove.Classes.Add("danger");
+        var addMenu = new MenuFlyout();
+        BackendKind[] kinds = [BackendKind.Claude, BackendKind.Codex, BackendKind.OpenAi];
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Children = { add, duplicate, remove } };
+        var header = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        var title = Typography.Text(UiText.Get("ProfilesHeading"), "heading");
+        Grid.SetColumn(actions, 1);
+        header.Children.Add(title);
+        header.Children.Add(actions);
+        var subtitle = Typography.Text(UiText.Get("ProfilesHint"), "muted small");
+        subtitle.TextWrapping = Avalonia.Media.TextWrapping.Wrap;
+        var divider = new Border { Margin = new Thickness(0, 4) };
+        divider.Classes.Add("divider");
+        SettingsContent.Content = new StackPanel { Spacing = 12, Children = { header, subtitle, list, divider, editorHost } };
 
         BackendProfile? current = null;
+        var rows = new List<(BackendProfile Profile, Border Row)>();
+        void Select(BackendProfile profile)
+        {
+            for (var index = 0; index < rows.Count; index++)
+            {
+                rows[index].Row.Classes.Set("selected", ReferenceEquals(rows[index].Profile, profile));
+            }
+
+            Edit(profile.Id == Guid.Empty && profile != Project?.Profile ? profile with { Id = Guid.NewGuid() } : profile);
+        }
+
         void Edit(BackendProfile profile)
         {
             current = profile;
@@ -142,7 +174,7 @@ public sealed partial class MainWindow
             var folder = project?.Root ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             var editor = new BackendSettingsEditor(_settings, profile, (scope, _backend, _processes, folder));
             duplicate.IsEnabled = profile.Kind != BackendKind.None;
-            remove.IsEnabled = profile.Id != Guid.Empty && _workspace.BackendProfiles.Contains(profile);
+            remove.IsEnabled = profile.Id != Guid.Empty && _workspace.BackendProfiles.Contains(profile) && profiles.Count > 1;
             editor.Saved += async saved =>
             {
                 var root = project?.Root;
@@ -158,8 +190,8 @@ public sealed partial class MainWindow
                     var id = saved.Id;
                     _workspace = await _store.UpdateAsync(state =>
                     {
-                        var list = state.BackendProfiles.Where(value => value.Id != id).Append(saved).ToArray();
-                        return state with { BackendProfiles = list };
+                        var updated = state.BackendProfiles.Where(value => value.Id != id).Append(saved).ToArray();
+                        return state with { BackendProfiles = updated };
                     }, _lifetime.Token);
                 }
 
@@ -168,6 +200,8 @@ public sealed partial class MainWindow
                     await SaveComposerSelectionAsync(saved, ComposerMode);
                 }
 
+                var toast = new Shell.Toast(Shell.ToastLevel.Success, UiText.Format("ProfileSaved", saved.DisplayName));
+                ShowToast(toast);
                 if (SettingsView.IsVisible && SettingsCategories.SelectedIndex == Array.IndexOf(Categories, SettingsCategory.Providers))
                 {
                     ShowProviders(saved);
@@ -176,27 +210,42 @@ public sealed partial class MainWindow
                 RenderChat();
             };
             editorHost.Content = editor;
+            Motion.FadeIn(editor);
         }
 
-        picker.SelectionChanged += (_, _) =>
+        for (var index = 0; index < profiles.Count; index++)
         {
-            if (picker.SelectedIndex >= 0)
+            var profile = profiles[index];
+            var row = ProfileRow(profile);
+            row.PointerPressed += (_, _) => Select(profile);
+            rows.Add((profile, row));
+            list.Children.Add(row);
+        }
+
+        for (var index = 0; index < kinds.Length; index++)
+        {
+            var kind = kinds[index];
+            var item = new MenuItem { Header = BackendSettingsEditor.BackendName(kind), Icon = MenuIcon(ProfileIcon(kind)) };
+            item.Click += (_, _) =>
             {
-                var profile = profiles[picker.SelectedIndex];
-                Edit(profile.Id == Guid.Empty && profile != Project?.Profile ? profile with { Id = Guid.NewGuid() } : profile);
-            }
-        };
-        add.Click += (_, _) =>
-        {
-            picker.SelectedIndex = -1;
-            Edit(new BackendProfile(BackendKind.None) { Id = Guid.NewGuid() });
-        };
+                for (var position = 0; position < rows.Count; position++)
+                {
+                    rows[position].Row.Classes.Set("selected", false);
+                }
+
+                var name = UniqueProfileName(BackendSettingsEditor.BackendName(kind), profiles);
+                Edit(new BackendProfile(kind) { Id = Guid.NewGuid(), Name = name });
+            };
+            addMenu.Items.Add(item);
+        }
+
+        add.Flyout = addMenu;
         duplicate.Click += (_, _) =>
         {
             if (current is { } profile)
             {
-                picker.SelectedIndex = -1;
-                Edit(profile with { Id = Guid.NewGuid(), SecretReference = null });
+                var name = UniqueProfileName(profile.DisplayName, profiles);
+                Edit(profile with { Id = Guid.NewGuid(), SecretReference = null, SecretHint = null, Name = name });
             }
         };
         remove.Click += (_, _) => RunAsync(async () =>
@@ -206,16 +255,72 @@ public sealed partial class MainWindow
                 return;
             }
 
+            var heading = UiText.Get("RemoveProfile");
+            var message = UiText.Format("RemoveProfileConfirmation", profile.DisplayName);
+            if (await ChoiceDialog.ShowDangerAsync(this, (heading, message), UiText.Get("Delete"), UiText.Get("CancelAction")) != 0)
+            {
+                return;
+            }
+
             _workspace = await _store.UpdateAsync(state =>
             {
-                var list = state.BackendProfiles.Where(value => value.Id != profile.Id).ToArray();
-                return state with { BackendProfiles = list };
+                var updated = state.BackendProfiles.Where(value => value.Id != profile.Id).ToArray();
+                return state with { BackendProfiles = updated };
             }, _lifetime.Token);
             ShowProviders();
         });
 
-        var index = selected is null ? 0 : Array.IndexOf(profiles.ToArray(), selected);
-        picker.SelectedIndex = Math.Max(0, index);
+        var initial = selected is null ? null : profiles.FirstOrDefault(profile => profile == selected || profile.Id == selected.Id && selected.Id != Guid.Empty);
+        if ((initial ?? profiles.FirstOrDefault()) is { } first)
+        {
+            Select(first);
+        }
+    }
+
+    private Border ProfileRow(BackendProfile profile)
+    {
+        var icon = new LineIcon { Data = ProfileIcon(profile.Kind), Width = 16, Height = 16, VerticalAlignment = VerticalAlignment.Center };
+        icon.Classes.Add("muted");
+        var name = new TextBlock { Text = profile.DisplayName, FontWeight = Avalonia.Media.FontWeight.Medium };
+        var detail = profile.Kind == BackendKind.OpenAi ? profile.Endpoint ?? string.Empty : BackendSettingsEditor.BackendName(profile.Kind);
+        if (!string.IsNullOrWhiteSpace(profile.Model))
+        {
+            detail += " · " + profile.Model;
+        }
+
+        var text = new StackPanel { Spacing = 1, Children = { name, Typography.Text(detail, "caption") } };
+        var trailing = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
+        if (ComposerProfile.SameAccount(profile))
+        {
+            var chip = new Border { Child = new TextBlock { Text = UiText.Get("ActiveProfile") } };
+            chip.Classes.Add("badge");
+            chip.Classes.Add("success");
+            ToolTip.SetTip(chip, UiText.Get("ActiveProfileHint"));
+            trailing.Children.Add(chip);
+        }
+
+        var row = (Border)Parley.Desktop.Chat.Panels.DetailParts.Row(icon, text, trailing);
+        row.Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand);
+        return row;
+    }
+
+    private static Avalonia.Media.Geometry ProfileIcon(BackendKind kind) => kind switch
+    {
+        BackendKind.Claude => IconGeometry.Sparkles,
+        BackendKind.Codex => IconGeometry.Terminal,
+        BackendKind.OpenAi => IconGeometry.Server,
+        _ => IconGeometry.Plug,
+    };
+
+    private static string UniqueProfileName(string name, IReadOnlyList<BackendProfile> profiles)
+    {
+        var candidate = name;
+        for (var suffix = 2; profiles.Any(profile => profile.DisplayName == candidate); suffix++)
+        {
+            candidate = $"{name} {suffix}";
+        }
+
+        return candidate;
     }
 
     private async Task ShowConfigurationAsync()
