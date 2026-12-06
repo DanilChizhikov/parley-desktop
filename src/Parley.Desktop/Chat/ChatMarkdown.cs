@@ -50,10 +50,10 @@ internal static class ChatMarkdown
                     RenderList(list, panel, openFile);
                     break;
                 case QuoteBlock quote:
-                    var quoted = new StackPanel { Spacing = 6, Margin = new Thickness(8, 0) };
+                    var quoted = new StackPanel { Spacing = 6 };
                     AddBlocks(quote, quoted, openFile);
                     var card = new Border { Child = quoted };
-                    card.Classes.Add("inset");
+                    card.Classes.Add("quote");
                     panel.Children.Add(card);
                     break;
                 case ThematicBreakBlock:
@@ -83,59 +83,15 @@ internal static class ChatMarkdown
 
     internal static Control RenderCode(string source, bool diff, string? language = null)
     {
-        var code = Plain();
-        code.FontFamily = Typography.Mono;
-        code.FontSize = 12;
-        code.LineHeight = 18;
         if (diff)
         {
-            var lines = source.Split('\n');
-            for (var index = 0; index < lines.Length; index++)
-            {
-                var line = lines[index];
-                var run = new Run(line);
-                var resource = line.StartsWith('+') ? "ParleySuccessBrush" :
-                    line.StartsWith('-') ? "ParleyDangerBrush" : null;
-                if (resource is not null)
-                {
-                    run[!Run.ForegroundProperty] = new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension(resource);
-                }
-
-                code.Inlines!.Add(run);
-                if (index + 1 < lines.Length)
-                {
-                    code.Inlines.Add(new LineBreak());
-                }
-            }
-        }
-        else
-        {
-            code.Text = source;
+            var document = Presentation.UnifiedDiffParser.LooksLikeDiff(source)
+                ? Presentation.UnifiedDiffParser.Parse(source)
+                : Presentation.UnifiedDiffParser.Parse("@@ -1 +1 @@\n" + source);
+            return Blocks.DiffView.Create(document, language is { Length: > 0 } && language is not ("diff" or "patch") ? language : null);
         }
 
-        var copyIcon = new LineIcon { Data = IconGeometry.Copy, Width = 13, Height = 13 };
-        var copy = new Button { Content = copyIcon };
-        copy.Classes.Add("quiet");
-        copy.Classes.Add("icon");
-        LineIcon.Label(copy, UiText.Get("CopyCode"));
-        copy.Click += async (_, _) =>
-        {
-            if (TopLevel.GetTopLevel(copy)?.Clipboard is { } clipboard)
-            {
-                await clipboard.SetTextAsync(source);
-                copyIcon.Data = IconGeometry.Check;
-                LineIcon.Label(copy, UiText.Get("CopiedCode"));
-            }
-        };
-        var name = new TextBlock { Text = string.IsNullOrWhiteSpace(language) ? UiText.Get(diff ? "DiffCode" : "CodeBlock") : language, VerticalAlignment = VerticalAlignment.Center };
-        name.Classes.Add("caption");
-        Grid.SetColumn(copy, 1);
-        var header = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Children = { name, copy } };
-        Control codeView = !diff && language is { Length: > 0 } ? ChatCodeEditor.Create(source, language) ?? (Control)code : code;
-        var content = new StackPanel { Spacing = 2, Children = { header, codeView } };
-        var card = new Border { Child = content, Padding = new Thickness(10, 3, 6, 9) };
-        card.Classes.Add("inset");
-        return card;
+        return Blocks.CodeBlockView.Create(source.TrimEnd('\n'), language);
     }
 
     private static Control RenderTable(Table table, Action<ChatFileLink>? openFile)
@@ -155,14 +111,19 @@ internal static class ChatMarkdown
                 var cell = (TableCell)row[column];
                 var view = new StackPanel { Spacing = 4 };
                 AddBlocks(cell, view, openFile);
+                if (row.IsHeader)
+                {
+                    view.Classes.Add("table-header");
+                }
                 Grid.SetColumn(view, column);
                 Grid.SetRow(view, rowIndex);
                 grid.Children.Add(view);
             }
         }
 
-        var result = new Border { Child = grid, Padding = new Thickness(8) };
-        result.Classes.Add("inset");
+        var scroller = new ScrollViewer { Content = grid, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
+        var result = new Border { Child = scroller, Padding = new Thickness(12, 8) };
+        result.Classes.Add("table");
         return result;
     }
 
@@ -176,7 +137,7 @@ internal static class ChatMarkdown
                 continue;
             }
 
-            var marker = new TextBlock
+            Control marker = TaskMarker(item) ?? new TextBlock
             {
                 Text = list.IsOrdered ? $"{start + index}." : "•", FontSize = Typography.Body, LineHeight = Typography.BodyLine,
                 HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 0, 8, 0)
@@ -188,6 +149,22 @@ internal static class ChatMarkdown
             var row = new Grid { ColumnDefinitions = new ColumnDefinitions("24,*"), Children = { marker, content } };
             panel.Children.Add(row);
         }
+    }
+
+    private static Control? TaskMarker(ListItemBlock item)
+    {
+        if (item.Count == 0 || item[0] is not ParagraphBlock { Inline.FirstChild: TaskList task })
+        {
+            return null;
+        }
+
+        var icon = new LineIcon
+        {
+            Data = task.Checked ? IconGeometry.CircleCheck : IconGeometry.Circle, Width = 15, Height = 15,
+            VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(2, 3, 0, 0)
+        };
+        icon.Classes.Set("success", task.Checked);
+        return icon;
     }
 
     private static void AddInlines(ContainerInline container, InlineCollection target, Action<ChatFileLink>? openFile)
@@ -204,6 +181,7 @@ internal static class ChatMarkdown
                     break;
                 case CodeInline code:
                     var codeRun = new Run(code.Content) { FontFamily = Typography.Mono, FontSize = Typography.Small };
+                    codeRun[!Run.BackgroundProperty] = new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("ParleyInlineCodeBrush");
                     target.Add(codeRun);
                     break;
                 case LineBreakInline { IsHard: true }:
@@ -212,8 +190,7 @@ internal static class ChatMarkdown
                 case LineBreakInline:
                     target.Add(new Run(" "));
                     break;
-                case TaskList task:
-                    target.Add(new Run(task.Checked ? "☑ " : "☐ "));
+                case TaskList:
                     break;
                 case EmphasisInline emphasis:
                     Span span = emphasis.DelimiterCount >= 2 ? new Bold() : new Italic();
