@@ -47,6 +47,17 @@ public sealed partial class MainWindow
         }
     }
 
+    private async Task DeleteSessionAsync(string root, Guid id)
+    {
+        if (_workspace.Find(root) is not { } project ||
+            project.Sessions.FirstOrDefault(session => session.Id == id) is not { } saved)
+        {
+            return;
+        }
+
+        await DeleteHistoryAsync(project, saved);
+    }
+
     private async Task<bool> DeleteHistoryAsync(WorkspaceProject project, SavedSession saved)
     {
         var id = saved.Id;

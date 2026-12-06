@@ -1012,6 +1012,7 @@ public sealed partial class MainWindow : Window
         row.ProjectRequested += () => RunAsync(() => SelectProjectAsync(root));
         row.RemoveRequested += () => RunAsync(() => RemoveProjectAsync(root));
         row.SessionRequested += id => RunAsync(() => SelectSessionAsync(root, id));
+        row.DeleteRequested += id => RunAsync(() => DeleteSessionAsync(root, id));
         row.ExpansionChanged += () =>
         {
             if (_workspace.Find(root) is { } project)

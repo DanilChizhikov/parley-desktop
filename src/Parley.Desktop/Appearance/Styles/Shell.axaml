@@ -227,6 +227,31 @@
   <Style Selector="Button.session-row.selected">
     <Setter Property="Foreground" Value="{DynamicResource ParleyTextBrush}" />
   </Style>
+  <Style Selector="Grid.session-item Button.session-row">
+    <Setter Property="Padding" Value="8,3,32,3" />
+  </Style>
+  <Style Selector="Grid.session-item:pointerover Button.session-row:not(.selected) /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource ParleyHoverBrush}" />
+  </Style>
+  <Style Selector="Grid.session-item Button.session-delete">
+    <Setter Property="Width" Value="22" />
+    <Setter Property="Height" Value="22" />
+    <Setter Property="Margin" Value="0,0,4,0" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Opacity" Value="0" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <DoubleTransition Property="Opacity" Duration="0:0:0.12" />
+      </Transitions>
+    </Setter>
+  </Style>
+  <Style Selector="Grid.session-item Button.session-delete ui|LineIcon">
+    <Setter Property="Width" Value="13" />
+    <Setter Property="Height" Value="13" />
+  </Style>
+  <Style Selector="Grid.session-item:pointerover Button.session-delete, Grid.session-item Button.session-delete:focus-visible">
+    <Setter Property="Opacity" Value="1" />
+  </Style>
 
   <Style Selector="Button.caption-button">
     <Setter Property="Width" Value="{StaticResource ParleyCaptionButtonWidth}" />

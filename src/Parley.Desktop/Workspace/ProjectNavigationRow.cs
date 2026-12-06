@@ -22,7 +22,7 @@ internal sealed class ProjectNavigationRow : StackPanel
     private readonly TextBlock _status = new() { FontSize = Typography.Small };
     private readonly TextBlock _detail = new() { FontSize = Typography.Small, TextTrimming = TextTrimming.CharacterEllipsis };
     private readonly StackPanel _sessions = new() { Spacing = 1, Margin = new Thickness(18, 2, 0, 4) };
-    private readonly Dictionary<Guid, (Button Button, Border Status)> _buttons = [];
+    private readonly Dictionary<Guid, (Button Button, Border Status, Button Delete)> _buttons = [];
 
     internal string Root { get; }
 
@@ -32,6 +32,7 @@ internal sealed class ProjectNavigationRow : StackPanel
     internal event Action? ProjectRequested;
     internal event Action? RemoveRequested;
     internal event Action<Guid>? SessionRequested;
+    internal event Action<Guid>? DeleteRequested;
     internal event Action? ExpansionChanged;
 
     internal ProjectNavigationRow(string root)
@@ -139,6 +140,7 @@ internal sealed class ProjectNavigationRow : StackPanel
         {
             var id = project.Sessions[index].Id;
             var row = _buttons[id];
+            row.Delete.IsVisible = find(id)?.IsRunning != true;
             var current = selected && id == project.SelectedSession;
             row.Button.Classes.Set("selected", current);
             var sessionStatus = find(id)?.Status ?? ProjectStatus.Idle;
@@ -179,8 +181,27 @@ internal sealed class ProjectNavigationRow : StackPanel
             button.Click += (_, _) => SessionRequested?.Invoke(session.Id);
             ToolTip.SetTip(button, label);
             AutomationProperties.SetName(button, label);
-            _buttons.Add(session.Id, (button, status));
-            _sessions.Children.Add(button);
+            Grid.SetColumnSpan(button, 2);
+            var delete = CreateDeleteButton(session.Id);
+            Grid.SetColumn(delete, 1);
+            var item = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Children = { button, delete } };
+            item.Classes.Add("session-item");
+            _buttons.Add(session.Id, (button, status, delete));
+            _sessions.Children.Add(item);
         }
+    }
+
+    private Button CreateDeleteButton(Guid id)
+    {
+        var deleteLabel = UiText.Get("DeleteChat");
+        var delete = LineIcon.CompactButton(IconGeometry.Trash, deleteLabel);
+        delete.Classes.Add("danger");
+        delete.Classes.Add("session-delete");
+        delete.Click += (_, args) =>
+        {
+            args.Handled = true;
+            DeleteRequested?.Invoke(id);
+        };
+        return delete;
     }
 }
