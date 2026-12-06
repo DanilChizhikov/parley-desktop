@@ -103,13 +103,13 @@
   <data name="DefaultAutoSkills" xml:space="preserve"><value>Auto-run skills for new chats, one invocation per line</value></data>
   <data name="AddMcpServer" xml:space="preserve"><value>Add server</value></data>
   <data name="RemoveMcpServer" xml:space="preserve"><value>Remove server</value></data>
-  <data name="McpServerName" xml:space="preserve"><value>Server name</value></data>
+  <data name="McpServerName" xml:space="preserve"><value>Name</value></data>
   <data name="McpTransport" xml:space="preserve"><value>Transport</value></data>
-  <data name="McpCommand" xml:space="preserve"><value>Executable</value></data>
-  <data name="McpUrl" xml:space="preserve"><value>Server URL</value></data>
+  <data name="McpCommand" xml:space="preserve"><value>Command</value></data>
+  <data name="McpUrl" xml:space="preserve"><value>URL</value></data>
   <data name="McpArguments" xml:space="preserve"><value>Arguments as a JSON array</value></data>
-  <data name="McpEnvironment" xml:space="preserve"><value>Environment variables and keychain references as JSON</value></data>
-  <data name="McpHeaders" xml:space="preserve"><value>Headers and keychain references as JSON</value></data>
+  <data name="McpEnvironment" xml:space="preserve"><value>Environment variables</value></data>
+  <data name="McpHeaders" xml:space="preserve"><value>Headers</value></data>
   <data name="McpStatusConnecting" xml:space="preserve"><value>Connecting</value></data>
   <data name="McpStatusReady" xml:space="preserve"><value>Connected</value></data>
   <data name="McpStatusFailed" xml:space="preserve"><value>Connection failed</value></data>
@@ -274,8 +274,8 @@
   <data name="ContextUsed" xml:space="preserve"><value>{0:N0} of {1:N0} context tokens used</value></data>
   <data name="ContextUnavailable" xml:space="preserve"><value>Context · —</value></data>
   <data name="JumpToLatest" xml:space="preserve"><value>Jump to latest message</value></data>
-  <data name="NoTodos" xml:space="preserve"><value>The agent’s checklist will appear here.</value></data>
-  <data name="NoPlan" xml:space="preserve"><value>The latest plan will appear here when the agent proposes one.</value></data>
+  <data name="NoTodos" xml:space="preserve"><value>No todos yet. The agent creates them for multi-step work.</value></data>
+  <data name="NoPlan" xml:space="preserve"><value>No plan yet. In plan mode the agent explores the project and proposes a plan before changing anything.</value></data>
   <data name="SwitchToPlan" xml:space="preserve"><value>Switch to Plan mode</value></data>
   <data name="TodoNone" xml:space="preserve"><value>Status unavailable</value></data>
   <data name="TodoPending" xml:space="preserve"><value>Pending</value></data>
@@ -313,7 +313,7 @@
   <data name="SpeakerTool" xml:space="preserve"><value>Tool</value></data>
   <data name="ChatDetails" xml:space="preserve"><value>Details</value></data>
   <data name="CloseDetails" xml:space="preserve"><value>Close chat details</value></data>
-  <data name="EmptyDetails" xml:space="preserve"><value>Send a message to open chat details.</value></data>
+  <data name="EmptyDetails" xml:space="preserve"><value>Open a chat to see its details.</value></data>
   <data name="DetailsTodos" xml:space="preserve"><value>Todos</value></data>
   <data name="DetailsPlan" xml:space="preserve"><value>Plan</value></data>
   <data name="DetailsTasks" xml:space="preserve"><value>Tasks</value></data>
@@ -610,4 +610,65 @@
   <data name="ChainRoot" xml:space="preserve"><value>Root</value></data>
   <data name="ApproveDelegation" xml:space="preserve"><value>Start a {0} chat?</value></data>
   <data name="ApproveAndRun" xml:space="preserve"><value>Approve and run</value></data>
+  <data name="McpAddServer" xml:space="preserve"><value>Add MCP server</value></data>
+  <data name="McpRefresh" xml:space="preserve"><value>Refresh server status</value></data>
+  <data name="McpEmpty" xml:space="preserve"><value>No MCP servers yet. Add one, then switch it on for this chat.</value></data>
+  <data name="McpServersInChat" xml:space="preserve"><value>MCP servers in this chat</value></data>
+  <data name="NoMatches" xml:space="preserve"><value>No matches.</value></data>
+  <data name="McpRestartHint" xml:space="preserve"><value>Changes apply with your next message: the agent restarts and resumes this chat.</value></data>
+  <data name="McpOffInChat" xml:space="preserve"><value>Off in this chat</value></data>
+  <data name="McpConnected" xml:space="preserve"><value>Connected</value></data>
+  <data name="McpStarting" xml:space="preserve"><value>Starting…</value></data>
+  <data name="McpNeedsSignIn" xml:space="preserve"><value>Needs sign-in</value></data>
+  <data name="McpFailed" xml:space="preserve"><value>Failed to connect. Fix the server settings, then refresh.</value></data>
+  <data name="McpStartsNextMessage" xml:space="preserve"><value>Starts with your next message</value></data>
+  <data name="McpSaved" xml:space="preserve"><value>Saved MCP server “{0}”</value></data>
+  <data name="McpDeleteTitle" xml:space="preserve"><value>Delete MCP server</value></data>
+  <data name="McpDeleteConfirmation" xml:space="preserve"><value>Delete MCP server “{0}” and its stored secrets? It is removed from every chat.</value></data>
+  <data name="McpRunsLocal" xml:space="preserve"><value>Local command (stdio)</value></data>
+  <data name="McpRunsRemote" xml:space="preserve"><value>Remote URL (HTTP)</value></data>
+  <data name="McpEnableInNewChats" xml:space="preserve"><value>Enable in new chats</value></data>
+  <data name="McpNewServer" xml:space="preserve"><value>New MCP server</value></data>
+  <data name="McpEditServer" xml:space="preserve"><value>Edit {0}</value></data>
+  <data name="McpAddVariable" xml:space="preserve"><value>Add</value></data>
+  <data name="McpArgumentsHint" xml:space="preserve"><value>Separated by spaces; wrap an argument that contains spaces in double quotes.</value></data>
+  <data name="McpRunsAs" xml:space="preserve"><value>Runs as</value></data>
+  <data name="McpValue" xml:space="preserve"><value>Value</value></data>
+  <data name="McpStoredSecret" xml:space="preserve"><value>Stored in keychain</value></data>
+  <data name="McpSecretToggle" xml:space="preserve"><value>Store this value in the keychain</value></data>
+  <data name="McpSecretRequired" xml:space="preserve"><value>Enter a value for {0} or turn off Secret.</value></data>
+  <data name="McpNameInvalid" xml:space="preserve"><value>Name: use letters, digits, “-” and “_” (up to 48 characters).</value></data>
+  <data name="McpNameTaken" xml:space="preserve"><value>Another server already uses this name.</value></data>
+  <data name="McpUrlRequired" xml:space="preserve"><value>Enter an http(s) URL.</value></data>
+  <data name="McpCommandRequired" xml:space="preserve"><value>Enter the command that starts the server.</value></data>
+  <data name="McpVariableNameRequired" xml:space="preserve"><value>Every variable and header needs a name.</value></data>
+  <data name="McpVariableDuplicate" xml:space="preserve"><value>A variable or header is listed twice.</value></data>
+  <data name="Remove" xml:space="preserve"><value>Remove</value></data>
+  <data name="Edit" xml:space="preserve"><value>Edit</value></data>
+  <data name="Delete" xml:space="preserve"><value>Delete</value></data>
+  <data name="TodosProgress" xml:space="preserve"><value>{0} of {1} done</value></data>
+  <data name="NoTasks" xml:space="preserve"><value>No background tasks or subagents.</value></data>
+  <data name="MainAgent" xml:space="preserve"><value>Main agent</value></data>
+  <data name="ShowInAgents" xml:space="preserve"><value>Show in agent graph</value></data>
+  <data name="ReloadSkills" xml:space="preserve"><value>Reload skills</value></data>
+  <data name="AutoSkillsEmpty" xml:space="preserve"><value>Skills added here run before your next message.</value></data>
+  <data name="SkillsEmpty" xml:space="preserve"><value>No skills yet. Create one in Preferences or add a SKILL.md folder.</value></data>
+  <data name="SkillsInChat" xml:space="preserve"><value>Skills in this chat</value></data>
+  <data name="SkillOffInChat" xml:space="preserve"><value>Off in this chat</value></data>
+  <data name="UsageCopied" xml:space="preserve"><value>Usage copied as XML</value></data>
+  <data name="UsageEmpty" xml:space="preserve"><value>No usage yet. It is recorded for turns sent from now on.</value></data>
+  <data name="PlanLimits" xml:space="preserve"><value>Plan limits</value></data>
+  <data name="UsageByModel" xml:space="preserve"><value>By model</value></data>
+  <data name="UsageByAgent" xml:space="preserve"><value>By agent</value></data>
+  <data name="OpenAgentsWindow" xml:space="preserve"><value>Open in window</value></data>
+  <data name="RelatedChats" xml:space="preserve"><value>Related chats</value></data>
+  <data name="NoRelatedChats" xml:space="preserve"><value>No parent or child chats.</value></data>
+  <data name="StartRoleChat" xml:space="preserve"><value>Start a chat with a role</value></data>
+  <data name="AgentsWindowTitle" xml:space="preserve"><value>Parley agents</value></data>
+  <data name="AgentToolCalls" xml:space="preserve"><value>{0} tool calls</value></data>
+  <data name="AgentSubagents" xml:space="preserve"><value>{0} subagents</value></data>
+  <data name="AgentActivityCount" xml:space="preserve"><value>Activity · {0} tool calls</value></data>
+  <data name="AgentNoActivity" xml:space="preserve"><value>No activity yet.</value></data>
+  <data name="PreviewSubagents" xml:space="preserve"><value>Subagents</value></data>
+  <data name="PreviewToolGallery" xml:space="preserve"><value>Tool gallery</value></data>
 </root>

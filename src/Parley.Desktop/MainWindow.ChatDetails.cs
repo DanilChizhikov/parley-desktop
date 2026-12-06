@@ -8,6 +8,9 @@ using Parley.Core;
 using Parley.Core.Mcp;
 using Parley.Desktop.Appearance;
 using Parley.Desktop.Chat;
+using Parley.Desktop.Chat.Panels;
+using Parley.Desktop.Chat.Presentation;
+using Avalonia;
 using Parley.Desktop.Infrastructure;
 using Parley.Desktop.Properties;
 using Parley.Desktop.Settings;
@@ -24,6 +27,7 @@ public sealed partial class MainWindow
     ];
 
     private (Guid Id, ChatDetailsSection Section, string State)? _renderedDetails;
+    private string? _selectedAgent;
     private bool _usageTurnsExpanded;
     private bool _largeResultsExpanded;
 
@@ -80,12 +84,12 @@ public sealed partial class MainWindow
 
         var section = DetailsTabs.Selected;
         DetailsTitle.Text = UiText.Get("Details" + section);
-        DetailsActions.Children.Clear();
         ChatDetailsSearch.IsVisible = section is ChatDetailsSection.Mcp or ChatDetailsSection.Skills;
         if (chat is null)
         {
+            DetailsActions.Children.Clear();
             ChatDetailsContent.Children.Clear();
-            ChatDetailsContent.Children.Add(DetailLabel(UiText.Get("EmptyDetails")));
+            ChatDetailsContent.Children.Add(EmptyDetail(IconGeometry.Chat, UiText.Get("EmptyDetails")));
             _renderedDetails = null;
             return;
         }
@@ -96,8 +100,8 @@ public sealed partial class MainWindow
         {
             ChatDetailsSection.Todos => transcript.TodoRevision.ToString(CultureInfo.InvariantCulture),
             ChatDetailsSection.Plan => $"{ComposerMode}:{chat.CanSend}:{transcript.LatestPlan}",
-            ChatDetailsSection.Tasks => $"{chat.Status}:{chat.QueuedCount}:{transcript.Progress}",
-            ChatDetailsSection.Agents => DelegationDetailsState(chat),
+            ChatDetailsSection.Tasks => $"{chat.Status}:{chat.QueuedCount}:{transcript.Progress}:{AgentRevision(transcript)}",
+            ChatDetailsSection.Agents => DelegationDetailsState(chat) + ":" + AgentRevision(transcript),
             ChatDetailsSection.Mcp => chat.Configuration.McpSnapshot?.Revision + "|" + chat.Configuration.McpError +
                 "|" + string.Join(',', chat.McpStatuses.Values.Select(status => status.ToString())) + "|" + string.Join(',', options.DisabledServers),
             ChatDetailsSection.Skills => string.Join(',', chat.Configuration.Skills.Skills) +
@@ -113,6 +117,7 @@ public sealed partial class MainWindow
         }
 
         _renderedDetails = signature;
+        DetailsActions.Children.Clear();
         var controls = ChatDetailsContent.Children;
         controls.Clear();
         switch (section)
@@ -124,24 +129,7 @@ public sealed partial class MainWindow
                 RenderPlan(chat);
                 break;
             case ChatDetailsSection.Tasks:
-                if (chat.IsRunning)
-                {
-                    var progress = transcript.Progress;
-                    var stage = string.IsNullOrWhiteSpace(progress?.Stage) ? UiText.Get("CurrentRun") : progress.Stage;
-                    controls.Add(DetailLabel(stage));
-                    if (progress?.Fraction is { } fraction && double.IsFinite(fraction))
-                    {
-                        controls.Add(new ProgressBar { Value = Math.Clamp(fraction, 0d, 1d) * 100 });
-                    }
-
-                    controls.Add(DetailButton("StopTask", () => chat.Cancel(false)));
-                }
-
-                if (chat.QueuedCount > 0)
-                {
-                    controls.Add(DetailLabel(UiText.Format("QueuedCount", chat.QueuedCount)));
-                    controls.Add(DetailButton("ClearQueue", chat.ClearQueue));
-                }
+                RenderTasks(chat);
                 break;
             case ChatDetailsSection.Agents:
                 RenderAgents(chat);
@@ -153,14 +141,29 @@ public sealed partial class MainWindow
                 RenderSkills(chat, options);
                 break;
             case ChatDetailsSection.Usage:
-                RenderUsage(transcript.Usage);
+                RenderUsage(chat, transcript.Usage);
                 break;
         }
 
         if (controls.Count == 0)
         {
-            controls.Add(DetailLabel(UiText.Get("NoItems")));
+            controls.Add(EmptyDetail(IconGeometry.Inbox, UiText.Get("NoItems")));
         }
+    }
+
+    private static string AgentRevision(ChatTranscript transcript)
+    {
+        var lines = transcript.Lines;
+        var revision = 0;
+        for (var index = 0; index < lines.Count; index++)
+        {
+            if (lines[index].Tool is { } call && ToolClassifier.Classify(call.Name) == ToolKind.Agent)
+            {
+                revision += call.Revision + (int)call.Status + call.Children.Count;
+            }
+        }
+
+        return $"{lines.Count}:{revision}";
     }
 
     private void RenderTodos(IReadOnlyList<ChatTodo> todos)
@@ -168,32 +171,14 @@ public sealed partial class MainWindow
         var controls = ChatDetailsContent.Children;
         if (todos.Count == 0)
         {
-            controls.Add(DetailLabel(UiText.Get("NoTodos")));
+            controls.Add(EmptyDetail(IconGeometry.ListTodo, UiText.Get("NoTodos")));
             return;
         }
 
-        for (var index = 0; index < todos.Count; index++)
-        {
-            var todo = todos[index];
-            var active = todo.Status == ChatTodoStatus.InProgress;
-            var completed = todo.Status == ChatTodoStatus.Completed;
-            var text = active && !string.IsNullOrWhiteSpace(todo.ActiveText) ? todo.ActiveText : todo.Text;
-            var label = DetailLabel(text);
-            label.Classes.Set("muted", completed);
-            var icon = new LineIcon { Data = completed ? IconGeometry.Check : active ? IconGeometry.Clock : IconGeometry.Circle };
-            icon.Classes.Add("todo-status");
-            icon.Classes.Set("active", active);
-            icon.Classes.Set("completed", completed);
-            icon.VerticalAlignment = VerticalAlignment.Top;
-            var status = UiText.Get("Todo" + todo.Status);
-            AutomationProperties.SetName(label, text + " · " + status);
-            ToolTip.SetTip(label, status);
-            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 6 };
-            Grid.SetColumn(label, 1);
-            row.Children.Add(icon);
-            row.Children.Add(label);
-            controls.Add(row);
-        }
+        var done = todos.Count(todo => todo.Status == ChatTodoStatus.Completed);
+        var label = string.Format(CultureInfo.CurrentCulture, UiText.Get("TodosProgress"), done, todos.Count);
+        controls.Add(DetailParts.Meter(label, (100d * done / todos.Count, string.Empty)));
+        controls.Add(Parley.Desktop.Chat.Blocks.TodoListView.Create(todos));
     }
 
     private void RenderPlan(ProjectChat chat)
@@ -202,122 +187,197 @@ public sealed partial class MainWindow
         var plan = chat.Transcript.LatestPlan;
         if (!string.IsNullOrWhiteSpace(plan))
         {
-            controls.Add(ChatMarkdown.Render(plan));
+            var context = TranscriptContextFor(chat);
+            controls.Add(ChatMarkdown.Render(plan, context.OpenFile));
             return;
         }
 
-        controls.Add(DetailLabel(UiText.Get("NoPlan")));
+        controls.Add(EmptyDetail(IconGeometry.Map, UiText.Get("NoPlan")));
         if (chat.CanSend && ComposerMode != PermissionMode.Plan &&
             ComposerModes(ComposerProfile.Kind, chat.WorktreeAvailable).Contains(PermissionMode.Plan))
         {
             var planMode = DetailButton("SwitchToPlan", () => ChangeMode(PermissionMode.Plan));
+            planMode.HorizontalAlignment = HorizontalAlignment.Center;
             controls.Add(planMode);
         }
     }
 
-    private void RenderMcp(ProjectChat chat, ChatOptions options)
+    private void RenderTasks(ProjectChat chat)
     {
-        var names = chat.Configuration.Servers;
-        if (names.Count == 0)
+        var controls = ChatDetailsContent.Children;
+        var transcript = chat.Transcript;
+        if (chat.IsRunning)
         {
-            var key = chat.Configuration.McpError is null ? "NoMcpServers" : "McpConfigurationInvalid";
-            ChatDetailsContent.Children.Add(DetailLabel(UiText.Get(key)));
-        }
-
-        AddConfigurationSwitch(chat, names, (options.DisabledServers, servers => chat.Session.Options with { DisabledServers = servers }));
-        for (var index = 0; index < names.Count; index++)
-        {
-            var name = names[index];
-            if (!MatchesDetailsFilter(name))
+            var progress = transcript.Progress;
+            var stage = string.IsNullOrWhiteSpace(progress?.Stage) ? UiText.Get("CurrentRun") : progress.Stage;
+            var spinner = new LoadingSpinner { Width = 14, Height = 14, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 3, 0, 0) };
+            var text = new StackPanel { Spacing = 4, Children = { DetailLabel(stage, "strong") } };
+            if (progress?.Fraction is { } fraction && double.IsFinite(fraction))
             {
-                continue;
+                text.Children.Add(new ProgressBar { Value = Math.Clamp(fraction, 0d, 1d) * 100 });
             }
 
-            var state = chat.McpStatuses.GetValueOrDefault(name)?.State ?? McpServerState.None;
-            var label = name + " · " + UiText.Get("McpStatus" + state);
-            var enabled = !options.DisabledServers.Contains(name, StringComparer.Ordinal);
-            var toggle = new CheckBox { Content = label, IsChecked = enabled, IsEnabled = chat.IsWritable };
-            toggle.Click += (_, _) => RunAsync(() =>
-            {
-                var updated = ToggleName(chat.Session.Options.DisabledServers, name, toggle.IsChecked != true);
-                return UpdateOptionsAsync(chat, chat.Session.Options with { DisabledServers = updated });
-            });
-            ChatDetailsContent.Children.Add(toggle);
+            var stop = LineIcon.CompactButton(IconGeometry.Stop, UiText.Get("StopTask"));
+            stop.Click += (_, _) => chat.Cancel(false);
+            controls.Add(DetailRow(spinner, text, stop));
         }
 
-        ChatDetailsContent.Children.Add(DetailButton("ManageConfiguration", () => OpenSettings(SettingsCategory.McpAndSkills)));
+        if (chat.QueuedCount > 0)
+        {
+            var icon = new LineIcon { Data = IconGeometry.Hourglass, Width = 15, Height = 15, VerticalAlignment = VerticalAlignment.Top };
+            icon.Classes.Add("muted");
+            var clear = LineIcon.CompactButton(IconGeometry.Trash, UiText.Get("ClearQueue"));
+            clear.Click += (_, _) => chat.ClearQueue();
+            controls.Add(DetailRow(icon, DetailLabel(UiText.Format("QueuedCount", chat.QueuedCount)), clear));
+        }
+
+        var nodes = AgentGraphBuilder.Build(transcript.Lines, (UiText.Get("MainAgent"), chat.IsRunning));
+        var context = TranscriptContextFor(chat);
+        for (var index = 1; index < nodes.Count; index++)
+        {
+            var node = nodes[index];
+            Control status = node.Status == ToolRunStatus.Running
+                ? new LoadingSpinner { Width = 14, Height = 14 }
+                : new LineIcon { Data = node.Status == ToolRunStatus.Done ? IconGeometry.CircleCheck : IconGeometry.CircleX, Width = 15, Height = 15 };
+            status.Classes.Add(node.Status switch { ToolRunStatus.Done => "success", ToolRunStatus.Running => "muted", _ => "danger" });
+            status.VerticalAlignment = VerticalAlignment.Top;
+            status.Margin = new Thickness(0, 2, 0, 0);
+            ToolTip.SetTip(status, UiText.Get("ToolStatus" + node.Status));
+            var detail = node.LastTool is null
+                ? $"{node.Type} · {UiText.Get("ToolStatus" + node.Status)}"
+                : $"{node.Type} · {node.LastTool} · {UiText.Get("ToolStatus" + node.Status)}";
+            var text = new StackPanel { Spacing = 2, Children = { DetailLabel(node.Title, "strong"), DetailLabel(detail, "caption") } };
+            if (!string.IsNullOrWhiteSpace(node.Result))
+            {
+                text.Children.Add(DetailLabel(ToolText.Line(node.Result, 160), "small muted"));
+            }
+
+            var open = LineIcon.CompactButton(IconGeometry.Network, UiText.Get("ShowInAgents"));
+            var id = node.Id;
+            open.Click += (_, _) =>
+            {
+                _selectedAgent = id;
+                ShowDetails(ChatDetailsSection.Agents);
+            };
+            controls.Add(DetailRow(status, text, open));
+        }
+
+        if (controls.Count == 0)
+        {
+            controls.Add(EmptyDetail(IconGeometry.Activity, UiText.Get("NoTasks")));
+        }
     }
 
     private void RenderSkills(ProjectChat chat, ChatOptions options)
     {
+        var controls = ChatDetailsContent.Children;
+        AddDetailAction(IconGeometry.Reload, UiText.Get("ReloadSkills"), () => RunAsync(RefreshChatSkillsAsync));
+        AddDetailAction(IconGeometry.Settings, UiText.Get("ManageConfiguration"), () => OpenSettings(SettingsCategory.McpAndSkills));
         var skills = chat.Configuration.Skills.Skills;
         var names = skills.Select(skill => skill.Name).ToArray();
-        AddConfigurationSwitch(chat, names, (options.DisabledSkills, disabled => chat.Session.Options with { DisabledSkills = disabled }));
+        if (string.IsNullOrWhiteSpace(ChatDetailsSearch.Text))
+        {
+            controls.Add(SectionHeader(UiText.Get("ChatAutoSkills")));
+            if (options.AutoSkills.Count == 0)
+            {
+                controls.Add(DetailLabel(UiText.Get("AutoSkillsEmpty"), "caption"));
+            }
+
+            for (var index = 0; index < options.AutoSkills.Count; index++)
+            {
+                controls.Add(AutoSkillRow(chat, options.AutoSkills[index]));
+            }
+
+            if (skills.Count > 0 && chat.IsWritable)
+            {
+                controls.Add(AutoSkillAdder(chat, names));
+            }
+        }
+
+        if (skills.Count == 0)
+        {
+            controls.Add(EmptyDetail(IconGeometry.Sparkles, UiText.Get("SkillsEmpty")));
+            return;
+        }
+
+        controls.Add(SectionHeader(UiText.Get("SkillsInChat"), AllSwitch(chat, names,
+            (options.DisabledSkills, disabled => chat.Session.Options with { DisabledSkills = disabled }))));
+        var shown = 0;
         for (var index = 0; index < skills.Count; index++)
         {
             var skill = skills[index];
-            if (!MatchesDetailsFilter(skill.Name))
+            if (!MatchesDetailsFilter(skill.Name) && !MatchesDetailsFilter(skill.Description ?? string.Empty))
             {
                 continue;
             }
 
+            shown++;
             var enabled = !options.DisabledSkills.Contains(skill.Name, StringComparer.Ordinal);
-            var toggle = new CheckBox { Content = skill.Name, IsChecked = enabled, IsEnabled = chat.IsWritable };
-            ToolTip.SetTip(toggle, skill.Description);
-            toggle.Click += (_, _) => RunAsync(() =>
+            var toggle = DetailSwitch(enabled, chat.IsWritable);
+            toggle.IsCheckedChanged += (_, _) => RunAsync(() =>
             {
                 var updated = ToggleName(chat.Session.Options.DisabledSkills, skill.Name, toggle.IsChecked != true);
                 return UpdateOptionsAsync(chat, chat.Session.Options with { DisabledSkills = updated });
             });
-            ChatDetailsContent.Children.Add(toggle);
-        }
-
-        var heading = DetailLabel(UiText.Get("ChatAutoSkills"));
-        heading.Classes.Add("heading");
-        ChatDetailsContent.Children.Add(heading);
-        for (var index = 0; index < options.AutoSkills.Count; index++)
-        {
-            var invocation = options.AutoSkills[index];
-            var name = AutoSkillQueue.SkillName(invocation);
-            if (MatchesDetailsFilter(name))
+            var title = new TextBlock { Text = "/" + skill.Name, FontWeight = Avalonia.Media.FontWeight.Medium };
+            var text = new StackPanel { Spacing = 2, Children = { title } };
+            if (!string.IsNullOrWhiteSpace(skill.Description))
             {
-                ChatDetailsContent.Children.Add(AutoSkillRow(chat, invocation));
+                var description = DetailLabel(skill.Description, "small muted");
+                description.MaxLines = 3;
+                description.TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis;
+                ToolTip.SetTip(description, skill.Description);
+                text.Children.Add(description);
             }
-        }
 
-        if (skills.Count > 0 && chat.IsWritable)
-        {
-            var picker = new ComboBox { ItemsSource = names, PlaceholderText = UiText.Get("ChooseAutoSkill") };
-            picker.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch;
-            var arguments = AutoSkillArguments();
-            var add = DetailButton("AutoSkill", () =>
+            if (!enabled)
             {
-                if (picker.SelectedItem is string name)
-                {
-                    var invocation = AutoSkillInvocation(name, arguments.Text);
-                    RunAsync(() => ChangeChatOptionsAsync(chat, session => AutoSkillQueue.Enqueue(session, invocation)));
-                }
-            });
-            add.IsEnabled = false;
-            picker.SelectionChanged += (_, _) => add.IsEnabled = picker.SelectedItem is string;
-            ChatDetailsContent.Children.Add(picker);
-            ChatDetailsContent.Children.Add(arguments);
-            ChatDetailsContent.Children.Add(add);
+                text.Children.Add(DetailLabel(UiText.Get("SkillOffInChat"), "caption"));
+            }
+
+            controls.Add(DetailRow(toggle, text));
         }
 
-        ChatDetailsContent.Children.Add(DetailButton("ManageConfiguration", () => OpenSettings(SettingsCategory.McpAndSkills)));
+        if (shown == 0)
+        {
+            controls.Add(DetailLabel(UiText.Get("NoMatches"), "muted"));
+        }
+
+        controls.Add(DetailLabel(UiText.Get("McpRestartHint"), "caption"));
+    }
+
+    private Control AutoSkillAdder(ProjectChat chat, string[] names)
+    {
+        var picker = new ComboBox { ItemsSource = names, PlaceholderText = UiText.Get("ChooseAutoSkill"), HorizontalAlignment = HorizontalAlignment.Stretch };
+        var arguments = AutoSkillArguments();
+        arguments.Classes.Add("compact");
+        var add = LineIcon.CompactButton(IconGeometry.Add, UiText.Get("AutoSkill"));
+        add.IsEnabled = false;
+        add.Click += (_, _) =>
+        {
+            if (picker.SelectedItem is string name)
+            {
+                var invocation = AutoSkillInvocation(name, arguments.Text);
+                RunAsync(() => ChangeChatOptionsAsync(chat, session => AutoSkillQueue.Enqueue(session, invocation)));
+            }
+        };
+        picker.SelectionChanged += (_, _) => add.IsEnabled = picker.SelectedItem is string;
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,Auto"), ColumnSpacing = 4, Children = { picker, arguments, add } };
+        Grid.SetColumn(arguments, 1);
+        Grid.SetColumn(add, 2);
+        return row;
     }
 
     private Control AutoSkillRow(ProjectChat chat, string invocation)
     {
         var name = AutoSkillQueue.SkillName(invocation);
-        var label = DetailLabel("/" + name);
         var queued = chat.Session.PendingAutoSkills?.Any(skill => skill.Name == name) == true;
         var disabled = chat.Session.Options.DisabledSkills.Contains(name, StringComparer.Ordinal);
         var stateKey = disabled ? "AutoSkillDisabled" : queued ? "AutoSkillQueued" : "AutoSkillNotQueued";
-        var state = DetailLabel(UiText.Get(stateKey));
-        state.Classes.Add("muted");
+        var title = new TextBlock { Text = "/" + name, FontWeight = Avalonia.Media.FontWeight.Medium };
+        var state = DetailLabel(UiText.Get(stateKey), "caption");
         var arguments = AutoSkillArguments();
+        arguments.Classes.Add("compact");
         arguments.Text = invocation[name.Length..].Trim();
         arguments.IsReadOnly = !chat.IsWritable;
         var save = AutoSkillAction(IconGeometry.Check, UiText.Get("EditAutoSkillArguments"), () =>
@@ -325,10 +385,10 @@ public sealed partial class MainWindow
             var updated = AutoSkillInvocation(name, arguments.Text);
             RunAsync(() => ChangeChatOptionsAsync(chat, session => AutoSkillQueue.Edit(session, updated)));
         });
-        save.IsEnabled = false;
+        save.IsVisible = false;
         arguments.TextChanged += (_, _) =>
-            save.IsEnabled = chat.IsWritable && AutoSkillInvocation(name, arguments.Text) != invocation;
-        var queue = AutoSkillAction(queued ? IconGeometry.Skip : IconGeometry.Reload,
+            save.IsVisible = chat.IsWritable && AutoSkillInvocation(name, arguments.Text) != invocation;
+        var queue = AutoSkillAction(queued ? IconGeometry.Skip : IconGeometry.RotateCcw,
             UiText.Get(queued ? "SkipAutoSkill" : "ResumeAutoSkill"), () =>
                 RunAsync(() => ChangeChatOptionsAsync(chat, session => queued
                     ? AutoSkillQueue.Skip(session, name) : AutoSkillQueue.Enqueue(session, invocation))));
@@ -336,15 +396,13 @@ public sealed partial class MainWindow
         var remove = AutoSkillAction(IconGeometry.Close, UiText.Format("RemoveAutoSkill", name),
             () => RunAsync(() => ChangeChatOptionsAsync(chat, session => AutoSkillQueue.Remove(session, name))));
         remove.IsEnabled = chat.IsWritable;
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 3, Children = { save, queue, remove } };
-        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 4 };
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Children = { save, queue, remove } };
+        var header = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Children = { new StackPanel { Children = { title, state } }, actions } };
         Grid.SetColumn(actions, 1);
-        row.Children.Add(arguments);
-        row.Children.Add(actions);
-        var content = new StackPanel { Spacing = 4, Children = { label, state, row } };
-        var card = new Border { Child = content };
-        card.Classes.Add("inset");
-        return card;
+        var content = new StackPanel { Spacing = 6, Children = { header, arguments } };
+        var icon = new LineIcon { Data = queued ? IconGeometry.Zap : IconGeometry.Sparkles, Width = 15, Height = 15, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 0, 0) };
+        icon.Classes.Add(queued ? "warning" : "muted");
+        return DetailRow(icon, content);
     }
 
     private static TextBox AutoSkillArguments()
@@ -360,26 +418,22 @@ public sealed partial class MainWindow
 
     private static Button AutoSkillAction(Avalonia.Media.Geometry geometry, string label, Action action)
     {
-        var icon = new LineIcon { Data = geometry };
-        var button = new Button { Content = icon };
-        button.Classes.Add("quiet");
-        button.Classes.Add("icon");
-        LineIcon.Label(button, label);
+        var button = LineIcon.CompactButton(geometry, label);
         button.Click += (_, _) => action();
         return button;
     }
 
-    private void AddConfigurationSwitch(ProjectChat chat, IReadOnlyList<string> names,
+    private Control? AllSwitch(ProjectChat chat, IReadOnlyList<string> names,
         (IReadOnlyList<string> Disabled, Func<IReadOnlyList<string>, ChatOptions> Update) configuration)
     {
-        if (names.Count == 0)
+        if (names.Count < 2)
         {
-            return;
+            return null;
         }
 
         var disabled = names.Count(name => configuration.Disabled.Contains(name, StringComparer.Ordinal));
         var allOn = disabled == 0;
-        var toggle = new CheckBox { Content = UiText.Get("EnableAll"), IsThreeState = true, IsEnabled = chat.IsWritable };
+        var toggle = new CheckBox { Content = UiText.Get("EnableAll"), IsThreeState = true, IsEnabled = chat.IsWritable, MinHeight = 20 };
         toggle.IsChecked = allOn ? true : disabled == names.Count ? false : null;
         toggle.Click += (_, _) => RunAsync(() =>
         {
@@ -387,27 +441,92 @@ public sealed partial class MainWindow
                 : configuration.Disabled.Except(names, StringComparer.Ordinal).ToArray();
             return UpdateOptionsAsync(chat, configuration.Update(updated));
         });
-        ChatDetailsContent.Children.Add(toggle);
+        return toggle;
     }
 
-    private void RenderUsage(ChatUsage usage)
+    private void RenderUsage(ProjectChat chat, ChatUsage usage)
     {
         var controls = ChatDetailsContent.Children;
-        controls.Add(DetailLabel($"{UiText.Get("InputTokens")} · {usage.Input:N0}"));
-        controls.Add(DetailLabel($"{UiText.Get("OutputTokens")} · {usage.Output:N0}"));
-        controls.Add(DetailLabel($"{UiText.Get("CacheReadTokens")} · {usage.CacheRead:N0}"));
-        controls.Add(DetailLabel($"{UiText.Get("CacheWriteTokens")} · {usage.CacheWrite:N0}"));
-        controls.Add(DetailLabel($"{UiText.Get("ReasoningTokens")} · {usage.Reasoning:N0}"));
-        if (usage.PeakContext > 0)
+        if (chat.Session.Profile.Kind is BackendKind.Claude or BackendKind.Codex)
         {
-            controls.Add(DetailLabel($"{UiText.Get("PeakContext")} · {usage.PeakContext:N0}"));
-        }
-        foreach (var item in usage.ByModel)
-        {
-            controls.Add(DetailLabel($"{item.Model} · {item.Tokens:N0}"));
+            AddDetailAction(IconGeometry.Reload, UiText.Get("RefreshLimits"), () => RunAsync(() => RefreshPlanLimitsAsync(chat, _lifetime.Token)));
         }
 
-        var rows = new StackPanel { Spacing = 5 };
+        var total = usage.Input + usage.Output + usage.CacheRead + usage.CacheWrite;
+        AddDetailAction(IconGeometry.Copy, UiText.Get("CopyUsage"), () => RunAsync(async () =>
+        {
+            if (Clipboard is { } clipboard)
+            {
+                await clipboard.SetTextAsync(usage.Export());
+                var toast = new Shell.Toast(Shell.ToastLevel.Success, UiText.Get("UsageCopied"));
+                ShowToast(toast);
+            }
+        }), total > 0);
+        AddDetailAction(IconGeometry.Download, UiText.Get("ExportUsage"), () => RunAsync(() => ExportUsageAsync(usage)), total > 0);
+        if (total == 0 && usage.Context is null && usage.Limits is null)
+        {
+            controls.Add(EmptyDetail(IconGeometry.Usage, UiText.Get("UsageEmpty")));
+            return;
+        }
+
+        var stats = new Avalonia.Controls.Primitives.UniformGrid { Columns = 2, Margin = new Thickness(-2) };
+        (string Label, long Value)[] values =
+        [
+            ("InputTokens", usage.Input), ("OutputTokens", usage.Output), ("CacheReadTokens", usage.CacheRead),
+            ("CacheWriteTokens", usage.CacheWrite), ("ReasoningTokens", usage.Reasoning), ("PeakContext", usage.PeakContext)
+        ];
+        for (var index = 0; index < values.Length; index++)
+        {
+            var stat = DetailParts.Stat(UiText.Get(values[index].Label), Shell.StatusBarFormatter.Tokens(values[index].Value));
+            stat.Margin = new Thickness(2);
+            ToolTip.SetTip(stat, values[index].Value.ToString("N0", CultureInfo.CurrentCulture));
+            stats.Children.Add(stat);
+        }
+
+        controls.Add(stats);
+        if (usage.Context is { WindowTokens: > 0 } window)
+        {
+            var used = 100d * Math.Clamp(window.UsedTokens, 0, window.WindowTokens) / window.WindowTokens;
+            var detail = $"{window.UsedTokens:N0} / {window.WindowTokens:N0}";
+            controls.Add(DetailParts.Meter(UiText.Get("ContextStatus"), (used, detail)));
+        }
+
+        if (usage.Limits is { Unavailable: false } limits)
+        {
+            controls.Add(SectionHeader(UiText.Get("PlanLimits")));
+            var now = DateTimeOffset.Now;
+            if (limits.Session is { } session)
+            {
+                controls.Add(DetailParts.Meter(UiText.Get("SessionLimit"), (LimitRemaining(session, now), LimitDescription("SessionLimit", session, now))));
+            }
+
+            if (limits.Weekly is { } weekly)
+            {
+                controls.Add(DetailParts.Meter(UiText.Get("WeeklyLimit"), (LimitRemaining(weekly, now), LimitDescription("WeeklyLimit", weekly, now))));
+            }
+        }
+
+        var models = usage.ByModel.ToArray();
+        if (models.Length > 0)
+        {
+            controls.Add(SectionHeader(UiText.Get("UsageByModel")));
+            for (var index = 0; index < models.Length; index++)
+            {
+                controls.Add(KeyValue(models[index].Model, Shell.StatusBarFormatter.Tokens(models[index].Tokens)));
+            }
+        }
+
+        var agents = AgentGraphBuilder.Build(chat.Transcript.Lines, (UiText.Get("MainAgent"), chat.IsRunning));
+        if (agents.Count > 1)
+        {
+            controls.Add(SectionHeader(UiText.Get("UsageByAgent")));
+            for (var index = 0; index < agents.Count; index++)
+            {
+                controls.Add(KeyValue(agents[index].Title, UiText.Format("AgentToolCalls", agents[index].ToolCalls)));
+            }
+        }
+
+        var rows = new StackPanel { Spacing = 6 };
         foreach (var turn in usage.Turns.TakeLast(30).Reverse())
         {
             var detail = UiText.Get("UsageTurnDetail");
@@ -415,16 +534,14 @@ public sealed partial class MainWindow
                 ? string.Format(CultureInfo.CurrentCulture, detail, turn.Input, turn.Output, turn.CacheRead, turn.CacheWrite, turn.Reasoning)
                 : UiText.Get("NoTokenUsageReported");
             var model = string.IsNullOrWhiteSpace(turn.Model) ? UiText.Get("DetailsUsage") : turn.Model;
-            var heading = DetailLabel(model);
-            heading.Classes.Add("caption");
-            var breakdown = new StackPanel { Spacing = 3, Children = { heading, DetailLabel(label) } };
+            var breakdown = new StackPanel { Spacing = 3, Children = { DetailLabel(model, "small strong"), DetailLabel(label, "small muted") } };
             foreach (var call in usage.ToolsFor(turn.Id))
             {
                 breakdown.Children.Add(ToolUsageLabel(call));
             }
 
-            var card = new Border { Child = breakdown };
-            card.Classes.Add("inset");
+            var card = new Border { Child = breakdown, Padding = new Thickness(10, 8) };
+            card.Classes.Add("detail-row");
             rows.Children.Add(card);
         }
 
@@ -459,30 +576,17 @@ public sealed partial class MainWindow
             };
             controls.Add(section);
         }
-        var context = usage.Context is { } window ? $"{window.UsedTokens:N0} / {window.WindowTokens:N0}" : "—";
-        controls.Add(DetailLabel($"{UiText.Get("ContextStatus")} · {context}"));
-        if (usage.Limits is { Unavailable: false } limits)
-        {
-            AddLimit("SessionLimit", limits.Session);
-            AddLimit("WeeklyLimit", limits.Weekly);
-        }
+    }
 
-        if (Chat is { } chat && chat.Session.Profile.Kind is BackendKind.Claude or BackendKind.Codex)
-        {
-            controls.Add(DetailButton("RefreshLimits", () => RunAsync(async () =>
-            {
-                await RefreshPlanLimitsAsync(chat, _lifetime.Token);
-            })));
-        }
-
-        controls.Add(DetailButton("CopyUsage", () => RunAsync(async () =>
-        {
-            if (Clipboard is { } clipboard)
-            {
-                await clipboard.SetTextAsync(usage.Export());
-            }
-        })));
-        controls.Add(DetailButton("ExportUsage", () => RunAsync(() => ExportUsageAsync(usage))));
+    private static Control KeyValue(string key, string value)
+    {
+        var name = DetailLabel(key, "small");
+        name.TextWrapping = Avalonia.Media.TextWrapping.NoWrap;
+        name.TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis;
+        var amount = DetailLabel(value, "small muted");
+        amount.TextWrapping = Avalonia.Media.TextWrapping.NoWrap;
+        Grid.SetColumn(amount, 1);
+        return new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8, Children = { name, amount } };
     }
 
     private static TextBlock ToolUsageLabel(ChatToolUsage tool)
@@ -620,47 +724,101 @@ public sealed partial class MainWindow
     private void RenderAgents(ProjectChat chat)
     {
         var controls = ChatDetailsContent.Children;
+        AddDetailAction(IconGeometry.External, UiText.Get("OpenAgentsWindow"), () => OpenAgentWindow(chat));
+        AddDetailAction(IconGeometry.ArrowUpRight, UiText.Get("SendContext"), () => RunAsync(() => ShowContextHandoffAsync(chat)));
+        var nodes = AgentGraphBuilder.Build(chat.Transcript.Lines, (UiText.Get("MainAgent"), chat.IsRunning));
+        var context = TranscriptContextFor(chat);
+        if (!nodes.Any(node => node.Id == _selectedAgent))
+        {
+            _selectedAgent = AgentGraphBuilder.MainId;
+        }
+
+        var canvas = new AgentGraphCanvas { Height = 220 };
+        var details = new ContentControl { HorizontalContentAlignment = HorizontalAlignment.Stretch };
+        canvas.Show(nodes, _selectedAgent);
+        details.Content = AgentDetailsView.Create(nodes.First(node => node.Id == _selectedAgent), context);
+        canvas.NodeSelected += id =>
+        {
+            _selectedAgent = id;
+            canvas.Show(nodes, id);
+            details.Content = AgentDetailsView.Create(nodes.First(node => node.Id == id), context);
+        };
+        controls.Add(canvas);
+        controls.Add(details);
+        controls.Add(SectionHeader(UiText.Get("RelatedChats"), RoleStartMenu(chat)));
         RenderDelegations(chat);
         var delegated = ReadDelegations(chat);
         var sessions = Project?.Sessions ?? [];
+        var related = 0;
         for (var index = 0; index < sessions.Count; index++)
         {
             var session = sessions[index];
-            if (session.ParentChat != chat.Session.Id && session.Id != chat.Session.ParentChat)
+            if (session.ParentChat != chat.Session.Id && session.Id != chat.Session.ParentChat ||
+                delegated?.Rows.Any(row => row.ChildId == session.Id) == true)
             {
                 continue;
             }
 
-            if (delegated?.Rows.Any(row => row.ChildId == session.Id) == true)
-            {
-                continue;
-            }
-
-            var label = session.Id == chat.Session.ParentChat ? "ParentChat" : "ChildChat";
+            related++;
+            var parent = session.Id == chat.Session.ParentChat;
             var status = _chats.Find(session.Id)?.Status ?? ProjectStatus.Idle;
-            var text = $"{UiText.Get(label)} · {CommandPaletteIndex.SessionLabel(session)} · {UiText.Get("Status" + status)}";
-            var button = new Button { Content = text };
-            button.Click += (_, _) => RunAsync(() => SelectSessionAsync(chat.Root, session.Id));
-            controls.Add(button);
+            var icon = new LineIcon { Data = parent ? IconGeometry.Back : IconGeometry.Chat, Width = 15, Height = 15 };
+            icon.Classes.Add("muted");
+            var text = new StackPanel
+            {
+                Spacing = 2,
+                Children = { DetailLabel(CommandPaletteIndex.SessionLabel(session), "strong"),
+                    DetailLabel($"{UiText.Get(parent ? "ParentChat" : "ChildChat")} · {UiText.Get("Status" + status)}", "caption") }
+            };
+            var open = LineIcon.CompactButton(IconGeometry.ChevronRight, UiText.Get("OpenDelegatedChat"));
+            var id = session.Id;
+            open.Click += (_, _) => RunAsync(() => SelectSessionAsync(chat.Root, id));
+            controls.Add(DetailRow(icon, text, open));
         }
 
-        controls.Add(DetailButton("SendContext", () => RunAsync(() => ShowContextHandoffAsync(chat))));
-        controls.Add(DetailButton("AgentGraph", () => RunAsync(async () =>
+        if (related == 0 && delegated is null)
         {
-            var graph = new AgentGraphDialog(sessions, chat.Session.Id, _chats.Find);
-            if (await graph.ShowDialog<Guid?>(this) is { } selected)
+            controls.Add(DetailLabel(UiText.Get("NoRelatedChats"), "caption"));
+        }
+
+        var graph = DetailButton("AgentGraph", () => RunAsync(async () =>
+        {
+            var dialog = new AgentGraphDialog(sessions, chat.Session.Id, _chats.Find);
+            if (await dialog.ShowDialog<Guid?>(this) is { } selected)
             {
                 await SelectSessionAsync(chat.Root, selected);
             }
-        })));
-        controls.Add(DetailButton("StartOrchestrator", () => RunAsync(() => CreateRelatedChatAsync(chat, "StartOrchestrator"))));
-        controls.Add(DetailButton("StartWorker", () => RunAsync(() => CreateRelatedChatAsync(chat, "StartWorker"))));
-        controls.Add(DetailButton("StartReviewer", () => RunAsync(() => CreateRelatedChatAsync(chat, "StartReviewer"))));
-        if (chat.Session.ParentChat is { } parent && chat.Transcript.Context() is not null &&
-            !_delegationRuns.ContainsKey(parent))
+        }));
+        graph.Classes.Add("small");
+        graph.Classes.Add("quiet");
+        controls.Add(graph);
+    }
+
+    private Button RoleStartMenu(ProjectChat chat)
+    {
+        var button = LineIcon.CompactButton(IconGeometry.Add, UiText.Get("StartRoleChat"));
+        var menu = new MenuFlyout();
+        (string Resource, Avalonia.Media.Geometry Icon)[] roles =
+            [("StartOrchestrator", IconGeometry.Workflow), ("StartWorker", IconGeometry.Wrench), ("StartReviewer", IconGeometry.Eye)];
+        for (var index = 0; index < roles.Length; index++)
         {
-            controls.Add(DetailButton("ReturnResult", () => RunAsync(() => ShowContextHandoffAsync(chat, parent: parent))));
+            var role = roles[index].Resource;
+            var item = new MenuItem { Header = UiText.Get(role), Icon = MenuIcon(roles[index].Icon) };
+            item.Click += (_, _) => RunAsync(() => CreateRelatedChatAsync(chat, role));
+            menu.Items.Add(item);
         }
+
+        button.Flyout = menu;
+        return button;
+    }
+
+    private void OpenAgentWindow(ProjectChat chat)
+    {
+        var window = new AgentGraphWindow(() => AgentGraphBuilder.Build(chat.Transcript.Lines, (UiText.Get("MainAgent"), chat.IsRunning)),
+            TranscriptContextFor(chat));
+        chat.Changed += window.OnChatChanged;
+        window.Closed += (_, _) => chat.Changed -= window.OnChatChanged;
+        window.Show(this);
     }
 
     private async Task CreateRelatedChatAsync(ProjectChat source, string? role)
@@ -741,7 +899,27 @@ public sealed partial class MainWindow
     private static IReadOnlyList<string> ToggleName(IReadOnlyList<string> values, string name, bool add) =>
         add ? values.Append(name).Distinct(StringComparer.Ordinal).ToArray() : values.Where(item => item != name).ToArray();
 
-    private static TextBlock DetailLabel(string text) => new() { Text = text, TextWrapping = Avalonia.Media.TextWrapping.Wrap };
+    private static TextBlock DetailLabel(string text) => DetailParts.Label(text);
+
+    private static TextBlock DetailLabel(string? text, string classes) => DetailParts.Label(text, classes);
+
+    private static Control EmptyDetail(Avalonia.Media.Geometry icon, string text) => DetailParts.Empty(icon, text);
+
+    private static Control DetailCallout(string text, string tone) => DetailParts.Callout(text, tone);
+
+    private static Control SectionHeader(string title, Control? trailing = null) => DetailParts.Section(title, trailing);
+
+    private static ToggleSwitch DetailSwitch(bool on, bool enabled) => DetailParts.Switch(on, enabled);
+
+    private static Control DetailRow(Control leading, Control content, Control? trailing = null) => DetailParts.Row(leading, content, trailing);
+
+    private void AddDetailAction(Avalonia.Media.Geometry icon, string label, Action action, bool enabled = true)
+    {
+        var button = LineIcon.CompactButton(icon, label);
+        button.IsEnabled = enabled && !_working;
+        button.Click += (_, _) => action();
+        DetailsActions.Children.Add(button);
+    }
 
     private static Button DetailButton(string resource, Action action)
     {

@@ -188,12 +188,21 @@ public sealed partial class MainWindow : Window
             var folder = Directory.CreateDirectory(Path.Combine(preview, "Example project"));
             var readme = Path.Combine(folder.FullName, "README.md");
             await File.WriteAllTextAsync(readme, "# Example project\n\nReview the project before making changes.\n", _lifetime.Token);
+            var settings = Directory.CreateDirectory(Path.Combine(preview, ".parley"));
+            const string servers = "{\n  \"mcpServers\": {\n    \"everything\": { \"transport\": \"stdio\", \"command\": \"npx\", \"args\": [\"-y\", \"@modelcontextprotocol/server-everything\"] },\n    \"docs\": { \"transport\": \"http\", \"url\": \"https://example.com/mcp\" }\n  }\n}";
+            await File.WriteAllTextAsync(Path.Combine(settings.FullName, "mcp.json"), servers, _lifetime.Token);
             var root = WorkspacePaths.Normalize(folder.FullName);
             var profile = new BackendProfile(BackendKind.Codex);
             var project = new WorkspaceProject(root, profile);
             _workspace = await _store.UpdateAsync(state => state.Put(project) with { SelectedProject = root }, _lifetime.Token);
             await ReloadRolesAsync();
             RenderWorkspace();
+            if (StartDetails != ChatDetailsSection.None)
+            {
+                var details = StartDetails;
+                Dispatcher.UIThread.Post(() => ShowDetails(details), DispatcherPriority.Background);
+            }
+
             if (StartScenario != PreviewScenario.None)
             {
                 var scenario = StartScenario;

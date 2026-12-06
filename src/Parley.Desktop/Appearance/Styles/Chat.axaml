@@ -152,4 +152,52 @@
     <Setter Property="Background" Value="{DynamicResource ParleySelectedBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource ParleyFocusBrush}" />
   </Style>
+  <Style Selector="Border.detail-row">
+    <Setter Property="Background" Value="{DynamicResource ParleySurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ParleyBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource ParleyRadius}" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <BrushTransition Property="BorderBrush" Duration="0:0:0.15" />
+      </Transitions>
+    </Setter>
+  </Style>
+  <Style Selector="Border.detail-row:pointerover">
+    <Setter Property="BorderBrush" Value="{DynamicResource ParleyInputBrush}" />
+  </Style>
+  <Style Selector="Border.detail-row.selected">
+    <Setter Property="BorderBrush" Value="{DynamicResource ParleyFocusBrush}" />
+    <Setter Property="Background" Value="{DynamicResource ParleySubtleBrush}" />
+  </Style>
+  <Style Selector="Border.stat">
+    <Setter Property="Background" Value="{DynamicResource ParleySubtleBrush}" />
+    <Setter Property="CornerRadius" Value="{StaticResource ParleyRadius}" />
+  </Style>
+  <Style Selector="ToggleSwitch.compact">
+    <Setter Property="Margin" Value="0,-2,-6,0" />
+  </Style>
+  <Style Selector="Border.agent-node">
+    <Setter Property="Background" Value="{DynamicResource ParleySurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ParleyInputBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource ParleyRadius}" />
+    <Setter Property="Padding" Value="10,6" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="BoxShadow" Value="{DynamicResource ParleyCardShadow}" />
+  </Style>
+  <Style Selector="Border.agent-node.selected">
+    <Setter Property="BorderBrush" Value="{DynamicResource ParleyFocusBrush}" />
+    <Setter Property="BorderThickness" Value="1.5" />
+  </Style>
+  <Style Selector="Border.agent-node.failed">
+    <Setter Property="BorderBrush" Value="{DynamicResource ParleyDangerEdgeBrush}" />
+  </Style>
+  <Style Selector=":is(Border).agent-canvas">
+    <Setter Property="Background" Value="{DynamicResource ParleyCanvasBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ParleyBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource ParleyRadius}" />
+    <Setter Property="ClipToBounds" Value="True" />
+  </Style>
 </Styles>
