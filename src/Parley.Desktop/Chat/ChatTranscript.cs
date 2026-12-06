@@ -1,5 +1,6 @@
 using Parley.Core;
 using Parley.Desktop.Properties;
+using System.Text.Json;
 
 namespace Parley.Desktop.Chat;
 
@@ -25,6 +26,7 @@ internal sealed class ChatTranscript
     internal string? BackendSessionId { get; private set; }
     internal long HistoryPosition { get; private set; }
     internal ChatUsage Usage => _usage;
+    internal TurnProgress? Progress { get; private set; }
     internal string? LatestPlan { get; private set; }
     internal IReadOnlyList<string> Todos { get; private set; } = [];
     internal bool HasIncompleteTurn { get; private set; }
@@ -44,7 +46,7 @@ internal sealed class ChatTranscript
         switch (record.Kind)
         {
             case "turn_started":
-                BeginTurn(record.TurnId, ChatContext.DisplayPrompt(record.Prompt));
+                BeginTurn(record.TurnId, ChatContext.DisplayPrompt(record.Prompt), trackModel: false);
                 break;
             case "text":
                 AddText(record.TurnId, record.Text);
@@ -57,6 +59,10 @@ internal sealed class ChatTranscript
                 else if (record.Code == "desktop_plan")
                 {
                     LatestPlan = record.Text;
+                }
+                else if (record.Code == "desktop_usage" && record.Text is { } saved)
+                {
+                    RestoreUsage(record.TurnId, saved);
                 }
                 else
                 {
@@ -71,6 +77,9 @@ internal sealed class ChatTranscript
                 break;
             case "tool_completed":
                 UpdateTool(record.TurnId, (record.CallId, record.Result, true), record.IsError == true);
+                break;
+            case "approval_settled" when Enum.TryParse<ApprovalOutcome>(record.Status, true, out var outcome):
+                RecordApproval(record.TurnId, record.CallId, outcome);
                 break;
             case "usage":
                 _usage.Add(record.TurnId, record.InputTokens ?? 0, record.OutputTokens ?? 0);
@@ -111,6 +120,12 @@ internal sealed class ChatTranscript
         if (LatestPlan is { Length: > 0 } plan)
         {
             result.Add(new SessionRecord("notice", turn) { Code = "desktop_plan", Text = plan });
+        }
+
+        if (_usage.ReadTurn(turn) is { } usage)
+        {
+            var detail = JsonSerializer.Serialize(usage);
+            result.Add(new SessionRecord("notice", turn) { Code = "desktop_usage", Text = detail });
         }
 
         return result;
@@ -172,14 +187,18 @@ internal sealed class ChatTranscript
         return messages.ToArray();
     }
 
-    internal void BeginTurn(Guid turn, string? prompt)
+    internal void BeginTurn(Guid turn, string? prompt, bool trackModel = true)
     {
         _currentTurn = turn;
         _prompt = prompt;
         _reply.Clear();
         _turnReasoning.Clear();
+        Progress = null;
         HasIncompleteTurn = true;
-        _usage.SetModel(turn, ModelLabel);
+        if (trackModel)
+        {
+            _usage.SetModel(turn, ModelLabel);
+        }
         Add("SpeakerUser", prompt);
     }
 
@@ -206,7 +225,7 @@ internal sealed class ChatTranscript
                 _usage.Add(message.TurnId, usage);
                 break;
             case BackendEventReceived { Event: ContextUsageReported context }:
-                _usage.Context = context;
+                _usage.SetContext(context);
                 break;
             case BackendEventReceived { Event: PlanLimitsReported limits }:
                 _usage.Limits = limits;
@@ -220,6 +239,12 @@ internal sealed class ChatTranscript
                 break;
             case BackendEventReceived { Event: BackendSessionStarted { IsPending: false } started }:
                 NoteBackendSession(message.TurnId, started.BackendSessionId);
+                break;
+            case BackendEventReceived { Event: TurnProgress progress }:
+                Progress = progress;
+                break;
+            case ApprovalSettled approval:
+                RecordApproval(approval.TurnId, approval.CallId, approval.Outcome);
                 break;
             case TurnFinished finished:
                 Finish(message.TurnId, finished.Status == TurnStatus.Completed);
@@ -243,6 +268,29 @@ internal sealed class ChatTranscript
         _lines.Add(line);
         _response = null;
         _thinking = null;
+    }
+
+    private void RecordApproval(Guid turn, string? call, ApprovalOutcome outcome)
+    {
+        if (call is not null && _tools.TryGetValue((turn, call), out var line))
+        {
+            line.Decision = outcome;
+            _updatedTools.Add(_toolRows[line]);
+        }
+    }
+
+    private void RestoreUsage(Guid id, string payload)
+    {
+        try
+        {
+            if (JsonSerializer.Deserialize<ChatTokenTurn>(payload) is { } turn && turn.Id == id)
+            {
+                _usage.Restore(turn);
+            }
+        }
+        catch (JsonException)
+        {
+        }
     }
 
     internal static string ErrorMessage(string? code) => code switch
@@ -318,7 +366,7 @@ internal sealed class ChatTranscript
         _lines.Add(line);
         _response = null;
         _thinking = null;
-        if (tool.Name is "TodoWrite" or "update_plan" or "update_chat_plan")
+        if (tool.Name is "TodoWrite" or "update_plan" or "update_chat_plan" or "ExitPlanMode")
         {
             ReadPlan(tool.Arguments);
         }
@@ -334,6 +382,11 @@ internal sealed class ChatTranscript
         if (update.Finished)
         {
             line.Failed = failed;
+            if (update.Text is { Length: > 0 } result && line.Heading is { } tool)
+            {
+                _usage.SetToolResult((turn, id), tool, result.Length);
+            }
+
             if (!string.IsNullOrWhiteSpace(update.Text))
             {
                 line.Content.Append("\n\n");
@@ -342,7 +395,7 @@ internal sealed class ChatTranscript
 
         line.Content.Append(update.Text);
         _updatedTools.Add(_toolRows[line]);
-        if (update.Finished && !failed && line.Heading is "ExitPlanMode" or "Plan")
+        if (update.Finished && !failed && line.Heading is "Plan" && LatestPlan is null)
         {
             LatestPlan = update.Text;
         }
@@ -358,6 +411,12 @@ internal sealed class ChatTranscript
         try
         {
             var plan = Newtonsoft.Json.Linq.JObject.Parse(json);
+            if (plan["plan"] is Newtonsoft.Json.Linq.JValue { Type: Newtonsoft.Json.Linq.JTokenType.String, Value: string markdown })
+            {
+                LatestPlan = markdown;
+                return;
+            }
+
             var todos = (plan["todos"] ?? plan["plan"]) as Newtonsoft.Json.Linq.JArray;
             if (todos is not null)
             {
@@ -396,6 +455,7 @@ internal sealed class ChatTranscript
         if (turn == _currentTurn)
         {
             HasIncompleteTurn = false;
+            Progress = null;
         }
 
         _response = null;

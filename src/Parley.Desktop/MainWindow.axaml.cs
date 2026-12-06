@@ -25,8 +25,10 @@ namespace Parley.Desktop;
 
 public sealed partial class MainWindow : Window
 {
-    private static readonly PermissionMode[] Modes = [PermissionMode.Manual, PermissionMode.AcceptEdits, PermissionMode.Plan];
+    private static readonly PermissionMode[] Modes = [PermissionMode.Manual, PermissionMode.AcceptEdits, PermissionMode.Plan, PermissionMode.DontAsk];
     private static readonly PermissionMode[] WorktreeModes = [.. Modes, PermissionMode.BypassPermissions];
+    private static readonly PermissionMode[] ClaudeModes = [.. Modes, PermissionMode.Auto];
+    private static readonly PermissionMode[] ClaudeWorktreeModes = [.. ClaudeModes, PermissionMode.BypassPermissions];
 
     private readonly CancellationTokenSource _lifetime = new();
     private readonly ProjectChatCache _chats = new();
@@ -202,6 +204,10 @@ public sealed partial class MainWindow : Window
                 UpdateButton.Content = UiText.Format("RestartForUpdate", update.Version);
                 UpdateButton.IsVisible = true;
                 UpdateRestartAvailability();
+                if (SettingsView.IsVisible && SettingsSectionHeading.Text == UiText.Get("SettingsUpdates"))
+                {
+                    ShowUpdates();
+                }
             }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -255,7 +261,7 @@ public sealed partial class MainWindow : Window
         }
 
         var profile = new BackendProfile(BackendKind.None);
-        var project = new WorkspaceProject(root, profile);
+        var project = new WorkspaceProject(root, profile) { DraftMode = _workspace.Preferences.DefaultPermission };
         _workspace = await _store.UpdateAsync(state =>
         {
             var added = state.Find(root) is null ? state.Put(project) : state;
@@ -331,7 +337,7 @@ public sealed partial class MainWindow : Window
         }
 
         var profile = ComposerProfile;
-        await OpenDraftAsync(project, (profile, PermissionMode.Manual, string.Empty));
+        await OpenDraftAsync(project, (profile, _workspace.Preferences.DefaultPermission, string.Empty));
         ProjectPane.SelectedItem = ChatTab;
         Dispatcher.UIThread.Post(() => PromptInput.Focus());
     }
@@ -437,6 +443,7 @@ public sealed partial class MainWindow : Window
             chat.Persist = (saved, cancellation) => PersistChatAsync(root, saved, cancellation);
             chat.PersistApprovedMode = mode => SaveApprovedModeAsync(chat, mode);
             chat.RestoreDraft = submission => RecoverComposerDraft(chat, submission);
+            chat.ReadProjectInstructions = () => _workspace.Find(root)?.Instructions;
             chat.DelegationApproved += OnDelegationApproved;
             return chat;
         }
@@ -608,7 +615,7 @@ public sealed partial class MainWindow : Window
             !_working && WorkspaceView.IsVisible && ReferenceEquals(ProjectPane.SelectedItem, ChatTab) &&
             Project is not null && !IsOpeningChat)
         {
-            var modes = Chat?.WorktreeAvailable == true ? WorktreeModes : Modes;
+            var modes = ComposerModes(ComposerProfile.Kind, Chat?.WorktreeAvailable == true);
             var current = Array.IndexOf(modes, ComposerMode);
             var next = modes[(current + 1) % modes.Length];
             ChangeMode(next);
@@ -774,7 +781,7 @@ public sealed partial class MainWindow : Window
             RenderAttachments();
         }
 
-        if (!chat.IsRunning && chat.NeedsMcpConsent)
+        if (!chat.IsRunning && chat.NeedsMcpConsent(mode))
         {
             var names = string.Join(", ", chat.Configuration.Servers);
             var message = UiText.Format("AllowMcpMessage", names);
@@ -1093,7 +1100,7 @@ public sealed partial class MainWindow : Window
             if (!ReferenceEquals(approval, _shownApproval))
             {
                 Interaction.Children.Clear();
-                var panel = new ApprovalPanel(approval);
+                var panel = new ApprovalPanel(approval, chat.WorktreeAvailable);
                 Interaction.Children.Add(panel);
                 _shownApproval = approval;
             }
@@ -1130,6 +1137,7 @@ public sealed partial class MainWindow : Window
 
     private void RenderTranscript(ChatTranscript? transcript)
     {
+        Messages.Classes.Set("hide-reasoning", !_workspace.Preferences.ShowReasoning);
         var switched = !ReferenceEquals(transcript, _shownTranscript);
         if (switched || (transcript?.Lines.Count ?? 0) < _shownLines)
         {

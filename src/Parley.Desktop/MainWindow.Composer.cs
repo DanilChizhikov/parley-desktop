@@ -54,7 +54,23 @@ public sealed partial class MainWindow
         }
     }
 
-    private PermissionMode ComposerMode => Chat?.Session.NextMode ?? Chat?.Session.Mode ?? Project?.DraftMode ?? PermissionMode.Manual;
+    private PermissionMode ComposerMode
+    {
+        get
+        {
+            var mode = Chat?.Session.NextMode ?? Chat?.Session.Mode ?? Project?.DraftMode ?? _workspace.Preferences.DefaultPermission;
+            var modes = ComposerModes(ComposerProfile.Kind, Chat?.WorktreeAvailable == true);
+            return Array.IndexOf(modes, mode) >= 0 ? mode : PermissionMode.Manual;
+        }
+    }
+
+    private static PermissionMode[] ComposerModes(BackendKind kind, bool worktree) => (kind, worktree) switch
+    {
+        (BackendKind.Claude, true) => ClaudeWorktreeModes,
+        (BackendKind.Claude, false) => ClaudeModes,
+        (_, true) => WorktreeModes,
+        _ => Modes
+    };
 
     private void BindComposer()
     {
@@ -102,7 +118,12 @@ public sealed partial class MainWindow
             if (!_rendering && !_working && index >= 0 && index < _shownProfiles.Count)
             {
                 var profile = _shownProfiles[index];
-                var mode = ComposerMode == PermissionMode.BypassPermissions ? PermissionMode.Manual : ComposerMode;
+                var mode = ComposerMode;
+                if (mode == PermissionMode.BypassPermissions || mode == PermissionMode.Auto && profile.Kind != BackendKind.Claude)
+                {
+                    mode = PermissionMode.Manual;
+                }
+
                 RunAsync(() => SaveComposerSelectionAsync(profile, mode));
             }
         };
@@ -235,7 +256,7 @@ public sealed partial class MainWindow
 
         EffortPicker.IsVisible = supportsEffort && efforts.Count > 1;
         EffortPicker.SelectedIndex = efforts.IndexOf(profile.Effort);
-        var modes = chat?.WorktreeAvailable == true ? WorktreeModes : Modes;
+        var modes = ComposerModes(profile.Kind, chat?.WorktreeAvailable == true);
         if (!ReferenceEquals(_shownModes, modes))
         {
             _shownModes = modes;
@@ -307,7 +328,7 @@ public sealed partial class MainWindow
         var isolation = (configuration.Skills, !_workspace.Preferences.UseWorktrees, true);
         var saved = await persistence.CreateAsync(draft.Profile, token, isolation);
         var options = _workspace.DefaultPreset is { } name && _workspace.ChatPresets.TryGetValue(name, out var preset)
-            ? preset : new ChatOptions();
+            ? preset : NewChatOptions(configuration);
         saved = saved with { Mode = draft.Mode, Draft = draft.Prompt, Options = options };
         var selected = (project.Root, saved, configuration);
         var chat = await ReadChatAsync(selected, token);
@@ -330,6 +351,14 @@ public sealed partial class MainWindow
         chat.Changed += OnChatChanged;
         RenderChat();
         return chat;
+    }
+
+    private ChatOptions NewChatOptions(Configuration.ProjectConfiguration configuration)
+    {
+        var defaults = _workspace.DefaultChatOptions;
+        var skills = configuration.Skills.Skills.Select(skill => skill.Name).ToHashSet(StringComparer.Ordinal);
+        var invocations = defaults.AutoSkills.Where(skill => skills.Contains(skill.Split(' ', 2)[0])).ToArray();
+        return defaults with { AutoSkills = invocations };
     }
 
     private async Task PersistChatAsync(string root, SavedSession saved, CancellationToken token)

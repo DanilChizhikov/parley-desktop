@@ -1,9 +1,13 @@
+using Parley.Core;
+
 namespace Parley.Desktop.Workspace;
 
 internal sealed record WorkspacePreferences
 {
     public bool AutoMerge { get; init; }
     public bool UseWorktrees { get; init; } = true;
+    public bool ShowReasoning { get; init; } = true;
+    public PermissionMode DefaultPermission { get; init; } = PermissionMode.Manual;
     public DesktopTheme Theme { get; init; } = DesktopTheme.System;
 
     internal bool AllowsAutoMerge(AutoMergeMode mode) =>

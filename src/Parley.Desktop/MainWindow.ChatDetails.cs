@@ -84,11 +84,11 @@ public sealed partial class MainWindow
         {
             ChatDetailsSection.Todos => string.Join('\n', transcript.Todos),
             ChatDetailsSection.Plan => transcript.LatestPlan,
-            ChatDetailsSection.Tasks => $"{chat.Status}:{chat.QueuedCount}",
+            ChatDetailsSection.Tasks => $"{chat.Status}:{chat.QueuedCount}:{transcript.Progress}",
             ChatDetailsSection.Agents => string.Join(',', Project?.Sessions.Select(session => $"{session.Id}:{_chats.Find(session.Id)?.Status}") ?? []),
             ChatDetailsSection.Mcp => string.Join(',', chat.McpStatuses.Values.Select(status => status.ToString())) + string.Join(',', options.DisabledServers),
             ChatDetailsSection.Skills => string.Join(',', options.DisabledSkills) + "|" + string.Join(',', options.AutoSkills),
-            ChatDetailsSection.Usage => $"{transcript.Usage.Input}:{transcript.Usage.Output}:{transcript.Usage.Context}:{transcript.Usage.Limits}",
+            ChatDetailsSection.Usage => $"{transcript.Usage.Input}:{transcript.Usage.Output}:{transcript.Usage.Context}:{transcript.Usage.Limits}:{transcript.Usage.Reasoning}:{transcript.Usage.CacheRead}:{transcript.Usage.CacheWrite}",
             _ => string.Join(',', _workspace.ChatPresets.Keys) + "|" + PresetMatching(options) + "|" + _workspace.DefaultPreset
         };
         var signature = (chat.Session.Id, section, state ?? string.Empty);
@@ -114,7 +114,14 @@ public sealed partial class MainWindow
             case ChatDetailsSection.Tasks:
                 if (chat.IsRunning)
                 {
-                    controls.Add(DetailLabel(UiText.Get("CurrentRun")));
+                    var progress = transcript.Progress;
+                    var stage = string.IsNullOrWhiteSpace(progress?.Stage) ? UiText.Get("CurrentRun") : progress.Stage;
+                    controls.Add(DetailLabel(stage));
+                    if (progress?.Fraction is { } fraction && double.IsFinite(fraction))
+                    {
+                        controls.Add(new ProgressBar { Value = Math.Clamp(fraction, 0d, 1d) * 100 });
+                    }
+
                     controls.Add(DetailButton("StopTask", () => chat.Cancel(false)));
                 }
 
@@ -282,9 +289,42 @@ public sealed partial class MainWindow
         var controls = ChatDetailsContent.Children;
         controls.Add(DetailLabel($"{UiText.Get("InputTokens")} · {usage.Input:N0}"));
         controls.Add(DetailLabel($"{UiText.Get("OutputTokens")} · {usage.Output:N0}"));
+        controls.Add(DetailLabel($"{UiText.Get("CacheReadTokens")} · {usage.CacheRead:N0}"));
+        controls.Add(DetailLabel($"{UiText.Get("CacheWriteTokens")} · {usage.CacheWrite:N0}"));
+        controls.Add(DetailLabel($"{UiText.Get("ReasoningTokens")} · {usage.Reasoning:N0}"));
+        if (usage.PeakContext > 0)
+        {
+            controls.Add(DetailLabel($"{UiText.Get("PeakContext")} · {usage.PeakContext:N0}"));
+        }
         foreach (var item in usage.ByModel)
         {
             controls.Add(DetailLabel($"{item.Model} · {item.Tokens:N0}"));
+        }
+
+        var rows = new StackPanel { Spacing = 5 };
+        foreach (var turn in usage.Turns.TakeLast(30).Reverse())
+        {
+            var detail = UiText.Get("UsageTurnDetail");
+            var label = string.Format(CultureInfo.CurrentCulture, detail, turn.Input, turn.Output, turn.CacheRead, turn.CacheWrite, turn.Reasoning);
+            var model = string.IsNullOrWhiteSpace(turn.Model) ? UiText.Get("DetailsUsage") : turn.Model;
+            rows.Children.Add(DetailLabel(model + "\n" + label));
+        }
+
+        if (rows.Children.Count > 0)
+        {
+            controls.Add(new Expander { Header = UiText.Get("UsageByTurn"), Content = rows });
+        }
+
+        var tools = new StackPanel { Spacing = 5 };
+        foreach (var item in usage.LargestToolResults)
+        {
+            var size = UiText.Format("ToolResultSize", item.Characters);
+            tools.Children.Add(DetailLabel($"{item.Tool} · {size}"));
+        }
+
+        if (tools.Children.Count > 0)
+        {
+            controls.Add(new Expander { Header = UiText.Get("LargestToolResults"), Content = tools });
         }
         var context = usage.Context is { } window ? $"{window.UsedTokens:N0} / {window.WindowTokens:N0}" : "—";
         controls.Add(DetailLabel($"{UiText.Get("ContextStatus")} · {context}"));
@@ -537,6 +577,14 @@ public sealed partial class MainWindow
         }
 
         controls.Add(DetailButton("SendContext", () => RunAsync(() => ShowContextHandoffAsync(chat))));
+        controls.Add(DetailButton("AgentGraph", () => RunAsync(async () =>
+        {
+            var graph = new AgentGraphDialog(sessions, chat.Session.Id, _chats.Find);
+            if (await graph.ShowDialog<Guid?>(this) is { } selected)
+            {
+                await SelectSessionAsync(chat.Root, selected);
+            }
+        })));
         controls.Add(DetailButton("StartOrchestrator", () => RunAsync(() => CreateRelatedChatAsync(chat, "StartOrchestrator"))));
         controls.Add(DetailButton("StartWorker", () => RunAsync(() => CreateRelatedChatAsync(chat, "StartWorker"))));
         controls.Add(DetailButton("StartReviewer", () => RunAsync(() => CreateRelatedChatAsync(chat, "StartReviewer"))));

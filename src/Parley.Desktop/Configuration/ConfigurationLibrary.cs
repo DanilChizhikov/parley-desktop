@@ -68,13 +68,52 @@ internal sealed partial class ConfigurationLibrary(string root, ISessionFileLock
 
     internal void SaveSkill(string name, string markdown)
     {
-        if (!NamePattern().IsMatch(name) || markdown.Length is 0 or > 150_000)
+        if (markdown.Length is 0 or > 150_000)
         {
             throw new ArgumentException("Invalid skill.");
         }
 
-        var path = Path.Combine(root, "skills", name, "SKILL.md");
+        var path = SkillPath(name);
         Save(path, markdown);
+    }
+
+    internal string[] SkillNames()
+    {
+        var folder = Path.Combine(root, "skills");
+        if (!Directory.Exists(folder))
+        {
+            return [];
+        }
+
+        var regular = RegularPath.Check(folder, directory: true);
+        return Directory.EnumerateDirectories(regular)
+            .Where(path => (File.GetAttributes(path) & FileAttributes.ReparsePoint) == 0 && File.Exists(Path.Combine(path, "SKILL.md")))
+            .Select(Path.GetFileName).OfType<string>().Where(name => NamePattern().IsMatch(name)).Order(StringComparer.Ordinal).ToArray();
+    }
+
+    internal async Task<string> ReadSkillAsync(string name, CancellationToken token)
+    {
+        var path = SkillPath(name);
+        var bytes = await RegularFileRead.ReadAsync(path, 150_000, token) ?? throw new IOException("The skill is too large.");
+        return Encoding.UTF8.GetString(bytes);
+    }
+
+    internal void DeleteSkill(string name)
+    {
+        var path = SkillPath(name);
+        var regular = RegularPath.Check(path, directory: false);
+        using var gate = locks.TryAcquire(path + ".lock") ?? throw new IOException("The skill is in use.");
+        File.Delete(regular);
+    }
+
+    private string SkillPath(string name)
+    {
+        if (!NamePattern().IsMatch(name))
+        {
+            throw new ArgumentException("Invalid skill name.");
+        }
+
+        return Path.Combine(root, "skills", name, "SKILL.md");
     }
 
     private void Save(string path, string text)

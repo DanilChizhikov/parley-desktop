@@ -35,13 +35,20 @@
           </StackPanel>
         </RadioButton>
       </Grid>
+      <CheckBox x:Name="ShowReasoningOption" />
     </StackPanel>
     <Border x:Name="ProjectOptions" Classes="inset" Padding="12,6">
       <StackPanel>
+        <TextBlock x:Name="DefaultPermissionLabel" Classes="caption" />
+        <ComboBox x:Name="DefaultPermissionPicker" Margin="0,4,0,6" />
         <CheckBox x:Name="WorktreesOption" />
         <CheckBox x:Name="AutoMergeOption" />
       </StackPanel>
     </Border>
+    <StackPanel x:Name="InstructionsPanel" Spacing="6" IsVisible="False">
+      <TextBlock x:Name="InstructionsLabel" Classes="heading" />
+      <TextBox x:Name="ProjectInstructions" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="110" MaxHeight="280" MaxLength="24000" />
+    </StackPanel>
     <Border Classes="divider" />
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="6">
       <Button x:Name="SaveButton" Classes="primary" />

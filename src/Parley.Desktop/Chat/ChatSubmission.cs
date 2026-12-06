@@ -7,4 +7,5 @@ internal sealed record ChatSubmission(string Prompt, BackendProfile Profile, Per
 {
     internal IReadOnlyList<ChatAttachment> Attachments { get; init; } = [];
     internal ChatOptions Options { get; init; } = new();
+    internal string? ProjectInstructions { get; init; }
 }

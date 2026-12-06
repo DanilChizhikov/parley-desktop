@@ -6,6 +6,7 @@ using Parley.Core;
 using Parley.Desktop.Appearance;
 using Parley.Desktop.Chat;
 using Parley.Desktop.Configuration;
+using Parley.Desktop.Infrastructure;
 using Parley.Desktop.Properties;
 using Parley.Desktop.Settings;
 using Parley.Desktop.Workspace;
@@ -80,14 +81,23 @@ public sealed partial class MainWindow
 
     private void ShowPreferences(bool appearance)
     {
-        var editor = new PreferencesEditor(_workspace.Preferences, appearance);
-        editor.Saved += preferences => RunAsync(async () =>
+        var project = Project;
+        var instructions = project is null ? null : project.Instructions ?? string.Empty;
+        var editor = new PreferencesEditor(_workspace.Preferences, appearance, instructions);
+        editor.Saved += (preferences, updatedInstructions) => RunAsync(async () =>
         {
-            _workspace = await _store.UpdateAsync(state => state with
+            _workspace = await _store.UpdateAsync(state =>
             {
-                Preferences = appearance
-                    ? state.Preferences with { Theme = preferences.Theme }
-                    : state.Preferences with { AutoMerge = preferences.AutoMerge, UseWorktrees = preferences.UseWorktrees }
+                var settings = appearance
+                    ? state.Preferences with { Theme = preferences.Theme, ShowReasoning = preferences.ShowReasoning }
+                    : state.Preferences with { AutoMerge = preferences.AutoMerge, UseWorktrees = preferences.UseWorktrees, DefaultPermission = preferences.DefaultPermission };
+                var updated = state with { Preferences = settings };
+                if (!appearance && project is not null && updated.Find(project.Root) is { } current)
+                {
+                    updated = updated.Put(current with { Instructions = updatedInstructions });
+                }
+
+                return updated;
             }, _lifetime.Token);
             DesktopThemes.Apply(_workspace.Preferences.Theme);
         });
@@ -271,6 +281,41 @@ public sealed partial class MainWindow
         var skillEditor = new Expander { Header = UiText.Get("EditSkillLibrary"), IsExpanded = false };
         var name = new TextBox { PlaceholderText = UiText.Get("SkillName") };
         var instructions = new TextBox { PlaceholderText = UiText.Get("SkillInstructions"), AcceptsReturn = true, MinHeight = 100 };
+        var source = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, PlaceholderText = UiText.Get("ChooseLibrarySkill") };
+        void RefreshSkills()
+        {
+            try
+            {
+                source.ItemsSource = library.SkillNames();
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                status.Text = UiText.Get("SkillLibraryInvalid");
+            }
+        }
+
+        source.SelectionChanged += (_, _) =>
+        {
+            if (source.SelectedItem is not string selected)
+            {
+                return;
+            }
+
+            RunAsync(async () =>
+            {
+                var markdown = await library.ReadSkillAsync(selected, _lifetime.Token);
+                name.Text = selected;
+                instructions.Text = markdown;
+            });
+        };
+        RefreshSkills();
+        var newSkill = DetailButton("NewLibrarySkill", () =>
+        {
+            source.SelectedIndex = -1;
+            name.Text = null;
+            instructions.Text = null;
+            name.Focus();
+        });
         var import = DetailButton("ImportSkill", () => RunAsync(async () =>
         {
             var options = new FilePickerOpenOptions { Title = UiText.Get("ImportSkill") };
@@ -301,6 +346,7 @@ public sealed partial class MainWindow
                 var markdown = body.StartsWith("---", StringComparison.Ordinal)
                     ? body : $"---\nname: {skill}\ndescription: {skill}\n---\n{body}";
                 library.SaveSkill(skill, markdown);
+                RefreshSkills();
                 status.Text = UiText.Get("FormSaved");
             }
             catch (Exception error) when (error is IOException or ArgumentException or UnauthorizedAccessException)
@@ -308,11 +354,78 @@ public sealed partial class MainWindow
                 status.Text = UiText.Get("SkillLibraryInvalid");
             }
         });
-        var actions = new WrapPanel { ItemSpacing = 6, Children = { import, saveSkill } };
-        skillEditor.Content = new StackPanel { Spacing = 6, Children = { name, instructions, actions } };
+        saveSkill.Classes.Add("primary");
+        var remove = DetailButton("DeleteLibrarySkill", () => RunAsync(async () =>
+        {
+            if (source.SelectedItem is not string selected)
+            {
+                return;
+            }
+
+            var title = UiText.Get("DeleteLibrarySkill");
+            var message = UiText.Format("DeleteLibrarySkillConfirm", selected);
+            var confirmed = await ChoiceDialog.ShowAsync(this, (title, message), title, UiText.Get("CancelAction"));
+            if (confirmed != 0)
+            {
+                return;
+            }
+
+            library.DeleteSkill(selected);
+            name.Text = null;
+            instructions.Text = null;
+            RefreshSkills();
+        }));
+        remove.Classes.Add("danger");
+        var actions = new WrapPanel { ItemSpacing = 6, LineSpacing = 6, Children = { newSkill, import, saveSkill, remove } };
+        skillEditor.Content = new StackPanel { Spacing = 6, Children = { source, name, instructions, actions } };
         content.Children.Add(skillEditor);
+        content.Children.Add(ConfigurationDefaults(configuration));
         content.Children.Add(status);
         SettingsContent.Content = content;
+    }
+
+    private Control ConfigurationDefaults(ProjectConfiguration configuration)
+    {
+        var content = new StackPanel { Spacing = 6 };
+        var defaults = _workspace.DefaultChatOptions;
+        var servers = configuration.Servers.Select(name => new CheckBox
+        {
+            Content = name, IsChecked = !defaults.DisabledServers.Contains(name, StringComparer.Ordinal)
+        }).ToArray();
+        if (servers.Length > 0)
+        {
+            var label = DetailLabel(UiText.Get("DefaultMcpServers"));
+            content.Children.Add(label);
+            for (var index = 0; index < servers.Length; index++)
+            {
+                content.Children.Add(servers[index]);
+            }
+        }
+
+        var labelText = UiText.Get("DefaultAutoSkills");
+        var skills = new TextBox { Text = string.Join('\n', defaults.AutoSkills), AcceptsReturn = true, MinHeight = 65 };
+        Avalonia.Automation.AutomationProperties.SetName(skills, labelText);
+        var message = DetailLabel(string.Empty);
+        message.Classes.Add("muted");
+        var save = DetailButton("Save", () => RunAsync(async () =>
+        {
+            var configured = configuration.Servers;
+            var disabled = _workspace.DefaultChatOptions.DisabledServers.Except(configured, StringComparer.Ordinal);
+            var flags = servers.Where(item => item.IsChecked != true).Select(item => (string)item.Content!);
+            var invocations = (skills.Text ?? string.Empty).Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            var merged = disabled.Union(flags, StringComparer.Ordinal).ToArray();
+            _workspace = await _store.UpdateAsync(state => state with
+            {
+                DefaultChatOptions = state.DefaultChatOptions with { AutoSkills = invocations, DisabledServers = merged }
+            }, _lifetime.Token);
+            message.Text = UiText.Get("FormSaved");
+        }));
+        save.Classes.Add("primary");
+        content.Children.Add(DetailLabel(labelText));
+        content.Children.Add(skills);
+        content.Children.Add(save);
+        content.Children.Add(message);
+        return new Expander { Header = UiText.Get("NewChatDefaults"), Content = content };
     }
 
     private void ShowUpdates()
@@ -323,7 +436,15 @@ public sealed partial class MainWindow
         button.IsVisible = _preparedUpdate is not null;
         status.IsVisible = !button.IsVisible;
         var preview = DetailButton("PreviewChat", ShowPreview);
-        SettingsContent.Content = new StackPanel { Spacing = 8, Children = { status, button, preview } };
+        var content = new StackPanel { Spacing = 8, Children = { status, button, preview } };
+        if (_preparedUpdate is { NotesMarkdown.Length: > 0 } prepared)
+        {
+            var notes = ChatMarkdown.Render(prepared.NotesMarkdown);
+            var heading = UiText.Format("ReleaseNotes", prepared.Version);
+            content.Children.Add(new Expander { Header = heading, Content = notes });
+        }
+
+        SettingsContent.Content = content;
     }
 
     private void ShowPreview()

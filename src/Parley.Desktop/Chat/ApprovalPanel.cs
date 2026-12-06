@@ -12,7 +12,7 @@ internal sealed class ApprovalPanel : StackPanel
     private readonly List<(string Id, Func<string[]> Read)> _answers = [];
     private readonly TextBlock _error;
 
-    internal ApprovalPanel(PendingApproval pending)
+    internal ApprovalPanel(PendingApproval pending, bool allowBypass)
     {
         Spacing = 8;
         var call = pending.Call;
@@ -56,6 +56,16 @@ internal sealed class ApprovalPanel : StackPanel
                 IsEnabled = false;
             };
             actions.Children.Add(edits);
+            if (allowBypass)
+            {
+                var bypass = new Button { Content = UiText.Get("ApprovePlanBypass") };
+                bypass.Click += (_, _) =>
+                {
+                    pending.Respond(new ApprovalDecision(true), PermissionMode.BypassPermissions);
+                    IsEnabled = false;
+                };
+                actions.Children.Add(bypass);
+            }
         }
 
         Children.Add(actions);

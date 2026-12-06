@@ -8,6 +8,7 @@ internal sealed record WorkspaceState
     public IReadOnlyList<BackendProfile> BackendProfiles { get; init; } = [];
     public IReadOnlyDictionary<string, ChatOptions> ChatPresets { get; init; } = new Dictionary<string, ChatOptions>();
     public string? DefaultPreset { get; init; }
+    public ChatOptions DefaultChatOptions { get; init; } = new();
 
     internal IReadOnlyList<BackendProfile> ProfilesFor(WorkspaceProject? project)
     {

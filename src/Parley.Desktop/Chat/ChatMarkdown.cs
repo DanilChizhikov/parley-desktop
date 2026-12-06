@@ -40,7 +40,7 @@ internal static class ChatMarkdown
                 case CodeBlock code:
                     var source = code.Lines.ToString();
                     var diff = code is FencedCodeBlock { Info: "diff" or "patch" };
-                    var language = (code as FencedCodeBlock)?.Info;
+                    var language = code is FencedCodeBlock { ClosingFencedCharCount: > 0 } fence ? fence.Info : null;
                     panel.Children.Add(RenderCode(source, diff, language));
                     break;
                 case Table table:
@@ -129,7 +129,8 @@ internal static class ChatMarkdown
         name.Classes.Add("caption");
         Grid.SetColumn(copy, 1);
         var header = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Children = { name, copy } };
-        var content = new StackPanel { Spacing = 2, Children = { header, code } };
+        Control codeView = !diff && language is { Length: > 0 } ? ChatCodeEditor.Create(source, language) ?? (Control)code : code;
+        var content = new StackPanel { Spacing = 2, Children = { header, codeView } };
         var card = new Border { Child = content, Padding = new Thickness(10, 3, 6, 9) };
         card.Classes.Add("inset");
         return card;

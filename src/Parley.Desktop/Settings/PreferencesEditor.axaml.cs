@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Styling;
+using Parley.Core;
 using Parley.Desktop.Properties;
 using Parley.Desktop.Workspace;
 
@@ -9,15 +10,22 @@ namespace Parley.Desktop.Settings;
 
 internal sealed partial class PreferencesEditor : UserControl
 {
+    private static readonly PermissionMode[] DefaultModes = [PermissionMode.Manual, PermissionMode.AcceptEdits, PermissionMode.Plan, PermissionMode.DontAsk];
+
     private DesktopTheme _theme;
 
-    internal event Action<WorkspacePreferences>? Saved;
+    internal event Action<WorkspacePreferences, string?>? Saved;
 
-    internal PreferencesEditor(WorkspacePreferences preferences, bool appearance)
+    internal PreferencesEditor(WorkspacePreferences preferences, bool appearance, string? instructions)
     {
         InitializeComponent();
         Themes.IsVisible = appearance;
         ProjectOptions.IsVisible = !appearance;
+        InstructionsPanel.IsVisible = !appearance && instructions is not null;
+        InstructionsLabel.Text = UiText.Get("ProjectInstructions");
+        ProjectInstructions.PlaceholderText = UiText.Get("ProjectInstructionsPlaceholder");
+        AutomationProperties.SetName(ProjectInstructions, InstructionsLabel.Text);
+        ProjectInstructions.Text = instructions;
         ThemeLabel.Text = UiText.Get("Theme");
         var shownTheme = preferences.Theme switch
         {
@@ -38,13 +46,22 @@ internal sealed partial class PreferencesEditor : UserControl
         WorktreesOption.IsChecked = preferences.UseWorktrees;
         AutoMergeOption.Content = UiText.Get("AutoMergePreference");
         AutoMergeOption.IsChecked = preferences.AutoMerge;
+        ShowReasoningOption.Content = UiText.Get("ShowReasoning");
+        ShowReasoningOption.IsChecked = preferences.ShowReasoning;
+        var permissionLabel = UiText.Get("DefaultPermission");
+        DefaultPermissionLabel.Text = permissionLabel;
+        AutomationProperties.SetName(DefaultPermissionPicker, permissionLabel);
+        DefaultPermissionPicker.ItemsSource = DefaultModes.Select(mode => UiText.Get("Mode" + mode)).ToArray();
+        DefaultPermissionPicker.SelectedIndex = Math.Max(0, Array.IndexOf(DefaultModes, preferences.DefaultPermission));
         SaveButton.Content = UiText.Get("Save");
         SaveButton.Click += (_, _) => Saved?.Invoke(preferences with
         {
             Theme = _theme,
+            ShowReasoning = ShowReasoningOption.IsChecked == true,
+            DefaultPermission = DefaultModes[Math.Max(0, DefaultPermissionPicker.SelectedIndex)],
             UseWorktrees = WorktreesOption.IsChecked == true,
             AutoMerge = AutoMergeOption.IsChecked == true
-        });
+        }, InstructionsPanel.IsVisible ? ProjectInstructions.Text?.Trim() : null);
     }
 
     private void RegisterThemeOption(RadioButton option, TextBlock label, DesktopTheme theme)

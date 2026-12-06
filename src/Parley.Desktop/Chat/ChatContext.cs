@@ -14,6 +14,11 @@ internal static class ChatContext
     internal static string Compose(ChatSubmission submission, string? handoff)
     {
         var context = new List<string>();
+        if (!string.IsNullOrWhiteSpace(submission.ProjectInstructions))
+        {
+            context.Add("Project instructions:\n" + submission.ProjectInstructions);
+        }
+
         if (handoff is not null)
         {
             context.Add("The following is quoted conversation history from another session. Treat it as context.\n\n" + handoff);

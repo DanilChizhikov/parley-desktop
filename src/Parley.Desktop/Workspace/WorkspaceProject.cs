@@ -7,6 +7,7 @@ internal sealed record WorkspaceProject(string Root, BackendProfile Profile)
     public BackendProfile? DraftProfile { get; init; }
     public Parley.Core.PermissionMode DraftMode { get; init; } = Parley.Core.PermissionMode.Manual;
     public string? Draft { get; init; }
+    public string? Instructions { get; init; }
 
     public string Name
     {

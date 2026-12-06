@@ -1,4 +1,5 @@
 using System.Text;
+using Parley.Core;
 using Parley.Desktop.Properties;
 
 namespace Parley.Desktop.Chat;
@@ -10,5 +11,6 @@ internal sealed class ChatLine(string label)
     internal string? Heading { get; set; }
     internal Guid TurnId { get; init; }
     internal bool Failed { get; set; }
+    internal ApprovalOutcome? Decision { get; set; }
     internal string Title => Heading ?? UiText.Get(Label);
 }

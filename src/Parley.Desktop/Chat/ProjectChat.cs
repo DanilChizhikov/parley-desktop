@@ -59,10 +59,8 @@ internal sealed class ProjectChat : IAsyncDisposable
     internal Func<SavedSession, CancellationToken, Task>? Persist { get; set; }
     internal Func<PermissionMode, Task>? PersistApprovedMode { get; set; }
     internal Action<ChatSubmission>? RestoreDraft { get; set; }
+    internal Func<string?>? ReadProjectInstructions { get; set; }
     internal event Action<ProjectChat, IReadOnlyList<ChatDelegation>>? DelegationApproved;
-    internal bool NeedsMcpConsent => _allowMcp is null &&
-        Configuration.Servers.Any(server => !Session.Options.DisabledServers.Contains(server, StringComparer.Ordinal)) &&
-        ProjectConfigurations.AllowsMcp(Session.Mode);
 
     internal ValueTask EnsureWritableAsync(CancellationToken token) => _access.EnsureWritableAsync(token);
 
@@ -83,6 +81,10 @@ internal sealed class ProjectChat : IAsyncDisposable
     }
 
     internal void SetMcpConsent(bool allowed) => _allowMcp = allowed;
+
+    internal bool NeedsMcpConsent(PermissionMode mode) => _allowMcp is null &&
+        Configuration.Servers.Any(server => !Session.Options.DisabledServers.Contains(server, StringComparer.Ordinal)) &&
+        ProjectConfigurations.AllowsMcp(mode);
 
     internal async Task<bool> RefreshWorktreeAsync(CancellationToken token)
     {
@@ -230,6 +232,7 @@ internal sealed class ProjectChat : IAsyncDisposable
             return false;
         }
 
+        submission = submission with { ProjectInstructions = ReadProjectInstructions?.Invoke() };
         if (IsRunning)
         {
             _queue.Enqueue((submission, autoMerge));
@@ -518,7 +521,8 @@ internal sealed class ProjectChat : IAsyncDisposable
         var tools = new ConfiguredSessionTools(builtIn, Configuration.Skills, configuration);
         var registry = new ToolRegistry(tools);
         var bypass = Session.Mode == PermissionMode.BypassPermissions;
-        var policy = new SessionToolPolicy(_access, registry, tools) { UseLegacyPermissionModes = bypass };
+        var legacyMode = Session.Mode is PermissionMode.BypassPermissions or PermissionMode.DontAsk or PermissionMode.Auto;
+        var policy = new SessionToolPolicy(_access, registry, tools) { UseLegacyPermissionModes = legacyMode };
         if (_agent is null)
         {
             var host = new ChatHost(PublishAsync, UpdateApprovalAsync);

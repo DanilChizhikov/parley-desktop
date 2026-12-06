@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Input.Platform;
+using Parley.Core;
 using Parley.Desktop.Properties;
 
 namespace Parley.Desktop.Chat;
@@ -13,12 +14,14 @@ internal sealed class ChatMessageView : Border
     private readonly ContentControl _body = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch };
     private int _length = -1;
     private bool _failed;
+    private ApprovalOutcome? _decision;
 
     internal ChatMessageView(ChatLine line, Action<ChatLine>? handoff = null)
     {
         _line = line;
         _title = new TextBlock { Text = line.Title, FontWeight = FontWeight.SemiBold };
         _title.Classes.Add("caption");
+        Classes.Set("chat-reasoning", line.Label == "SpeakerThinking");
         var collapsed = line.Label is "SpeakerThinking" or "SpeakerTool";
         if (collapsed)
         {
@@ -67,13 +70,15 @@ internal sealed class ChatMessageView : Border
     internal void Refresh()
     {
         var length = _line.Content.Length;
-        if (length == _length && _failed == _line.Failed)
+        if (length == _length && _failed == _line.Failed && _decision == _line.Decision)
         {
             return;
         }
 
         _length = length;
         _failed = _line.Failed;
+        _decision = _line.Decision;
+        _title.Text = _decision is { } outcome ? $"{_line.Title} · {UiText.Get("ApprovalOutcome" + outcome)}" : _line.Title;
         _title.Classes.Set("danger", _failed || _line.Label == "SpeakerError");
         var text = _line.Content.ToString();
         _body.Content = _line.Label switch

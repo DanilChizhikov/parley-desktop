@@ -34,6 +34,9 @@
   <data name="ModeManual" xml:space="preserve"><value>Manual</value></data>
   <data name="ModeAcceptEdits" xml:space="preserve"><value>Accept Edits</value></data>
   <data name="ModePlan" xml:space="preserve"><value>Plan</value></data>
+  <data name="ModeAuto" xml:space="preserve"><value>Auto (Claude Code)</value></data>
+  <data name="ModeDontAsk" xml:space="preserve"><value>Don’t ask</value></data>
+  <data name="ApprovePlanBypass" xml:space="preserve"><value>Approve · bypass permissions</value></data>
   <data name="ModeBypassPermissions" xml:space="preserve"><value>Bypass permissions</value></data>
   <data name="StatusIdle" xml:space="preserve"><value>Idle</value></data>
   <data name="StatusRunning" xml:space="preserve"><value>Running</value></data>
@@ -91,6 +94,13 @@
   <data name="EnableAll" xml:space="preserve"><value>Enable all</value></data>
   <data name="ManageConfiguration" xml:space="preserve"><value>Manage MCP and skills</value></data>
   <data name="EditMcpJson" xml:space="preserve"><value>Edit MCP configuration JSON</value></data>
+  <data name="ChooseLibrarySkill" xml:space="preserve"><value>Choose a library skill</value></data>
+  <data name="NewLibrarySkill" xml:space="preserve"><value>New skill</value></data>
+  <data name="DeleteLibrarySkill" xml:space="preserve"><value>Delete skill</value></data>
+  <data name="DeleteLibrarySkillConfirm" xml:space="preserve"><value>Delete the library definition for “{0}”?</value></data>
+  <data name="NewChatDefaults" xml:space="preserve"><value>New chat defaults</value></data>
+  <data name="DefaultMcpServers" xml:space="preserve"><value>MCP servers enabled in new chats</value></data>
+  <data name="DefaultAutoSkills" xml:space="preserve"><value>Auto-run skills for new chats, one invocation per line</value></data>
   <data name="AddMcpServer" xml:space="preserve"><value>Add server</value></data>
   <data name="RemoveMcpServer" xml:space="preserve"><value>Remove server</value></data>
   <data name="McpServerName" xml:space="preserve"><value>Server name</value></data>
@@ -189,6 +199,11 @@
   <data name="CreateWorktrees" xml:space="preserve"><value>Create worktrees for supported backends</value></data>
   <data name="AutoMergePreference" xml:space="preserve"><value>Enable auto-merge by default</value></data>
   <data name="SettingsAppearance" xml:space="preserve"><value>Appearance</value></data>
+  <data name="ShowReasoning" xml:space="preserve"><value>Show reasoning in chat</value></data>
+  <data name="DefaultPermission" xml:space="preserve"><value>Default permission for new chats</value></data>
+  <data name="ProjectInstructions" xml:space="preserve"><value>Project instructions</value></data>
+  <data name="ProjectInstructionsPlaceholder" xml:space="preserve"><value>Instructions to include with requests from this project</value></data>
+  <data name="ReleaseNotes" xml:space="preserve"><value>What’s new in {0}</value></data>
   <data name="SettingsProviders" xml:space="preserve"><value>Providers</value></data>
   <data name="SettingsProject" xml:space="preserve"><value>Project and worktrees</value></data>
   <data name="SettingsMcpAndSkills" xml:space="preserve"><value>MCP and skills</value></data>
@@ -291,6 +306,8 @@
   <data name="DetailsPlan" xml:space="preserve"><value>Plan</value></data>
   <data name="DetailsTasks" xml:space="preserve"><value>Tasks</value></data>
   <data name="DetailsAgents" xml:space="preserve"><value>Agents</value></data>
+  <data name="AgentGraph" xml:space="preserve"><value>Agent graph</value></data>
+  <data name="AgentGraphOpenTranscript" xml:space="preserve"><value>Open this chat to view its transcript.</value></data>
   <data name="DetailsMcp" xml:space="preserve"><value>MCP servers</value></data>
   <data name="DetailsSkills" xml:space="preserve"><value>Skills</value></data>
   <data name="DetailsUsage" xml:space="preserve"><value>Usage</value></data>
@@ -308,6 +325,18 @@
   <data name="WeeklyLimit" xml:space="preserve"><value>Weekly limit</value></data>
   <data name="InputTokens" xml:space="preserve"><value>Input tokens</value></data>
   <data name="OutputTokens" xml:space="preserve"><value>Output tokens</value></data>
+  <data name="CacheReadTokens" xml:space="preserve"><value>Cache read</value></data>
+  <data name="CacheWriteTokens" xml:space="preserve"><value>Cache write</value></data>
+  <data name="ReasoningTokens" xml:space="preserve"><value>Reasoning tokens</value></data>
+  <data name="PeakContext" xml:space="preserve"><value>Peak context tokens</value></data>
+  <data name="UsageByTurn" xml:space="preserve"><value>Usage by turn</value></data>
+  <data name="UsageTurnDetail" xml:space="preserve"><value>Input {0:N0} · Output {1:N0} · Cache read {2:N0} · Cache write {3:N0} · Reasoning {4:N0}</value></data>
+  <data name="LargestToolResults" xml:space="preserve"><value>Largest tool results</value></data>
+  <data name="ToolResultSize" xml:space="preserve"><value>{0:N0} characters</value></data>
+  <data name="ApprovalOutcomeAllowed" xml:space="preserve"><value>Request approved</value></data>
+  <data name="ApprovalOutcomeDenied" xml:space="preserve"><value>Request declined</value></data>
+  <data name="ApprovalOutcomeCancelled" xml:space="preserve"><value>Request cancelled</value></data>
+  <data name="ApprovalOutcomeFailed" xml:space="preserve"><value>Request failed</value></data>
   <data name="AutoSkill" xml:space="preserve"><value>Run before each request</value></data>
   <data name="AutoSkillArguments" xml:space="preserve"><value>Skill name and optional arguments</value></data>
   <data name="SkipAutoSkill" xml:space="preserve"><value>Skip next request</value></data>
