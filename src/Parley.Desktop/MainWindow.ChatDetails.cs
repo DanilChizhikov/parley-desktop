@@ -25,6 +25,8 @@ public sealed partial class MainWindow
 
     private (Guid Id, ChatDetailsSection Section, string State)? _renderedDetails;
     private Task _delegationWork = Task.CompletedTask;
+    private bool _usageTurnsExpanded;
+    private bool _largeResultsExpanded;
 
     private void BindChatDetails()
     {
@@ -81,15 +83,15 @@ public sealed partial class MainWindow
         var options = chat.Session.Options;
         var state = section switch
         {
-            ChatDetailsSection.Todos => string.Join('\n', transcript.Todos),
-            ChatDetailsSection.Plan => transcript.LatestPlan,
+            ChatDetailsSection.Todos => transcript.TodoRevision.ToString(CultureInfo.InvariantCulture),
+            ChatDetailsSection.Plan => $"{ComposerMode}:{chat.CanSend}:{transcript.LatestPlan}",
             ChatDetailsSection.Tasks => $"{chat.Status}:{chat.QueuedCount}:{transcript.Progress}",
             ChatDetailsSection.Agents => string.Join(',', Project?.Sessions.Select(session => $"{session.Id}:{_chats.Find(session.Id)?.Status}") ?? []),
             ChatDetailsSection.Mcp => string.Join(',', chat.McpStatuses.Values.Select(status => status.ToString())) + string.Join(',', options.DisabledServers),
             ChatDetailsSection.Skills => string.Join(',', chat.Configuration.Skills.Skills) +
                 "|" + string.Join(',', options.DisabledSkills) + "|" + string.Join(',', options.AutoSkills) +
                 "|" + string.Join(',', chat.Session.PendingAutoSkills?.Select(skill => skill.Id) ?? []),
-            ChatDetailsSection.Usage => $"{transcript.Usage.Input}:{transcript.Usage.Output}:{transcript.Usage.Context}:{transcript.Usage.Limits}:{transcript.Usage.Reasoning}:{transcript.Usage.CacheRead}:{transcript.Usage.CacheWrite}",
+            ChatDetailsSection.Usage => $"{transcript.Usage.Input}:{transcript.Usage.Output}:{transcript.Usage.Context}:{transcript.Usage.Limits}:{transcript.Usage.Reasoning}:{transcript.Usage.CacheRead}:{transcript.Usage.CacheWrite}:{transcript.Usage.ToolRevision}",
             _ => string.Join(',', _workspace.ChatPresets.Keys) + "|" + PresetMatching(options) + "|" + _workspace.DefaultPreset
         };
         var signature = (chat.Session.Id, section, state ?? string.Empty);
@@ -104,13 +106,10 @@ public sealed partial class MainWindow
         switch (section)
         {
             case ChatDetailsSection.Todos:
-                for (var index = 0; index < transcript.Todos.Count; index++)
-                {
-                    controls.Add(DetailLabel(transcript.Todos[index]));
-                }
+                RenderTodos(transcript.Todos);
                 break;
-            case ChatDetailsSection.Plan when transcript.LatestPlan is { } plan:
-                controls.Add(ChatMarkdown.Render(plan));
+            case ChatDetailsSection.Plan:
+                RenderPlan(chat);
                 break;
             case ChatDetailsSection.Tasks:
                 if (chat.IsRunning)
@@ -152,6 +151,58 @@ public sealed partial class MainWindow
         if (controls.Count == 0)
         {
             controls.Add(DetailLabel(UiText.Get("NoItems")));
+        }
+    }
+
+    private void RenderTodos(IReadOnlyList<ChatTodo> todos)
+    {
+        var controls = ChatDetailsContent.Children;
+        if (todos.Count == 0)
+        {
+            controls.Add(DetailLabel(UiText.Get("NoTodos")));
+            return;
+        }
+
+        for (var index = 0; index < todos.Count; index++)
+        {
+            var todo = todos[index];
+            var active = todo.Status == ChatTodoStatus.InProgress;
+            var completed = todo.Status == ChatTodoStatus.Completed;
+            var text = active && !string.IsNullOrWhiteSpace(todo.ActiveText) ? todo.ActiveText : todo.Text;
+            var label = DetailLabel(text);
+            label.Classes.Set("muted", completed);
+            var icon = new LineIcon { Data = completed ? IconGeometry.Check : active ? IconGeometry.Clock : IconGeometry.Circle };
+            icon.Classes.Add("todo-status");
+            icon.Classes.Set("active", active);
+            icon.Classes.Set("completed", completed);
+            icon.VerticalAlignment = VerticalAlignment.Top;
+            var status = UiText.Get("Todo" + todo.Status);
+            AutomationProperties.SetName(label, text + " · " + status);
+            ToolTip.SetTip(label, status);
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 6 };
+            Grid.SetColumn(label, 1);
+            row.Children.Add(icon);
+            row.Children.Add(label);
+            controls.Add(row);
+        }
+    }
+
+    private void RenderPlan(ProjectChat chat)
+    {
+        var controls = ChatDetailsContent.Children;
+        var plan = chat.Transcript.LatestPlan;
+        if (!string.IsNullOrWhiteSpace(plan))
+        {
+            controls.Add(ChatMarkdown.Render(plan));
+            return;
+        }
+
+        controls.Add(DetailLabel(UiText.Get("NoPlan")));
+        if (chat.CanSend && ComposerMode != PermissionMode.Plan &&
+            ComposerModes(ComposerProfile.Kind, chat.WorktreeAvailable).Contains(PermissionMode.Plan))
+        {
+            var planMode = DetailButton("SwitchToPlan", () => ChangeMode(PermissionMode.Plan));
+            controls.Add(planMode);
         }
     }
 
@@ -345,26 +396,53 @@ public sealed partial class MainWindow
         foreach (var turn in usage.Turns.TakeLast(30).Reverse())
         {
             var detail = UiText.Get("UsageTurnDetail");
-            var label = string.Format(CultureInfo.CurrentCulture, detail, turn.Input, turn.Output, turn.CacheRead, turn.CacheWrite, turn.Reasoning);
+            var label = turn.MetricsReported
+                ? string.Format(CultureInfo.CurrentCulture, detail, turn.Input, turn.Output, turn.CacheRead, turn.CacheWrite, turn.Reasoning)
+                : UiText.Get("NoTokenUsageReported");
             var model = string.IsNullOrWhiteSpace(turn.Model) ? UiText.Get("DetailsUsage") : turn.Model;
-            rows.Children.Add(DetailLabel(model + "\n" + label));
+            var heading = DetailLabel(model);
+            heading.Classes.Add("caption");
+            var breakdown = new StackPanel { Spacing = 3, Children = { heading, DetailLabel(label) } };
+            foreach (var call in usage.ToolsFor(turn.Id))
+            {
+                breakdown.Children.Add(ToolUsageLabel(call));
+            }
+
+            var card = new Border { Child = breakdown };
+            card.Classes.Add("inset");
+            rows.Children.Add(card);
         }
 
         if (rows.Children.Count > 0)
         {
-            controls.Add(new Expander { Header = UiText.Get("UsageByTurn"), Content = rows });
+            var section = new Expander { Header = UiText.Get("UsageByTurn"), Content = rows, IsExpanded = _usageTurnsExpanded };
+            section.PropertyChanged += (_, args) =>
+            {
+                if (args.Property == Expander.IsExpandedProperty)
+                {
+                    _usageTurnsExpanded = section.IsExpanded;
+                }
+            };
+            controls.Add(section);
         }
 
         var tools = new StackPanel { Spacing = 5 };
         foreach (var item in usage.LargestToolResults)
         {
-            var size = UiText.Format("ToolResultSize", item.Characters);
-            tools.Children.Add(DetailLabel($"{item.Tool} · {size}"));
+            tools.Children.Add(ToolUsageLabel(item));
         }
 
         if (tools.Children.Count > 0)
         {
-            controls.Add(new Expander { Header = UiText.Get("LargestToolResults"), Content = tools });
+            var section = new Expander { Header = UiText.Get("LargestToolResults"), Content = tools, IsExpanded = _largeResultsExpanded };
+            section.PropertyChanged += (_, args) =>
+            {
+                if (args.Property == Expander.IsExpandedProperty)
+                {
+                    _largeResultsExpanded = section.IsExpanded;
+                }
+            };
+            controls.Add(section);
         }
         var context = usage.Context is { } window ? $"{window.UsedTokens:N0} / {window.WindowTokens:N0}" : "—";
         controls.Add(DetailLabel($"{UiText.Get("ContextStatus")} · {context}"));
@@ -390,6 +468,15 @@ public sealed partial class MainWindow
             }
         })));
         controls.Add(DetailButton("ExportUsage", () => RunAsync(() => ExportUsageAsync(usage))));
+    }
+
+    private static TextBlock ToolUsageLabel(ChatToolUsage tool)
+    {
+        var detail = tool.Characters is { } size ? UiText.Format("ToolResultSize", size) : UiText.Get("ToolResultUnavailable");
+        var status = tool.Failed ? " · " + UiText.Get("StatusError") : string.Empty;
+        var label = DetailLabel($"{tool.Tool} · {detail}{status}");
+        label.Classes.Add(tool.Failed ? "danger" : "muted");
+        return label;
     }
 
     private void RenderUsageStatus(ChatUsage? usage)

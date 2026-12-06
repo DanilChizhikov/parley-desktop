@@ -13,6 +13,7 @@ internal sealed class ChatTranscript
     private string? _backendCandidate;
     private readonly List<(Guid Turn, string Prompt, string Response)> _completed = [];
     private Guid _currentTurn;
+    private Guid _todoTurn;
     private string? _prompt;
     private readonly System.Text.StringBuilder _reply = new();
     private readonly System.Text.StringBuilder _turnReasoning = new();
@@ -31,7 +32,8 @@ internal sealed class ChatTranscript
     internal string? LastErrorCode { get; private set; }
     internal int ErrorRevision { get; private set; }
     internal string? LatestPlan { get; private set; }
-    internal IReadOnlyList<string> Todos { get; private set; } = [];
+    internal IReadOnlyList<ChatTodo> Todos { get; private set; } = [];
+    internal int TodoRevision { get; private set; }
     internal bool HasIncompleteTurn { get; private set; }
     internal string ModelLabel { get; set; } = string.Empty;
 
@@ -62,6 +64,10 @@ internal sealed class ChatTranscript
                 else if (record.Code == "desktop_plan")
                 {
                     LatestPlan = record.Text;
+                }
+                else if (record.Code == "desktop_todos" && record.Text is { } todos)
+                {
+                    RestoreTodos(todos);
                 }
                 else if (record.Code == "desktop_usage" && record.Text is { } saved)
                 {
@@ -127,6 +133,12 @@ internal sealed class ChatTranscript
         if (LatestPlan is { Length: > 0 } plan)
         {
             result.Add(new SessionRecord("notice", turn) { Code = "desktop_plan", Text = plan });
+        }
+
+        if (_todoTurn == turn)
+        {
+            var todos = JsonSerializer.Serialize(Todos);
+            result.Add(new SessionRecord("notice", turn) { Code = "desktop_todos", Text = todos });
         }
 
         if (_usage.ReadTurn(turn) is { } usage)
@@ -270,8 +282,9 @@ internal sealed class ChatTranscript
                 _usage.Limits = limits;
                 break;
             case BackendEventReceived { Event: Parley.Core.Codex.CodexPlanUpdated plan }:
-                Todos = plan.Steps.Select(step => $"{step.Text} · {step.Status}").ToArray();
-                LatestPlan = string.Join("\n", Todos.Select(todo => "- " + todo));
+                var steps = plan.Steps.Where(step => !string.IsNullOrWhiteSpace(step.Text))
+                    .Select(step => new ChatTodo(step.Text, ChatTodo.ReadStatus(step.Status))).ToArray();
+                SetTodos(steps, plan.Explanation);
                 break;
             case BackendEventReceived { Event: BackendNotice notice }:
                 Add("SpeakerNotice", notice.Message);
@@ -359,6 +372,21 @@ internal sealed class ChatTranscript
         }
     }
 
+    private void RestoreTodos(string payload)
+    {
+        try
+        {
+            if (JsonSerializer.Deserialize<ChatTodo[]>(payload) is { } todos)
+            {
+                Todos = todos;
+                TodoRevision++;
+            }
+        }
+        catch (JsonException)
+        {
+        }
+    }
+
     internal static string ErrorMessage(string? code) => code switch
     {
         "claude_cli_not_found" => UiText.Get("ClaudeCliMissing"),
@@ -431,9 +459,11 @@ internal sealed class ChatTranscript
         _tools.Add(key, line);
         _toolRows.Add(line, _lines.Count);
         _lines.Add(line);
+        var activity = new ChatToolUsage(tool.Name);
+        _usage.SetTool(key, activity);
         _response = null;
         _thinking = null;
-        if (tool.Name is "TodoWrite" or "update_plan" or "update_chat_plan" or "ExitPlanMode")
+        if (IsPlanTool(tool.Name))
         {
             ReadPlan(tool.Arguments);
         }
@@ -449,15 +479,26 @@ internal sealed class ChatTranscript
         if (update.Finished)
         {
             line.Failed = failed;
-            if (update.Text is { Length: > 0 } result && line.Heading is { } tool)
+            if (!failed && IsPlanTool(line.Heading))
             {
-                _usage.SetToolResult((turn, id), tool, result.Length);
+                var arguments = line.Content.ToString();
+                ReadPlan(arguments);
+            }
+
+            if (line.Heading is { } tool)
+            {
+                var activity = new ChatToolUsage(tool, update.Text?.Length ?? 0, failed);
+                _usage.SetTool((turn, id), activity);
             }
 
             if (!string.IsNullOrWhiteSpace(update.Text))
             {
                 line.Content.Append("\n\n");
             }
+        }
+        else if (line.Content.Length == 2 && IsPlanTool(line.Heading) && line.Content.ToString() == "{}")
+        {
+            line.Content.Clear();
         }
 
         line.Content.Append(update.Text);
@@ -467,6 +508,8 @@ internal sealed class ChatTranscript
             LatestPlan = update.Text;
         }
     }
+
+    private static bool IsPlanTool(string? name) => name is "TodoWrite" or "update_plan" or "update_chat_plan" or "ExitPlanMode";
 
     private void ReadPlan(string? json)
     {
@@ -487,14 +530,40 @@ internal sealed class ChatTranscript
             var todos = (plan["todos"] ?? plan["plan"]) as Newtonsoft.Json.Linq.JArray;
             if (todos is not null)
             {
-                Todos = todos.OfType<Newtonsoft.Json.Linq.JObject>()
-                    .Select(item => $"{item["content"] ?? item["step"]} · {item["status"]}").ToArray();
-                LatestPlan = string.Join("\n", Todos.Select(todo => "- " + todo));
+                var steps = new List<ChatTodo>();
+                for (var index = 0; index < todos.Count; index++)
+                {
+                    if (todos[index] is Newtonsoft.Json.Linq.JObject item &&
+                        (item["content"] ?? item["step"]) is Newtonsoft.Json.Linq.JValue { Value: string text } &&
+                        !string.IsNullOrWhiteSpace(text))
+                    {
+                        var status = ChatTodo.ReadStatus((string?)item["status"]);
+                        var active = (string?)item["activeForm"];
+                        var step = new ChatTodo(text, status, active);
+                        steps.Add(step);
+                    }
+                }
+
+                SetTodos(steps, (string?)plan["explanation"]);
             }
         }
-        catch (Newtonsoft.Json.JsonException)
+        catch (Exception error) when (error is Newtonsoft.Json.JsonException or ArgumentException)
         {
         }
+    }
+
+    private void SetTodos(IReadOnlyList<ChatTodo> steps, string? explanation)
+    {
+        if (!Todos.SequenceEqual(steps))
+        {
+            Todos = steps;
+            _todoTurn = _currentTurn;
+            TodoRevision++;
+        }
+
+        var checklist = string.Join("\n", steps.Select(step =>
+            (step.Status == ChatTodoStatus.Completed ? "- [x] " : "- [ ] ") + step.Text));
+        LatestPlan = string.IsNullOrWhiteSpace(explanation) ? checklist : explanation + "\n\n" + checklist;
     }
 
     private void NoteBackendSession(Guid turn, string? id)

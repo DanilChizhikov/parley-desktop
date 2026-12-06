@@ -7,7 +7,7 @@ internal sealed class ChatUsage
 {
     private readonly Dictionary<Guid, (long Input, long Output, long CacheRead, long CacheWrite, long Reasoning)> _turns = [];
     private readonly Dictionary<Guid, string> _models = [];
-    private readonly Dictionary<(Guid Turn, string Id), (string Tool, int Characters)> _toolResults = [];
+    private readonly Dictionary<Guid, Dictionary<string, ChatToolUsage>> _toolResults = [];
 
     internal ContextUsageReported? Context { get; private set; }
     internal long PeakContext { get; private set; }
@@ -17,13 +17,16 @@ internal sealed class ChatUsage
     internal long Reasoning => _turns.Values.Sum(turn => turn.Reasoning);
     internal long CacheRead => _turns.Values.Sum(turn => turn.CacheRead);
     internal long CacheWrite => _turns.Values.Sum(turn => turn.CacheWrite);
+    internal int ToolRevision { get; private set; }
 
     internal IEnumerable<(string Model, long Tokens)> ByModel => _turns.Where(pair => _models.ContainsKey(pair.Key))
         .GroupBy(pair => _models[pair.Key]).Select(group => (group.Key, group.Sum(pair => pair.Value.Input + pair.Value.Output)));
 
-    internal IEnumerable<ChatTokenTurn> Turns => _turns.Keys.Select(id => ReadTurn(id)!);
+    internal IEnumerable<ChatTokenTurn> Turns => _models.Keys.Union(_turns.Keys).Union(_toolResults.Keys)
+        .Select(ReadTurn).OfType<ChatTokenTurn>();
 
-    internal IEnumerable<(string Tool, int Characters)> LargestToolResults => _toolResults.Values.OrderByDescending(entry => entry.Characters).Take(5);
+    internal IEnumerable<ChatToolUsage> LargestToolResults => _toolResults.Values.SelectMany(turn => turn.Values)
+        .Where(entry => entry.Characters > 0).OrderByDescending(entry => entry.Characters).Take(5);
 
     internal void ResetProvider()
     {
@@ -45,11 +48,25 @@ internal sealed class ChatUsage
         PeakContext = Math.Max(PeakContext, context.UsedTokens);
     }
 
-    internal void SetToolResult((Guid Turn, string Id) call, string tool, int characters) => _toolResults[call] = (tool, characters);
+    internal IReadOnlyCollection<ChatToolUsage> ToolsFor(Guid id) =>
+        _toolResults.TryGetValue(id, out var tools) ? tools.Values : [];
+
+    internal void SetTool((Guid Turn, string Id) call, ChatToolUsage tool)
+    {
+        if (!_toolResults.TryGetValue(call.Turn, out var tools))
+        {
+            tools = new Dictionary<string, ChatToolUsage>(StringComparer.Ordinal);
+            _toolResults.Add(call.Turn, tools);
+        }
+
+        tools[call.Id] = tool;
+        ToolRevision++;
+    }
 
     internal ChatTokenTurn? ReadTurn(Guid id)
     {
-        if (!_turns.TryGetValue(id, out var totals))
+        var reported = _turns.TryGetValue(id, out var totals);
+        if (!reported && !_toolResults.ContainsKey(id))
         {
             return null;
         }
@@ -58,13 +75,17 @@ internal sealed class ChatUsage
         return new ChatTokenTurn(id, model)
         {
             Input = totals.Input, Output = totals.Output, CacheRead = totals.CacheRead,
-            CacheWrite = totals.CacheWrite, Reasoning = totals.Reasoning, PeakContext = PeakContext
+            CacheWrite = totals.CacheWrite, Reasoning = totals.Reasoning, PeakContext = PeakContext,
+            MetricsReported = reported
         };
     }
 
     internal void Restore(ChatTokenTurn turn)
     {
-        _turns[turn.Id] = (turn.Input, turn.Output, turn.CacheRead, turn.CacheWrite, turn.Reasoning);
+        if (turn.MetricsReported)
+        {
+            _turns[turn.Id] = (turn.Input, turn.Output, turn.CacheRead, turn.CacheWrite, turn.Reasoning);
+        }
         SetModel(turn.Id, turn.Model);
         PeakContext = Math.Max(PeakContext, turn.PeakContext);
     }
@@ -85,17 +106,33 @@ internal sealed class ChatUsage
 
     internal string Export()
     {
-        var turns = _turns.Select(pair =>
+        var turns = Turns.Select(turn =>
         {
-            var turn = pair.Value;
-            return new XElement("turn", new XAttribute("id", pair.Key), new XAttribute("model", _models.GetValueOrDefault(pair.Key, "")),
-                new XAttribute("input", turn.Input),
-                new XAttribute("output", turn.Output), new XAttribute("cacheRead", turn.CacheRead),
-                new XAttribute("cacheWrite", turn.CacheWrite), new XAttribute("reasoning", turn.Reasoning));
+            var node = new XElement("turn", new XAttribute("id", turn.Id), new XAttribute("model", turn.Model));
+            if (turn.MetricsReported)
+            {
+                node.Add(new XAttribute("input", turn.Input), new XAttribute("output", turn.Output),
+                    new XAttribute("cacheRead", turn.CacheRead), new XAttribute("cacheWrite", turn.CacheWrite),
+                    new XAttribute("reasoning", turn.Reasoning));
+            }
+
+            node.Add(ToolsFor(turn.Id).Select(ExportTool));
+            return node;
         });
-        var results = LargestToolResults.Select(result => new XElement("tool", new XAttribute("name", result.Tool), new XAttribute("characters", result.Characters)));
+        var results = LargestToolResults.Select(ExportTool);
         var report = new XElement("usage", new XAttribute("input", Input), new XAttribute("output", Output),
             new XAttribute("peakContext", PeakContext), turns, new XElement("largestToolResults", results));
         return report.ToString();
+    }
+
+    private static XElement ExportTool(ChatToolUsage tool)
+    {
+        var node = new XElement("tool", new XAttribute("name", tool.Tool));
+        if (tool.Characters is { } size)
+        {
+            node.Add(new XAttribute("characters", size), new XAttribute("failed", tool.Failed));
+        }
+
+        return node;
     }
 }

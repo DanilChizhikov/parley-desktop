@@ -37,6 +37,24 @@
   <Style Selector="StackPanel.hide-reasoning :is(Border).chat-reasoning">
     <Setter Property="IsVisible" Value="False" />
   </Style>
+  <Style Selector="Expander">
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <StackPanel Spacing="4">
+          <ToggleButton Classes="activity-toggle disclosure"
+                        IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+              <ContentPresenter Content="{TemplateBinding Header}" VerticalContentAlignment="Center" />
+              <ui:LineIcon Grid.Column="1" Classes="disclosure-chevron" />
+            </Grid>
+          </ToggleButton>
+          <ContentPresenter IsVisible="{TemplateBinding IsExpanded}" Content="{TemplateBinding Content}"
+                            Margin="8,2,8,8" HorizontalContentAlignment="Stretch" />
+        </StackPanel>
+      </ControlTemplate>
+    </Setter>
+  </Style>
   <Style Selector="Expander.chat-activity">
     <Setter Property="Template">
       <ControlTemplate>
@@ -70,6 +88,42 @@
   </Style>
   <Style Selector="ToggleButton.activity-toggle:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource ParleyHoverBrush}" />
+  </Style>
+  <Style Selector="ToggleButton.disclosure">
+    <Setter Property="Padding" Value="8,4" />
+    <Setter Property="MinHeight" Value="30" />
+  </Style>
+  <Style Selector="ToggleButton.disclosure /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource ParleySubtleBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ParleyBorderBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource ParleyTextBrush}" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <BrushTransition Property="Background" Duration="0:0:0.14" />
+      </Transitions>
+    </Setter>
+  </Style>
+  <Style Selector="ToggleButton.disclosure:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource ParleyHoverBrush}" />
+  </Style>
+  <Style Selector="ToggleButton.disclosure:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="BorderBrush" Value="{DynamicResource ParleyFocusBrush}" />
+  </Style>
+  <Style Selector="ui|LineIcon.disclosure-chevron">
+    <Setter Property="Data" Value="{x:Static ui:IconGeometry.ChevronRight}" />
+    <Setter Property="Foreground" Value="{DynamicResource ParleyMutedBrush}" />
+  </Style>
+  <Style Selector="ToggleButton.disclosure:checked ui|LineIcon.disclosure-chevron">
+    <Setter Property="Data" Value="{x:Static ui:IconGeometry.ChevronDown}" />
+  </Style>
+  <Style Selector="ui|LineIcon.todo-status">
+    <Setter Property="Foreground" Value="{DynamicResource ParleyMutedBrush}" />
+  </Style>
+  <Style Selector="ui|LineIcon.todo-status.active">
+    <Setter Property="Foreground" Value="{DynamicResource ParleyWarningBrush}" />
+  </Style>
+  <Style Selector="ui|LineIcon.todo-status.completed">
+    <Setter Property="Foreground" Value="{DynamicResource ParleySuccessBrush}" />
   </Style>
   <Style Selector="ui|LineIcon.activity-chevron">
     <Setter Property="Foreground" Value="{DynamicResource ParleyMutedBrush}" />

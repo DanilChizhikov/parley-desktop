@@ -22,6 +22,8 @@ public static class IconGeometry
     public static Geometry History { get; } = Geometry.Parse("M4,11 A8,8 0 1 1 6,17 M4,5 V11 H10 M12,8 V12 L15,14");
     public static Geometry Copy { get; } = Geometry.Parse("M6,15 H5 Q3,15 3,13 V5 Q3,3 5,3 H13 Q15,3 15,5 V6 M10,8 H19 Q21,8 21,10 V19 Q21,21 19,21 H10 Q8,21 8,19 V10 Q8,8 10,8 Z");
     public static Geometry Check { get; } = Geometry.Parse("M5,12 L10,17 L19,7");
+    public static Geometry Circle { get; } = Geometry.Parse("M19,12 A7,7 0 1 1 5,12 A7,7 0 1 1 19,12 Z");
+    public static Geometry Clock { get; } = Geometry.Parse("M19,12 A7,7 0 1 1 5,12 A7,7 0 1 1 19,12 Z M12,8 V12 L15,14");
     public static Geometry ChevronRight { get; } = Geometry.Parse("M9,6 L15,12 L9,18");
     public static Geometry ChevronDown { get; } = Geometry.Parse("M6,9 L12,15 L18,9");
     public static Geometry Usage { get; } = Geometry.Parse("M6,19 V13 M12,19 V5 M18,19 V9");

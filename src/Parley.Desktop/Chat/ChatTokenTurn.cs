@@ -8,4 +8,5 @@ internal sealed record ChatTokenTurn(Guid Id, string Model)
     public long CacheWrite { get; init; }
     public long Reasoning { get; init; }
     public long PeakContext { get; init; }
+    public bool MetricsReported { get; init; } = true;
 }

@@ -1,4 +1,5 @@
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using System.Xml.Linq;
 using Parley.Core;
 using Parley.Desktop.Chat;
 
@@ -34,5 +35,25 @@ public sealed class ChatUsagePresentationTests
         Assert.AreEqual(10L, turn.CacheWrite);
         Assert.AreEqual(8L, turn.Reasoning);
         Assert.AreEqual(1_200L, replay.Usage.PeakContext);
+    }
+
+    [TestMethod]
+    public void ExportsToolOnlyTurnsFromTheJournalWithoutInventingTokenUsage()
+    {
+        var id = Guid.NewGuid();
+        var transcript = new ChatTranscript();
+        var started = new SessionRecord("tool_started", id) { CallId = "read", Tool = "read_file", ArgumentsJson = "{}" };
+        var completed = new SessionRecord("tool_completed", id) { CallId = "read", Result = "File missing", IsError = true };
+        transcript.Restore(new SessionHistoryEntry(1, started));
+        transcript.Restore(new SessionHistoryEntry(2, completed));
+
+        var report = XElement.Parse(transcript.Usage.Export());
+        var turn = report.Elements("turn").Single();
+        var tool = turn.Elements("tool").Single();
+        Assert.AreEqual(id.ToString(), (string?)turn.Attribute("id"));
+        Assert.IsNull(turn.Attribute("input"));
+        Assert.AreEqual("read_file", (string?)tool.Attribute("name"));
+        Assert.AreEqual(12, (int?)tool.Attribute("characters"));
+        Assert.AreEqual(true, (bool?)tool.Attribute("failed"));
     }
 }
