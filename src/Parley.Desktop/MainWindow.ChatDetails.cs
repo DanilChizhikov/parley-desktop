@@ -11,6 +11,8 @@ using Parley.Desktop.Chat;
 using Parley.Desktop.Chat.Panels;
 using Parley.Desktop.Chat.Presentation;
 using Avalonia;
+using Avalonia.Controls.Primitives;
+using System.Diagnostics;
 using Parley.Desktop.Infrastructure;
 using Parley.Desktop.Properties;
 using Parley.Desktop.Settings;
@@ -28,6 +30,8 @@ public sealed partial class MainWindow
 
     private (Guid Id, ChatDetailsSection Section, string State)? _renderedDetails;
     private string? _selectedAgent;
+    private PlanLimitsReported? _limitsSeen;
+    private DateTimeOffset? _limitsUpdatedAt;
     private bool _usageTurnsExpanded;
     private bool _largeResultsExpanded;
 
@@ -49,7 +53,12 @@ public sealed partial class MainWindow
             SetChatDetailsOpen(!SidePanel.IsVisible);
         };
         CloseDetailsButton.Click += (_, _) => SetChatDetailsOpen(false);
-        UsageStatusButton.Click += (_, _) => ShowDetails(ChatDetailsSection.Usage);
+        var limits = new Flyout { Placement = PlacementMode.TopEdgeAlignedRight };
+        limits.Opening += (_, _) => OpenLimits(limits);
+        UsageStatusButton.Flyout = limits;
+        var statusLimits = new Flyout { Placement = PlacementMode.TopEdgeAlignedRight };
+        statusLimits.Opening += (_, _) => OpenLimits(statusLimits);
+        AppStatusBar.LimitsButton.Flyout = statusLimits;
         ChatDetailsSearch.TextChanged += (_, _) => RenderChatDetails(Chat, force: true);
         SizeChanged += (_, args) => InteractionScroll.MaxHeight = Math.Clamp(args.NewSize.Height * 0.55, 220, 620);
     }
@@ -603,6 +612,7 @@ public sealed partial class MainWindow
         UsageStatusBar.IsVisible = usage is not null;
         if (usage is null)
         {
+            AppStatusBar.LimitsButton.IsVisible = false;
             return;
         }
 
@@ -621,6 +631,12 @@ public sealed partial class MainWindow
             ToolTip.SetTip(ContextStatusLabel, null);
         }
 
+        if (!ReferenceEquals(usage.Limits, _limitsSeen))
+        {
+            _limitsSeen = usage.Limits;
+            _limitsUpdatedAt = usage.Limits is null ? null : DateTimeOffset.Now;
+        }
+
         var limits = usage.Limits is { Unavailable: false } available ? available : null;
         var session = limits?.Session;
         var weekly = limits?.Weekly;
@@ -629,6 +645,9 @@ public sealed partial class MainWindow
         var now = DateTimeOffset.Now;
         UsageLimits.SessionFraction = LimitRemaining(session, now) / 100d;
         UsageLimits.WeeklyFraction = LimitRemaining(weekly, now) / 100d;
+        AppStatusBar.LimitsButton.IsVisible = UsageLimits.IsVisible;
+        AppStatusBar.Ring.SessionFraction = UsageLimits.SessionFraction;
+        AppStatusBar.Ring.WeeklyFraction = UsageLimits.WeeklyFraction;
         var description = UiText.Get("DetailsUsage");
         if (session is not null)
         {
@@ -640,6 +659,44 @@ public sealed partial class MainWindow
         }
 
         LineIcon.Label(UsageStatusButton, description);
+    }
+
+    private void OpenLimits(Flyout flyout)
+    {
+        var chat = Chat;
+        var usage = chat?.Transcript.Usage;
+        var updated = usage?.Limits is not null && ReferenceEquals(usage.Limits, _limitsSeen) ? _limitsUpdatedAt : null;
+        Action openUsage = () =>
+        {
+            flyout.Hide();
+            ShowDetails(ChatDetailsSection.Usage);
+        };
+        flyout.Content = LimitsPopupView.Create(usage?.Limits, (updated, chat is not null), openUsage);
+        if (chat is not null && chat.Session.Profile.Kind is BackendKind.Claude or BackendKind.Codex)
+        {
+            _ = RefreshLimitsQuietlyAsync(chat, flyout);
+        }
+    }
+
+    private async Task RefreshLimitsQuietlyAsync(ProjectChat chat, Flyout flyout)
+    {
+        try
+        {
+            await RefreshPlanLimitsAsync(chat, _lifetime.Token);
+            if (flyout.IsOpen && ReferenceEquals(chat, Chat))
+            {
+                Action openUsage = () =>
+                {
+                    flyout.Hide();
+                    ShowDetails(ChatDetailsSection.Usage);
+                };
+                flyout.Content = LimitsPopupView.Create(chat.Transcript.Usage.Limits, (_limitsUpdatedAt, false), openUsage);
+            }
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            Trace.TraceWarning($"Parley Desktop limits refresh failed: {error.Message}");
+        }
     }
 
     private async Task RefreshPlanLimitsAsync(ProjectChat chat, CancellationToken token)
