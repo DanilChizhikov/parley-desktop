@@ -66,14 +66,25 @@ internal sealed class ApprovalForm(ToolCall call)
         }
     }
 
-    private static IReadOnlyList<string> ReadOptions(JsonElement question)
+    private static IReadOnlyList<ApprovalOption> ReadOptions(JsonElement question)
     {
         if (!question.TryGetProperty("options", out var options) || options.ValueKind != JsonValueKind.Array)
         {
             return [];
         }
 
-        return options.EnumerateArray().Select(option => Property(option, "label")).OfType<string>().ToArray();
+        var choices = new List<ApprovalOption>();
+        foreach (var option in options.EnumerateArray())
+        {
+            if (Property(option, "label") is { Length: > 0 } label)
+            {
+                var description = Property(option, "description");
+                var preview = Property(option, "preview");
+                choices.Add(new ApprovalOption(label, description, preview));
+            }
+        }
+
+        return choices;
     }
 
     private static string? Property(JsonElement value, string name) =>

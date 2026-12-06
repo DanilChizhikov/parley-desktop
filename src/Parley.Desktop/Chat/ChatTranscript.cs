@@ -144,6 +144,34 @@ internal sealed class ChatTranscript
         return messages.Count == 0 ? null : string.Join("\n\n", messages);
     }
 
+    internal string[] HandoffMessages(ChatLine? through, bool responseOnly)
+    {
+        var complete = _completed.Select(turn => turn.Turn).ToHashSet();
+        var cutoff = through is null ? _lines.Count - 1 : _lines.IndexOf(through);
+        var messages = new List<string>();
+        for (var index = cutoff; index >= 0 && messages.Count < 50; index--)
+        {
+            var line = _lines[index];
+            if (!complete.Contains(line.TurnId) || line.Label is not ("SpeakerUser" or "SpeakerParley") ||
+                responseOnly && line.Label == "SpeakerUser")
+            {
+                continue;
+            }
+
+            var label = line.Label == "SpeakerUser" ? "User" : "Assistant";
+            var length = Math.Min(line.Content.Length, 12_000);
+            if (length < line.Content.Length && char.IsHighSurrogate(line.Content[length - 1]))
+            {
+                length--;
+            }
+
+            messages.Add($"{label}: {line.Content.ToString(0, length)}");
+        }
+
+        messages.Reverse();
+        return messages.ToArray();
+    }
+
     internal void BeginTurn(Guid turn, string? prompt)
     {
         _currentTurn = turn;
@@ -210,7 +238,7 @@ internal sealed class ChatTranscript
             return;
         }
 
-        var line = new ChatLine(label);
+        var line = new ChatLine(label) { TurnId = _currentTurn };
         line.Content.Append(text);
         _lines.Add(line);
         _response = null;
@@ -227,6 +255,7 @@ internal sealed class ChatTranscript
         "worktree_unavailable" => UiText.Get("WorktreeUnavailable"),
         "worktree_busy" => UiText.Get("WorktreeBusy"),
         "desktop_chat_ownership_lost" => UiText.Get("LeaseLost"),
+        "handoff_target_unavailable" => UiText.Get("HandoffTargetUnavailable"),
         null or "" => UiText.Get("TurnFailed"),
         _ => UiText.Format("TurnErrorCode", code)
     };
@@ -241,7 +270,7 @@ internal sealed class ChatTranscript
         _thinking = null;
         if (_response is null || _textTurn != turn)
         {
-            _response = new ChatLine("SpeakerParley");
+            _response = new ChatLine("SpeakerParley") { TurnId = turn };
             _lines.Add(_response);
             _textTurn = turn;
         }

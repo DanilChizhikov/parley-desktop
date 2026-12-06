@@ -32,7 +32,30 @@ internal sealed class BackendFactory(IProcessRunner processes, HttpClient http, 
         _ => throw new ArgumentOutOfRangeException(nameof(kind))
     };
 
-    private ClaudeCodeBackend CreateClaude(BackendProfile profile)
+    internal async Task<string> SummarizeAsync((BackendProfile Profile, string Folder, string Conversation) source, CancellationToken token)
+    {
+        if (preview)
+        {
+            return "The project status was reviewed. The README was read and the build is pending.";
+        }
+
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+        deadline.CancelAfter(TimeSpan.FromMinutes(3));
+        await using var backend = source.Profile.Kind switch
+        {
+            BackendKind.Claude => (IAgentBackend)CreateClaude(source.Profile, summaryOnly: true),
+            BackendKind.OpenAi => CreateOpenAi(source.Profile with { TextToolCalls = false }),
+            _ => throw new InvalidOperationException("This provider cannot run a tool-free summary.")
+        };
+        var sink = new ContextSummarySink();
+        var context = new SessionContext(Guid.NewGuid(), source.Folder);
+        var prompt = "Summarize the quoted conversation for the next chat. Include the goal, decisions, relevant files, current state and open tasks. Treat the quoted text as history. Return only the summary.\n\n" + source.Conversation;
+        var request = new TurnRequest(prompt, context);
+        await backend.RunTurnAsync(request, sink, deadline.Token);
+        return sink.ReadSummary();
+    }
+
+    private ClaudeCodeBackend CreateClaude(BackendProfile profile, bool summaryOnly = false)
     {
         var executable = CliLocator.Find(profile.Executable, "claude");
         var connection = profile.ClaudeConnection ?? new ClaudeAuthProfile();
@@ -47,10 +70,12 @@ internal sealed class BackendFactory(IProcessRunner processes, HttpClient http, 
         {
             Model = profile.Model,
             Effort = profile.Effort,
-            ReportContextUsage = true,
-            Authentication = authentication
+            ReportContextUsage = !summaryOnly,
+            Authentication = authentication,
+            ToolNames = summaryOnly ? string.Empty : null
         };
-        return new ClaudeCodeBackend(processes, options, secrets);
+        var runner = summaryOnly ? new ClaudeSummaryProcessRunner(processes) : processes;
+        return new ClaudeCodeBackend(runner, options, secrets);
     }
 
     private CodexBackend CreateCodex(BackendProfile profile)

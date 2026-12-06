@@ -10,6 +10,7 @@ using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Parley.Core;
 using Parley.Core.Mcp;
+using Parley.Desktop.Appearance;
 using Parley.Desktop.Chat;
 using Parley.Desktop.Files;
 using Parley.Desktop.Configuration;
@@ -128,23 +129,21 @@ public sealed partial class MainWindow : Window
     {
         Title = UiText.Get("AppTitle");
         WorkspaceHeading.Text = UiText.Get("AppName");
-        ProjectsHeading.Text = UiText.Get("Projects");
+        ProjectsHeading.Text = UiText.Get("Projects").ToUpperInvariant();
         var addProject = UiText.Get("AddProject");
         EmptyWorkspaceAction.Content = addProject;
-        ToolTip.SetTip(AddProjectButton, addProject);
-        AutomationProperties.SetName(AddProjectButton, addProject);
+        LineIcon.Label(AddProjectButton, addProject);
         PaletteLabel.Text = UiText.Get("SearchWorkspace");
         PaletteShortcutLabel.Text = UiText.Get(OperatingSystem.IsMacOS() ? "PaletteShortcutMac" : "PaletteShortcut");
         AutomationProperties.SetName(PaletteButton, UiText.Get("CommandPalette"));
         ToolTip.SetTip(PaletteButton, PaletteShortcutLabel.Text);
         var projectActions = UiText.Get("ProjectActions");
-        ToolTip.SetTip(ProjectActionsButton, projectActions);
-        AutomationProperties.SetName(ProjectActionsButton, projectActions);
+        LineIcon.Label(ProjectActionsButton, projectActions);
         SettingsButton.Header = UiText.Get("BackendSettings");
         PreferencesButton.Content = UiText.Get("Preferences");
         ConfigurationButton.Header = UiText.Get("ProjectConfiguration");
         var newChat = UiText.Get("NewChat");
-        NewChatButton.Content = newChat;
+        LineIcon.Label(NewChatButton, newChat);
         ChatTab.Header = UiText.Get("ChatTab");
         FilesTab.Header = UiText.Get("FilesTab");
         EmptyState.Text = UiText.Get("EmptyWorkspace");
@@ -153,9 +152,9 @@ public sealed partial class MainWindow : Window
         ReviewWorktreeButton.Content = UiText.Get("ReviewWorktree");
         AutoMergeLabel.Text = UiText.Get("AutoMergeLabel");
         RemoveWorktreeButton.Content = UiText.Get("RemoveWorktree");
-        SendButton.Content = UiText.Get("Send");
-        CancelTurnButton.Content = UiText.Get("CancelAction");
-        ForceStopButton.Content = UiText.Get("ForceStop");
+        LineIcon.Label(SendButton, UiText.Get("Send"));
+        LineIcon.Label(CancelTurnButton, UiText.Get("StopTask"));
+        LineIcon.Label(ForceStopButton, UiText.Get("ForceStop"));
         PromptInput.PlaceholderText = UiText.Get("Prompt");
         ToolTip.SetTip(ModePicker, UiText.Get("ModeHelp"));
         AutomationProperties.SetName(ModePicker, UiText.Get("Permissions"));
@@ -571,7 +570,11 @@ public sealed partial class MainWindow : Window
     private void OnShortcut(object? sender, KeyEventArgs args)
     {
         var primary = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
-        if (args.Key == Key.K && (args.KeyModifiers == primary || args.KeyModifiers == (primary | KeyModifiers.Shift)))
+        if (HandleComposerSuggestion(args))
+        {
+            args.Handled = true;
+        }
+        else if (args.Key == Key.K && (args.KeyModifiers == primary || args.KeyModifiers == (primary | KeyModifiers.Shift)))
         {
             var projectsOnly = args.KeyModifiers.HasFlag(KeyModifiers.Shift);
             RunAsync(() => ShowPaletteAsync(projectsOnly));
@@ -580,6 +583,11 @@ public sealed partial class MainWindow : Window
         else if (args.Key == Key.Escape && SettingsView.IsVisible && !_working)
         {
             CloseSettings();
+            args.Handled = true;
+        }
+        else if (args.Key == Key.Escape && ChatDetailsLayout.IsPaneOpen && WorkspaceView.IsVisible)
+        {
+            SetChatDetailsOpen(false);
             args.Handled = true;
         }
         else if ((args.Key == Key.N || args.Key == Key.T) && args.KeyModifiers == primary && WorkspaceView.IsVisible)
@@ -965,6 +973,8 @@ public sealed partial class MainWindow : Window
             RenderRow(project, row);
         }
 
+        TrackTabStatus(chat);
+
         UpdateRestartAvailability();
         if (ReferenceEquals(chat, Chat))
         {
@@ -1068,7 +1078,7 @@ public sealed partial class MainWindow : Window
     {
         if (chat.Approval is { } approval)
         {
-            ComposerSuggestionsPanel.IsVisible = false;
+            HideComposerSuggestions();
             InteractionCard.IsVisible = true;
             if (!ReferenceEquals(approval, _shownApproval))
             {
@@ -1140,10 +1150,12 @@ public sealed partial class MainWindow : Window
         }
 
         var limit = Math.Min(lines.Count, _shownLines + 128);
+        var chat = Chat;
         for (var index = _shownLines; index < limit; index++)
         {
             var line = lines[index];
-            Messages.Children.Add(new ChatMessageView(line));
+            var view = new ChatMessageView(line, chat is null ? null : cutoff => RunAsync(() => ShowContextHandoffAsync(chat, cutoff)));
+            Messages.Children.Add(view);
         }
 
         _shownLines = limit;

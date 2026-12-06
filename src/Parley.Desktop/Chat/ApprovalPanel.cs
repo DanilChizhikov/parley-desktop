@@ -1,7 +1,9 @@
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Media;
 using Parley.Core;
 using Parley.Desktop.Properties;
+using System.Text.Json;
 
 namespace Parley.Desktop.Chat;
 
@@ -22,8 +24,7 @@ internal sealed class ApprovalPanel : StackPanel
         if (questions.Count == 0)
         {
             var detail = ApprovalText(call);
-            var detailBox = new TextBox { Text = detail, IsReadOnly = true, TextWrapping = TextWrapping.Wrap, MaxHeight = 104 };
-            Children.Add(detailBox);
+            Children.Add(detail);
         }
 
         for (var index = 0; index < questions.Count; index++)
@@ -64,7 +65,7 @@ internal sealed class ApprovalPanel : StackPanel
     {
         var promptBlock = new TextBlock { Text = question.Prompt, TextWrapping = TextWrapping.Wrap };
         Children.Add(promptBlock);
-        if (question.Options.Count == 0)
+        if (question.Choices.Count == 0)
         {
             var text = new TextBox { PlaceholderText = UiText.Get("AnswerPrompt") };
             Children.Add(text);
@@ -73,29 +74,44 @@ internal sealed class ApprovalPanel : StackPanel
         }
 
         var other = new TextBox { PlaceholderText = UiText.Get("OtherAnswer") };
-        if (!question.Multiple)
+        var choices = new List<(ToggleButton Button, string Label)>();
+        var group = Guid.NewGuid().ToString("N");
+        for (var index = 0; index < question.Choices.Count; index++)
         {
-            var options = new ComboBox { ItemsSource = question.Options, PlaceholderText = UiText.Get("AnswerPrompt") };
-            Children.Add(options);
-            Children.Add(other);
-            _answers.Add((question.Id, () => !string.IsNullOrWhiteSpace(other.Text) ? [other.Text.Trim()] :
-                options.SelectedItem is string selected ? [selected] : []));
-            return;
-        }
+            var option = question.Choices[index];
+            ToggleButton choice = question.Multiple ? new CheckBox() : new RadioButton { GroupName = group };
+            var label = new TextBlock { Text = option.Label, TextWrapping = TextWrapping.Wrap };
+            var content = new StackPanel { Spacing = 2, Children = { label } };
+            if (!string.IsNullOrWhiteSpace(option.Description))
+            {
+                var description = new TextBlock { Text = option.Description, TextWrapping = TextWrapping.Wrap };
+                description.Classes.Add("muted");
+                content.Children.Add(description);
+            }
 
-        var choices = new List<CheckBox>();
-        for (var index = 0; index < question.Options.Count; index++)
-        {
-            var choice = new CheckBox { Content = question.Options[index] };
-            Children.Add(choice);
-            choices.Add(choice);
+            choice.Content = content;
+            var row = new StackPanel { Spacing = 4, Children = { choice } };
+            if (!string.IsNullOrWhiteSpace(option.Preview))
+            {
+                var preview = ChatMarkdown.Render(option.Preview);
+                row.Children.Add(new Expander { Header = UiText.Get("PreviewAnswer"), Content = preview });
+            }
+
+            Children.Add(row);
+            choices.Add((choice, option.Label));
         }
 
         Children.Add(other);
         _answers.Add((question.Id, () =>
         {
-            var selected = choices.Where(choice => choice.IsChecked == true).Select(choice => (string)choice.Content!);
-            return string.IsNullOrWhiteSpace(other.Text) ? selected.ToArray() : selected.Append(other.Text.Trim()).ToArray();
+            var selected = choices.Where(choice => choice.Button.IsChecked == true).Select(choice => choice.Label);
+            if (string.IsNullOrWhiteSpace(other.Text))
+            {
+                return selected.ToArray();
+            }
+
+            var custom = other.Text.Trim();
+            return question.Multiple ? selected.Append(custom).ToArray() : [custom];
         }));
     }
 
@@ -120,24 +136,39 @@ internal sealed class ApprovalPanel : StackPanel
         IsEnabled = false;
     }
 
-    private static string ApprovalText(ToolCall call)
+    private static Control ApprovalText(ToolCall call)
     {
-        if (call.IsPlanReview)
+        try
         {
-            try
+            using var payload = JsonDocument.Parse(call.ArgumentsJson);
+            var root = payload.RootElement;
+            if (root.ValueKind == JsonValueKind.Object)
             {
-                using var payload = System.Text.Json.JsonDocument.Parse(call.ArgumentsJson);
-                if (payload.RootElement.TryGetProperty("plan", out var plan) &&
-                    plan.ValueKind == System.Text.Json.JsonValueKind.String && plan.GetString() is { } text)
+                if (call.IsPlanReview && ReadString(root, "plan") is { } plan)
                 {
-                    return text;
+                    return ChatMarkdown.Render(plan);
+                }
+
+                var diff = ReadString(root, "patch") ?? ReadString(root, "diff");
+                var command = ReadString(root, "command") ?? ReadString(root, "cmd");
+                if ((diff ?? command) is { } preview)
+                {
+                    var content = ChatMarkdown.RenderCode(preview, diff is not null);
+                    var arguments = ChatMarkdown.RenderCode(call.ArgumentsJson, false, "JSON");
+                    var raw = new Expander { Header = UiText.Get("ToolArguments"), Content = arguments };
+                    return new StackPanel { Spacing = 5, Children = { content, raw } };
                 }
             }
-            catch (System.Text.Json.JsonException)
-            {
-            }
+        }
+        catch (JsonException)
+        {
         }
 
-        return call.ArgumentsJson;
+        return ChatMarkdown.RenderCode(call.ArgumentsJson, false, "JSON");
+    }
+
+    private static string? ReadString(JsonElement root, string key)
+    {
+        return root.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
     }
 }

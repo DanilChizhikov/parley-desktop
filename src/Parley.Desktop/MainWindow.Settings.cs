@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Platform.Storage;
 using Parley.Core;
+using Parley.Desktop.Appearance;
 using Parley.Desktop.Chat;
 using Parley.Desktop.Configuration;
 using Parley.Desktop.Properties;
@@ -22,7 +23,7 @@ public sealed partial class MainWindow
     private void BindSettings()
     {
         SettingsHeading.Text = UiText.Get("Preferences");
-        CloseSettingsButton.Content = "‹ " + UiText.Get("BackToWorkspace");
+        LineIcon.Label(CloseSettingsButton, UiText.Get("BackToWorkspace"));
         CloseSettingsButton.Click += (_, _) => CloseSettings();
         SettingsCategories.ItemsSource = Categories.Select(category => UiText.Get("Settings" + category)).ToArray();
         SettingsCategories.SelectionChanged += (_, _) =>

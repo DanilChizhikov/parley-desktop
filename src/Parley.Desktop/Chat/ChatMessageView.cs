@@ -1,6 +1,8 @@
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Input.Platform;
+using Parley.Desktop.Properties;
 
 namespace Parley.Desktop.Chat;
 
@@ -12,7 +14,7 @@ internal sealed class ChatMessageView : Border
     private int _length = -1;
     private bool _failed;
 
-    internal ChatMessageView(ChatLine line)
+    internal ChatMessageView(ChatLine line, Action<ChatLine>? handoff = null)
     {
         _line = line;
         _title = new TextBlock { Text = line.Title, FontWeight = FontWeight.SemiBold };
@@ -20,17 +22,37 @@ internal sealed class ChatMessageView : Border
         var collapsed = line.Label is "SpeakerThinking" or "SpeakerTool";
         if (collapsed)
         {
-            Child = new Expander { Header = _title, Content = _body, HorizontalAlignment = HorizontalAlignment.Stretch };
-            Classes.Add("inset");
+            var activity = new Expander { Header = _title, Content = _body, HorizontalAlignment = HorizontalAlignment.Stretch };
+            activity.Classes.Add("chat-activity");
+            Child = activity;
         }
         else
         {
             Child = new StackPanel { Spacing = 5, Children = { _title, _body } };
         }
 
+        if (line.Label is "SpeakerUser" or "SpeakerParley")
+        {
+            var copy = new MenuItem { Header = UiText.Get("CopyMessage") };
+            copy.Click += async (_, _) =>
+            {
+                if (TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
+                {
+                    await clipboard.SetTextAsync(line.Content.ToString());
+                }
+            };
+            ContextMenu = new ContextMenu { Items = { copy } };
+            if (handoff is not null)
+            {
+                var transfer = new MenuItem { Header = UiText.Get("SendContextThroughMessage") };
+                transfer.Click += (_, _) => handoff(line);
+                ContextMenu.Items.Add(transfer);
+            }
+        }
+
         if (line.Label == "SpeakerUser")
         {
-            Classes.Add("inset");
+            Classes.Add("chat-user");
             HorizontalAlignment = HorizontalAlignment.Right;
             MaxWidth = 608;
         }

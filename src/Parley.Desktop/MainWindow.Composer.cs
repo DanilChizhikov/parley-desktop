@@ -3,8 +3,12 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Parley.Core;
+using Parley.Desktop.Appearance;
 using Parley.Desktop.Chat;
 using Parley.Desktop.Files;
 using Parley.Desktop.Infrastructure;
@@ -27,6 +31,7 @@ public sealed partial class MainWindow
     private CancellationTokenSource? _suggestionsCancellation;
     private CancellationTokenSource? _draftSaveCancellation;
     private Task _draftSave = Task.CompletedTask;
+    private int _highlightedSuggestion = -1;
 
     private (string Root, Guid? Session) ComposerScope => (Project?.Root ?? string.Empty, Project?.SelectedSession);
     private IReadOnlyList<ChatAttachment> ComposerAttachments =>
@@ -56,8 +61,16 @@ public sealed partial class MainWindow
         AutomationProperties.SetName(ProviderPicker, UiText.Get("SelectProvider"));
         AutomationProperties.SetName(ModelPicker, UiText.Get("ChooseModel"));
         AutomationProperties.SetName(EffortPicker, UiText.Get("ReasoningEffort"));
-        AutomationProperties.SetName(AttachButton, UiText.Get("AttachFiles"));
-        ToolTip.SetTip(AttachButton, UiText.Get("AttachFiles"));
+        LineIcon.Label(AttachButton, UiText.Get("AttachFiles"));
+        LineIcon.Label(ComposerOptionsButton, UiText.Get("ComposerOptions"));
+        LineIcon.Label(RemovePreparedContext, UiText.Get("RemovePreparedContext"));
+        RemovePreparedContext.Click += (_, _) =>
+        {
+            if (Chat is { } chat)
+            {
+                RunAsync(() => chat.SetPendingContextAsync(null, _lifetime.Token));
+            }
+        };
         ComposerSettingsItem.Header = UiText.Get("ConfigureProvider");
         RefreshModelsItem.Header = UiText.Get("RefreshModels");
         ManualModelItem.Header = UiText.Get("ManualModel");
@@ -162,8 +175,7 @@ public sealed partial class MainWindow
         if (_shownComposer != scope || !ReferenceEquals(chat, _shownChat))
         {
             ManualModelPanel.IsVisible = false;
-            ComposerSuggestionsPanel.IsVisible = false;
-            _suggestionsCancellation?.Cancel();
+            HideComposerSuggestions();
             RememberDraft(_shownComposer, PromptInput.Text);
             _shownComposer = scope;
             _shownChat = chat;
@@ -239,11 +251,17 @@ public sealed partial class MainWindow
         AttachButton.IsEnabled = editable;
         PromptInput.IsEnabled = editable;
         SendButton.IsEnabled = editable;
-        SendButton.Content = chat?.IsRunning == true ? UiText.Get("QueueMessage") : UiText.Get("Send");
+        LineIcon.Label(SendButton, UiText.Get(chat?.IsRunning == true ? "QueueMessage" : "Send"));
         CancelTurnButton.IsVisible = chat?.IsRunning == true;
         ForceStopButton.IsVisible = chat?.IsRunning == true;
-        CancelTurnButton.Content = chat is { QueuedCount: > 0 }
-            ? UiText.Format("CancelQueued", chat.QueuedCount) : UiText.Get("CancelAction");
+        var stopLabel = chat is { QueuedCount: > 0 }
+            ? UiText.Format("CancelQueued", chat.QueuedCount) : UiText.Get("StopTask");
+        LineIcon.Label(CancelTurnButton, stopLabel);
+        var context = chat?.Session.PendingContext;
+        PreparedContextBar.IsVisible = context is { Length: > 0 };
+        PreparedContextLabel.Text = context is null ? null : UiText.Format("PreparedContext", (context.Length + 3) / 4);
+        RemovePreparedContext.IsEnabled = editable && chat?.IsRunning == false;
+        RenderUsageStatus(chat?.Transcript.Usage);
         RenderAttachments();
     }
 
@@ -409,8 +427,7 @@ public sealed partial class MainWindow
 
     private async Task RefreshSuggestionsAsync()
     {
-        _suggestionsCancellation?.Cancel();
-        ComposerSuggestionsPanel.IsVisible = false;
+        HideComposerSuggestions();
         if (Project is not { } project || Chat?.Approval is not null || PromptInput.Text is not { Length: > 0 } text)
         {
             return;
@@ -434,7 +451,7 @@ public sealed partial class MainWindow
         try
         {
             var token = cancellation.Token;
-            IEnumerable<string> entries;
+            IEnumerable<(string Value, string? Description)> entries;
             if (word[0] == '@')
             {
                 var fragment = word[1..];
@@ -444,24 +461,25 @@ public sealed partial class MainWindow
                 var files = new ProjectFiles(Chat?.WorkingDirectory ?? project.Root);
                 var children = await files.ListAsync(directory, token);
                 entries = children.Where(file => file.Name.StartsWith(filter, StringComparison.OrdinalIgnoreCase))
-                    .Select(file => "@" + file.RelativePath.Replace('\\', '/') + (file.IsDirectory ? "/" : string.Empty));
+                    .Select(file => ("@" + file.RelativePath.Replace('\\', '/') + (file.IsDirectory ? "/" : string.Empty), (string?)null));
             }
             else
             {
                 var configuration = Chat?.Configuration ?? await _configurations.LoadAsync(project.Root, token);
                 var disabled = Chat?.Session.Options.DisabledSkills ?? [];
                 var commands = configuration.Skills.Skills.Where(skill => !disabled.Contains(skill.Name, StringComparer.Ordinal))
-                    .Select(skill => "/" + skill.Name).Prepend("/clear");
+                    .Select(skill => (Value: "/" + skill.Name, Description: (string?)skill.Description))
+                    .Prepend((Value: "/clear", Description: (string?)UiText.Get("ClearCommandDescription")));
                 if (ComposerProfile.Kind == BackendKind.OpenAi)
                 {
-                    commands = commands.Prepend("/compact");
+                    commands = commands.Prepend((Value: "/compact", Description: (string?)UiText.Get("CompactCommandDescription")));
                 }
 
-                entries = commands.Where(command => command.StartsWith(word, StringComparison.OrdinalIgnoreCase));
+                entries = commands.Where(command => command.Value.StartsWith(word, StringComparison.OrdinalIgnoreCase));
             }
 
             token.ThrowIfCancellationRequested();
-            if (PromptInput.Text != text)
+            if (PromptInput.Text != text || PromptInput.CaretIndex != caret)
             {
                 return;
             }
@@ -469,15 +487,31 @@ public sealed partial class MainWindow
             ComposerSuggestions.Children.Clear();
             foreach (var suggestion in entries.Take(8))
             {
-                var button = new Button { Content = suggestion, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch };
+                var title = new TextBlock { Text = suggestion.Value, TextTrimming = TextTrimming.CharacterEllipsis };
+                var content = new StackPanel { Spacing = 2, Children = { title } };
+                if (!string.IsNullOrWhiteSpace(suggestion.Description))
+                {
+                    var description = new TextBlock { Text = suggestion.Description, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis };
+                    description.Classes.Add("muted");
+                    content.Children.Add(description);
+                }
+
+                var button = new Button { Content = content, Focusable = false, HorizontalContentAlignment = HorizontalAlignment.Stretch };
                 button.Classes.Add("quiet");
+                button.Classes.Add("navigation");
                 button.Click += (_, _) =>
                 {
-                    var suffix = suggestion.EndsWith('/') ? string.Empty : " ";
-                    PromptInput.Text = text[..start] + suggestion + suffix + text[caret..];
-                    PromptInput.CaretIndex = start + suggestion.Length + suffix.Length;
+                    if (PromptInput.Text != text)
+                    {
+                        HideComposerSuggestions();
+                        return;
+                    }
+
+                    var suffix = suggestion.Value.EndsWith('/') ? string.Empty : " ";
+                    PromptInput.Text = text[..start] + suggestion.Value + suffix + text[caret..];
+                    PromptInput.CaretIndex = start + suggestion.Value.Length + suffix.Length;
                     PromptInput.Focus();
-                    ComposerSuggestionsPanel.IsVisible = false;
+                    _ = RefreshSuggestionsAsync();
                 };
                 ComposerSuggestions.Children.Add(button);
             }
@@ -493,6 +527,49 @@ public sealed partial class MainWindow
             {
                 _suggestionsCancellation = null;
             }
+        }
+    }
+
+    private void HideComposerSuggestions()
+    {
+        _suggestionsCancellation?.Cancel();
+        _highlightedSuggestion = -1;
+        ComposerSuggestionsPanel.IsVisible = false;
+    }
+
+    private bool HandleComposerSuggestion(KeyEventArgs args)
+    {
+        var suggestions = ComposerSuggestions.Children;
+        if (!PromptInput.IsFocused || !ComposerSuggestionsPanel.IsVisible || suggestions.Count == 0 ||
+            args.KeyModifiers != KeyModifiers.None)
+        {
+            return false;
+        }
+
+        switch (args.Key)
+        {
+            case Key.Escape:
+                HideComposerSuggestions();
+                return true;
+            case Key.Enter when _highlightedSuggestion >= 0:
+                suggestions[_highlightedSuggestion].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                return true;
+            case Key.Down:
+            case Key.Up:
+                if (_highlightedSuggestion >= 0)
+                {
+                    suggestions[_highlightedSuggestion].Classes.Remove("selected");
+                }
+
+                var direction = args.Key == Key.Down ? 1 : -1;
+                var current = _highlightedSuggestion < 0 && direction < 0 ? 0 : _highlightedSuggestion;
+                _highlightedSuggestion = (current + suggestions.Count + direction) % suggestions.Count;
+                var selected = suggestions[_highlightedSuggestion];
+                selected.Classes.Add("selected");
+                selected.BringIntoView();
+                return true;
+            default:
+                return false;
         }
     }
 
@@ -568,8 +645,11 @@ public sealed partial class MainWindow
         for (var index = 0; index < attachments.Count; index++)
         {
             var attachment = attachments[index];
-            var button = new Button { Content = attachment.Name + " ×" };
-            AutomationProperties.SetName(button, UiText.Format("RemoveAttachment", attachment.Name));
+            var text = new TextBlock { Text = attachment.Name, MaxWidth = 180, TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis };
+            var icon = new LineIcon { Data = IconGeometry.Close, Width = 12, Height = 12 };
+            var content = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 5, Children = { text, icon } };
+            var button = new Button { Content = content };
+            LineIcon.Label(button, UiText.Format("RemoveAttachment", attachment.Name));
             button.Click += (_, _) =>
             {
                 if (_attachments.TryGetValue(scope, out var current))

@@ -1,12 +1,16 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
+using Avalonia.Input.Platform;
+using Avalonia.Layout;
 using Avalonia.Media;
 using Markdig;
 using Markdig.Extensions.Tables;
 using Markdig.Extensions.TaskLists;
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
+using Parley.Desktop.Appearance;
+using Parley.Desktop.Properties;
 
 namespace Parley.Desktop.Chat;
 
@@ -24,7 +28,7 @@ internal static class ChatMarkdown
     }
 
     internal static SelectableTextBlock Plain(string? text = null) =>
-        new() { Text = text, TextWrapping = TextWrapping.Wrap, FontSize = 14, LineHeight = 21 };
+        new() { Text = text, TextWrapping = TextWrapping.Wrap, FontSize = 13, LineHeight = 20 };
 
     private static void AddBlocks(ContainerBlock blocks, StackPanel panel)
     {
@@ -36,7 +40,8 @@ internal static class ChatMarkdown
                 case CodeBlock code:
                     var source = code.Lines.ToString();
                     var diff = code is FencedCodeBlock { Info: "diff" or "patch" };
-                    panel.Children.Add(RenderCode(source, diff));
+                    var language = (code as FencedCodeBlock)?.Info;
+                    panel.Children.Add(RenderCode(source, diff, language));
                     break;
                 case Table table:
                     panel.Children.Add(RenderTable(table));
@@ -74,10 +79,12 @@ internal static class ChatMarkdown
         }
     }
 
-    internal static Control RenderCode(string source, bool diff)
+    internal static Control RenderCode(string source, bool diff, string? language = null)
     {
         var code = Plain();
         code.FontFamily = FontFamily.Parse("monospace");
+        code.FontSize = 12;
+        code.LineHeight = 18;
         if (diff)
         {
             var lines = source.Split('\n');
@@ -104,7 +111,26 @@ internal static class ChatMarkdown
             code.Text = source;
         }
 
-        var card = new Border { Child = code, Padding = new Thickness(9, 6) };
+        var copyIcon = new LineIcon { Data = IconGeometry.Copy, Width = 13, Height = 13 };
+        var copy = new Button { Content = copyIcon };
+        copy.Classes.Add("quiet");
+        copy.Classes.Add("icon");
+        LineIcon.Label(copy, UiText.Get("CopyCode"));
+        copy.Click += async (_, _) =>
+        {
+            if (TopLevel.GetTopLevel(copy)?.Clipboard is { } clipboard)
+            {
+                await clipboard.SetTextAsync(source);
+                copyIcon.Data = IconGeometry.Check;
+                LineIcon.Label(copy, UiText.Get("CopiedCode"));
+            }
+        };
+        var name = new TextBlock { Text = string.IsNullOrWhiteSpace(language) ? UiText.Get(diff ? "DiffCode" : "CodeBlock") : language, VerticalAlignment = VerticalAlignment.Center };
+        name.Classes.Add("caption");
+        Grid.SetColumn(copy, 1);
+        var header = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Children = { name, copy } };
+        var content = new StackPanel { Spacing = 2, Children = { header, code } };
+        var card = new Border { Child = content, Padding = new Thickness(10, 3, 6, 9) };
         card.Classes.Add("inset");
         return card;
     }

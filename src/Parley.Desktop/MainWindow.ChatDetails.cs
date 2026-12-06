@@ -3,8 +3,10 @@ using Avalonia.Controls;
 using Avalonia.Input.Platform;
 using Avalonia.Layout;
 using Avalonia.Platform.Storage;
+using System.Globalization;
 using Parley.Core;
 using Parley.Core.Mcp;
+using Parley.Desktop.Appearance;
 using Parley.Desktop.Chat;
 using Parley.Desktop.Infrastructure;
 using Parley.Desktop.Properties;
@@ -25,22 +27,36 @@ public sealed partial class MainWindow
 
     private void BindChatDetails()
     {
-        ChatDetailsButton.Content = UiText.Get("ChatDetails");
-        AutomationProperties.SetName(CloseDetailsButton, UiText.Get("CloseDetails"));
+        LineIcon.Label(ChatDetailsButton, UiText.Get("ChatDetails"));
+        LineIcon.Label(CloseDetailsButton, UiText.Get("CloseDetails"));
         DetailsSectionPicker.ItemsSource = DetailsSections.Select(section => UiText.Get("Details" + section)).ToArray();
         DetailsSectionPicker.SelectedIndex = 0;
         ChatDetailsSearch.PlaceholderText = UiText.Get("FilterItems");
         ChatDetailsButton.Click += (_, _) =>
         {
             ProjectPane.SelectedItem = ChatTab;
-            ChatDetailsLayout.IsPaneOpen = !ChatDetailsLayout.IsPaneOpen;
-            RenderChatDetails(Chat, force: true);
+            SetChatDetailsOpen(!ChatDetailsLayout.IsPaneOpen);
         };
-        CloseDetailsButton.Click += (_, _) => ChatDetailsLayout.IsPaneOpen = false;
+        CloseDetailsButton.Click += (_, _) => SetChatDetailsOpen(false);
+        UsageStatusButton.Click += (_, _) =>
+        {
+            DetailsSectionPicker.SelectedIndex = Array.IndexOf(DetailsSections, ChatDetailsSection.Usage);
+            SetChatDetailsOpen(true);
+        };
         DetailsSectionPicker.SelectionChanged += (_, _) => RenderChatDetails(Chat, force: true);
         ChatDetailsSearch.TextChanged += (_, _) => RenderChatDetails(Chat, force: true);
-        SizeChanged += (_, args) => ChatDetailsLayout.DisplayMode = args.NewSize.Width < 1000
-            ? SplitViewDisplayMode.Overlay : SplitViewDisplayMode.Inline;
+        SizeChanged += (_, args) =>
+        {
+            ChatDetailsLayout.DisplayMode = args.NewSize.Width < 1000 ? SplitViewDisplayMode.Overlay : SplitViewDisplayMode.Inline;
+            InteractionScroll.MaxHeight = Math.Clamp(args.NewSize.Height * 0.36, 160, 380);
+        };
+    }
+
+    private void SetChatDetailsOpen(bool open)
+    {
+        ChatDetailsLayout.IsPaneOpen = open;
+        ChatDetailsButton.Classes.Set("selected", open);
+        RenderChatDetails(Chat, force: true);
     }
 
     private void RenderChatDetails(ProjectChat? chat, bool force = false)
@@ -221,6 +237,17 @@ public sealed partial class MainWindow
             AddLimit("WeeklyLimit", limits.Weekly);
         }
 
+        if (Chat is { } chat && ComposerProfile.Kind is BackendKind.Claude or BackendKind.Codex)
+        {
+            controls.Add(DetailButton("RefreshLimits", () => RunAsync(async () =>
+            {
+                var fetched = await _backend.ReadLimitsAsync(ComposerProfile, chat.WorkingDirectory, _lifetime.Token);
+                usage.Limits = fetched;
+                RenderUsageStatus(usage);
+                RenderChatDetails(chat, force: true);
+            })));
+        }
+
         controls.Add(DetailButton("CopyUsage", () => RunAsync(async () =>
         {
             if (Clipboard is { } clipboard)
@@ -229,6 +256,35 @@ public sealed partial class MainWindow
             }
         })));
         controls.Add(DetailButton("ExportUsage", () => RunAsync(() => ExportUsageAsync(usage))));
+    }
+
+    private void RenderUsageStatus(ChatUsage? usage)
+    {
+        UsageStatusBar.IsVisible = usage is not null;
+        if (usage is null)
+        {
+            return;
+        }
+
+        if (usage.Context is { WindowTokens: > 0 } context)
+        {
+            var remaining = Math.Clamp(context.WindowTokens - context.UsedTokens, 0, context.WindowTokens);
+            var percentage = 100d * remaining / context.WindowTokens;
+            var status = UiText.Get("ContextRemaining");
+            var used = UiText.Get("ContextUsed");
+            ContextStatusLabel.Text = string.Format(CultureInfo.CurrentCulture, status, percentage, remaining, context.WindowTokens);
+            ToolTip.SetTip(ContextStatusLabel, string.Format(CultureInfo.CurrentCulture, used, context.UsedTokens, context.WindowTokens));
+        }
+        else
+        {
+            ContextStatusLabel.Text = null;
+            ToolTip.SetTip(ContextStatusLabel, null);
+        }
+
+        var sessionLimit = usage.Limits is { Unavailable: false } limits ? limits.Session : null;
+        UsageStatusButton.Content = sessionLimit is null ? UiText.Get("DetailsUsage") :
+            UiText.Format("LimitRemaining", Math.Clamp(100 - sessionLimit.UsedPercent, 0, 100));
+        AutomationProperties.SetName(UsageStatusButton, UiText.Get("DetailsUsage"));
     }
 
     private void AddLimit(string name, PlanLimitWindow? limit)
@@ -338,13 +394,13 @@ public sealed partial class MainWindow
             controls.Add(button);
         }
 
-        controls.Add(DetailButton("SendContext", () => RunAsync(() => CreateRelatedChatAsync(chat, null))));
+        controls.Add(DetailButton("SendContext", () => RunAsync(() => ShowContextHandoffAsync(chat))));
         controls.Add(DetailButton("StartOrchestrator", () => RunAsync(() => CreateRelatedChatAsync(chat, "StartOrchestrator"))));
         controls.Add(DetailButton("StartWorker", () => RunAsync(() => CreateRelatedChatAsync(chat, "StartWorker"))));
         controls.Add(DetailButton("StartReviewer", () => RunAsync(() => CreateRelatedChatAsync(chat, "StartReviewer"))));
         if (chat.Session.ParentChat is { } parent && chat.Transcript.Context() is not null)
         {
-            controls.Add(DetailButton("ReturnResult", () => RunAsync(() => ReturnResultAsync(chat, parent))));
+            controls.Add(DetailButton("ReturnResult", () => RunAsync(() => ShowContextHandoffAsync(chat, parent: parent))));
         }
 
         if (chat.Session.Role == "orchestrator" && sessions.Any(session =>
@@ -454,33 +510,6 @@ public sealed partial class MainWindow
                 OnChatChanged(parent);
             }
         }
-    }
-
-    private async Task ReturnResultAsync(ProjectChat child, Guid parentId)
-    {
-        var context = child.Transcript.Context();
-        if (context is null || _workspace.Find(child.Root) is not { } project)
-        {
-            return;
-        }
-
-        var target = project.Sessions.FirstOrDefault(session => session.Id == parentId);
-        if (target is null)
-        {
-            return;
-        }
-
-        var title = UiText.Get("ReturnResult");
-        var consent = await ChoiceDialog.ShowAsync(this, (title, context), UiText.Get("Approve"), UiText.Get("CancelAction"));
-        if (consent != 0)
-        {
-            return;
-        }
-
-        var selection = (child.Root, target, child.Configuration);
-        await OpenSelectedChatAsync(selection, _lifetime.Token);
-        var request = "Review this reported result from the child chat and continue the task.\n\n" + context;
-        _chats.Find(parentId)?.Start(request, _lifetime.Token);
     }
 
     private async Task UpdateOptionsAsync(ProjectChat chat, ChatOptions options)

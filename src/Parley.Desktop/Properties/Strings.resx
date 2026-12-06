@@ -199,6 +199,41 @@
   <data name="ManualModel" xml:space="preserve"><value>Enter model ID</value></data>
   <data name="ModelCatalogUnavailable" xml:space="preserve"><value>Model catalog unavailable. Enter a model ID or check provider settings.</value></data>
   <data name="ChatLanding" xml:space="preserve"><value>Start a conversation in this project</value></data>
+  <data name="ComposerOptions" xml:space="preserve"><value>Composer options</value></data>
+  <data name="HandoffTarget" xml:space="preserve"><value>Target chat</value></data>
+  <data name="HandoffNewChat" xml:space="preserve"><value>New chat</value></data>
+  <data name="HandoffNewProfile" xml:space="preserve"><value>New chat provider</value></data>
+  <data name="HandoffTargetUnavailable" xml:space="preserve"><value>The target chat is busy or read-only.</value></data>
+  <data name="HandoffFormat" xml:space="preserve"><value>Context format</value></data>
+  <data name="HandoffRecent" xml:space="preserve"><value>Recent messages</value></data>
+  <data name="HandoffCount" xml:space="preserve"><value>Maximum messages</value></data>
+  <data name="HandoffSummary" xml:space="preserve"><value>AI summary</value></data>
+  <data name="HandoffSummaryProfile" xml:space="preserve"><value>Summary provider</value></data>
+  <data name="HandoffPreview" xml:space="preserve"><value>Context preview</value></data>
+  <data name="HandoffSize" xml:space="preserve"><value>{0:N0} characters · ≈{1:N0} tokens</value></data>
+  <data name="HandoffReplace" xml:space="preserve"><value>{0:N0} characters · ≈{1:N0} tokens · Replaces the prepared context</value></data>
+  <data name="PrepareHandoff" xml:space="preserve"><value>Attach to next message</value></data>
+  <data name="GenerateSummary" xml:space="preserve"><value>Generate summary</value></data>
+  <data name="GeneratingSummary" xml:space="preserve"><value>Generating summary…</value></data>
+  <data name="HandoffSummaryFailed" xml:space="preserve"><value>Could not generate a summary. Check the provider or choose recent messages.</value></data>
+  <data name="HandoffNoMessages" xml:space="preserve"><value>This chat has no completed messages to transfer.</value></data>
+  <data name="HandoffParentClosed" xml:space="preserve"><value>Open the parent chat from history before returning the result.</value></data>
+  <data name="PreparedContext" xml:space="preserve"><value>Context attached · ≈{0:N0} tokens</value></data>
+  <data name="RemovePreparedContext" xml:space="preserve"><value>Remove attached context</value></data>
+  <data name="ContextRemaining" xml:space="preserve"><value>{0:N0}% context left · {1:N0} / {2:N0}</value></data>
+  <data name="ContextUsed" xml:space="preserve"><value>{0:N0} of {1:N0} context tokens used</value></data>
+  <data name="LimitRemaining" xml:space="preserve"><value>Usage · {0:N0}% left</value></data>
+  <data name="RefreshLimits" xml:space="preserve"><value>Refresh plan limits</value></data>
+  <data name="CopyMessage" xml:space="preserve"><value>Copy message</value></data>
+  <data name="SendContextThroughMessage" xml:space="preserve"><value>Send context through this message</value></data>
+  <data name="CopyCode" xml:space="preserve"><value>Copy code</value></data>
+  <data name="CopiedCode" xml:space="preserve"><value>Copied</value></data>
+  <data name="DiffCode" xml:space="preserve"><value>Diff</value></data>
+  <data name="CodeBlock" xml:space="preserve"><value>Code</value></data>
+  <data name="PreviewAnswer" xml:space="preserve"><value>Preview option</value></data>
+  <data name="ToolArguments" xml:space="preserve"><value>Tool arguments</value></data>
+  <data name="ClearCommandDescription" xml:space="preserve"><value>Start a new chat</value></data>
+  <data name="CompactCommandDescription" xml:space="preserve"><value>Summarize this chat to free up context</value></data>
   <data name="ProviderSwitched" xml:space="preserve"><value>Switched to {0}</value></data>
   <data name="HandoffContext" xml:space="preserve"><value>Recent conversation context from the previous provider</value></data>
   <data name="OpenAiConfigure" xml:space="preserve"><value>Configure the API endpoint in Providers or choose a different provider.</value></data>
@@ -277,6 +312,8 @@
   <data name="OtherAnswer" xml:space="preserve"><value>Other answer</value></data>
   <data name="InterruptedTurn" xml:space="preserve"><value>This request ended before completion. Review its last action before continuing.</value></data>
   <data name="CloseSessionTab" xml:space="preserve"><value>Close {0}</value></data>
+  <data name="CloseOtherTabs" xml:space="preserve"><value>Close other tabs</value></data>
+  <data name="UnreadReply" xml:space="preserve"><value>Unread reply</value></data>
   <data name="CloseRunningChat" xml:space="preserve"><value>Close running chat?</value></data>
   <data name="CloseRunningChatMessage" xml:space="preserve"><value>The active request will stop and queued requests will be removed.</value></data>
   <data name="StartOrchestrator" xml:space="preserve"><value>New orchestrator chat</value></data>

@@ -1,27 +1,31 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:files="using:Parley.Desktop.Files"
+        xmlns:ui="using:Parley.Desktop.Appearance"
         x:Class="Parley.Desktop.MainWindow"
         Width="1100" Height="740" MinWidth="700" MinHeight="520">
   <Grid>
-  <Grid x:Name="WorkspaceView" ColumnDefinitions="220,*">
-    <Border Padding="10,14,10,10" BorderThickness="0,0,1,0"
-            Background="{DynamicResource ParleySidebarBrush}" BorderBrush="{DynamicResource ParleyBorderBrush}">
-      <Grid RowDefinitions="Auto,Auto,Auto,*,Auto" RowSpacing="8">
-        <TextBlock x:Name="WorkspaceHeading" FontSize="19" FontWeight="SemiBold" Margin="8,0,0,3" />
+  <Grid x:Name="WorkspaceView" ColumnDefinitions="230,*">
+    <Border Padding="12,12,10,8" Background="{DynamicResource ParleySidebarBrush}">
+      <Grid RowDefinitions="Auto,Auto,Auto,*,Auto" RowSpacing="7">
+        <TextBlock x:Name="WorkspaceHeading" Classes="heading" Margin="8,4,0,6" />
         <Button Grid.Row="1" x:Name="PaletteButton" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
-          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-            <TextBlock x:Name="PaletteLabel" VerticalAlignment="Center" />
-            <TextBlock Grid.Column="1" x:Name="PaletteShortcutLabel" Classes="caption" VerticalAlignment="Center" />
+          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+            <ui:LineIcon Data="{x:Static ui:IconGeometry.Search}" Foreground="{DynamicResource ParleyMutedBrush}" />
+            <TextBlock Grid.Column="1" x:Name="PaletteLabel" Classes="muted" VerticalAlignment="Center" />
+            <Border Grid.Column="2" Classes="keycap" VerticalAlignment="Center">
+              <TextBlock x:Name="PaletteShortcutLabel" Classes="caption" />
+            </Border>
           </Grid>
         </Button>
-        <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Margin="7,4,0,0">
-          <TextBlock x:Name="ProjectsHeading" Classes="caption" VerticalAlignment="Center" />
-          <Button Grid.Column="1" x:Name="AddProjectButton" Classes="quiet" Content="+"
-                  Width="30" Padding="0" HorizontalContentAlignment="Center" FontSize="17" />
+        <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Margin="8,7,0,0">
+          <TextBlock x:Name="ProjectsHeading" Classes="caption section-label" VerticalAlignment="Center" />
+          <Button Grid.Column="1" x:Name="AddProjectButton" Classes="quiet icon">
+            <ui:LineIcon Data="{x:Static ui:IconGeometry.Add}" />
+          </Button>
         </Grid>
         <ScrollViewer Grid.Row="3">
-          <StackPanel x:Name="ProjectRows" Spacing="5" />
+          <StackPanel x:Name="ProjectRows" Spacing="3" />
         </ScrollViewer>
         <StackPanel Grid.Row="4" Spacing="4">
           <Border Classes="divider" Margin="0,0,0,4" />
@@ -31,17 +35,21 @@
         </StackPanel>
       </Grid>
     </Border>
-    <Grid Grid.Column="1" RowDefinitions="Auto,Auto,Auto,*" Margin="14,12" RowSpacing="7">
+    <Grid Grid.Column="1" RowDefinitions="Auto,Auto,Auto,*" Margin="6,8,8,8" RowSpacing="6">
       <Grid x:Name="ProjectHeader" ColumnDefinitions="*,Auto" ColumnSpacing="8" IsVisible="False">
-        <StackPanel Spacing="3" VerticalAlignment="Center">
-          <TextBlock x:Name="ProjectTitle" FontSize="19" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+        <StackPanel Spacing="2" Margin="6,0,0,0" VerticalAlignment="Center">
+          <TextBlock x:Name="ProjectTitle" Classes="heading" TextTrimming="CharacterEllipsis" />
           <TextBlock x:Name="ProjectLocation" Classes="path" TextTrimming="CharacterEllipsis" />
         </StackPanel>
-        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-          <Button x:Name="NewChatButton" Classes="primary" />
-          <Button x:Name="ChatDetailsButton" Classes="quiet" />
-          <Button x:Name="ProjectActionsButton" Classes="quiet" Content="⋯" Width="32" Padding="0"
-                  HorizontalContentAlignment="Center" FontSize="18">
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+          <Button x:Name="NewChatButton" Classes="quiet icon">
+            <ui:LineIcon Data="{x:Static ui:IconGeometry.Add}" />
+          </Button>
+          <Button x:Name="ChatDetailsButton" Classes="quiet icon">
+            <ui:LineIcon Data="{x:Static ui:IconGeometry.Details}" />
+          </Button>
+          <Button x:Name="ProjectActionsButton" Classes="quiet icon">
+            <ui:LineIcon Data="{x:Static ui:IconGeometry.More}" />
             <Button.Flyout>
               <MenuFlyout Placement="BottomEdgeAlignedRight">
                 <MenuItem x:Name="SettingsButton" />
@@ -57,8 +65,10 @@
       </ScrollViewer>
       <Grid Grid.Row="3">
         <Border x:Name="EmptyWorkspacePane" Classes="surface">
-          <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="14" Margin="22">
-            <TextBlock x:Name="EmptyState" Classes="muted" TextWrapping="Wrap" TextAlignment="Center" FontSize="15" />
+          <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12" Margin="24">
+            <ui:LineIcon Data="{x:Static ui:IconGeometry.Folder}" Width="30" Height="30"
+                         Foreground="{DynamicResource ParleyMutedBrush}" HorizontalAlignment="Center" />
+            <TextBlock x:Name="EmptyState" Classes="heading" TextWrapping="Wrap" TextAlignment="Center" />
             <Button x:Name="EmptyWorkspaceAction" Classes="primary" HorizontalAlignment="Center" />
           </StackPanel>
         </Border>
@@ -72,7 +82,9 @@
                     <Grid RowDefinitions="Auto,Auto,*" RowSpacing="8">
                       <Grid ColumnDefinitions="*,Auto">
                         <ComboBox x:Name="DetailsSectionPicker" HorizontalAlignment="Stretch" />
-                        <Button Grid.Column="1" x:Name="CloseDetailsButton" Content="×" Classes="quiet" />
+                        <Button Grid.Column="1" x:Name="CloseDetailsButton" Classes="quiet icon">
+                          <ui:LineIcon Data="{x:Static ui:IconGeometry.Close}" />
+                        </Button>
                       </Grid>
                       <TextBox Grid.Row="1" x:Name="ChatDetailsSearch" IsVisible="False" />
                       <ScrollViewer Grid.Row="2">
@@ -82,11 +94,8 @@
                   </Border>
                 </SplitView.Pane>
               <Grid>
-                <StackPanel x:Name="EmptyChatPane" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="14" Margin="22,22,22,115">
-                  <TextBlock x:Name="EmptyChat" Classes="muted" TextWrapping="Wrap" TextAlignment="Center" FontSize="15" />
-                </StackPanel>
-                <Grid x:Name="ChatPane" RowDefinitions="Auto,*,Auto,Auto" RowSpacing="6" IsVisible="False" Margin="10">
-                  <Border x:Name="WorktreeBar" Classes="inset" MaxWidth="784" Padding="8,6">
+                <Grid x:Name="ChatPane" RowDefinitions="Auto,*,Auto,Auto" RowSpacing="6" IsVisible="False" Margin="12">
+                  <Border x:Name="WorktreeBar" Classes="inset" MaxWidth="736" Padding="8,6">
                     <StackPanel Spacing="4">
                       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                         <TextBlock x:Name="WorktreeStatus" Classes="path" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
@@ -104,32 +113,41 @@
                   </Border>
                   <ScrollViewer Grid.Row="1" x:Name="TranscriptScroll" HorizontalScrollBarVisibility="Disabled"
                                 VerticalScrollBarVisibility="Auto">
-                    <StackPanel x:Name="Messages" Spacing="14" MaxWidth="784" Margin="6,8,12,10" />
+                    <StackPanel x:Name="Messages" Spacing="16" MaxWidth="736" Margin="8,12,14,10" />
                   </ScrollViewer>
                   <Border Grid.Row="2" x:Name="InteractionCard" Classes="inset" IsVisible="False"
-                          Padding="8" MaxWidth="784">
-                    <ScrollViewer MaxHeight="122" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                          Padding="8" MaxWidth="736">
+                    <ScrollViewer x:Name="InteractionScroll" MaxHeight="240" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
                       <StackPanel x:Name="Interaction" Spacing="8" Margin="2,0,8,0" />
                     </ScrollViewer>
                   </Border>
-                  <Border Grid.Row="3" Classes="composer" MaxWidth="784" Padding="8">
-                    <Grid RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="6">
+                  <Border Grid.Row="3" Classes="composer" MaxWidth="736" Padding="8">
+                    <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="6">
                       <WrapPanel x:Name="AttachmentList" ItemSpacing="4" LineSpacing="4" IsVisible="False" />
+                      <Grid Grid.Row="1" x:Name="PreparedContextBar" ColumnDefinitions="*,Auto" IsVisible="False">
+                        <TextBlock x:Name="PreparedContextLabel" Classes="caption" VerticalAlignment="Center" Margin="6,0,0,0" />
+                        <Button Grid.Column="1" x:Name="RemovePreparedContext" Classes="quiet icon">
+                          <ui:LineIcon Data="{x:Static ui:IconGeometry.Close}" />
+                        </Button>
+                      </Grid>
                       <TextBox x:Name="PromptInput" AcceptsReturn="True" TextWrapping="Wrap"
-                               Grid.Row="1" Classes="composer-input" MinHeight="52" MaxHeight="130" Padding="7,5" />
-                      <Grid x:Name="ManualModelPanel" Grid.Row="2" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="5" IsVisible="False">
+                               Grid.Row="2" Classes="composer-input" MinHeight="52" MaxHeight="130" Padding="7,5" />
+                      <Grid x:Name="ManualModelPanel" Grid.Row="3" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="5" IsVisible="False">
                         <TextBox x:Name="ManualModelInput" />
                         <Button Grid.Column="1" x:Name="SaveManualModelButton" Classes="primary" />
                         <Button Grid.Column="2" x:Name="CloseManualModelButton" Classes="quiet" />
                       </Grid>
-                      <Grid Grid.Row="3" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="4">
+                      <Grid Grid.Row="4" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="4">
                         <WrapPanel ItemSpacing="4" LineSpacing="4">
-                          <Button x:Name="AttachButton" Classes="quiet" Content="+" />
+                          <Button x:Name="AttachButton" Classes="quiet icon">
+                            <ui:LineIcon Data="{x:Static ui:IconGeometry.Attach}" />
+                          </Button>
                           <ComboBox x:Name="ProviderPicker" MaxWidth="142" />
                           <ComboBox x:Name="ModelPicker" MaxWidth="162" />
-                          <ComboBox x:Name="EffortPicker" MaxWidth="110" />
+                          <ComboBox x:Name="EffortPicker" MaxWidth="126" />
                           <ComboBox x:Name="ModePicker" MaxWidth="145" />
-                          <Button x:Name="ComposerOptionsButton" Classes="quiet" Content="⋯">
+                          <Button x:Name="ComposerOptionsButton" Classes="quiet icon">
+                            <ui:LineIcon Data="{x:Static ui:IconGeometry.More}" />
                             <Button.Flyout>
                               <MenuFlyout>
                                 <MenuItem x:Name="RefreshModelsItem" />
@@ -139,18 +157,34 @@
                             </Button.Flyout>
                           </Button>
                         </WrapPanel>
-                        <Button Grid.Column="3" x:Name="SendButton" Classes="primary" />
-                        <Button Grid.Column="1" x:Name="CancelTurnButton" Classes="quiet" />
-                        <Button Grid.Column="2" x:Name="ForceStopButton" Classes="quiet danger" />
+                        <Button Grid.Column="3" x:Name="SendButton" Classes="primary icon" VerticalAlignment="Bottom">
+                          <ui:LineIcon Data="{x:Static ui:IconGeometry.Send}" />
+                        </Button>
+                        <Button Grid.Column="1" x:Name="CancelTurnButton" Classes="quiet icon" VerticalAlignment="Bottom">
+                          <ui:LineIcon Data="{x:Static ui:IconGeometry.Stop}" />
+                        </Button>
+                        <Button Grid.Column="2" x:Name="ForceStopButton" Classes="quiet danger icon" VerticalAlignment="Bottom">
+                          <ui:LineIcon Data="{x:Static ui:IconGeometry.ForceStop}" />
+                        </Button>
+                      </Grid>
+                      <Grid Grid.Row="5" x:Name="UsageStatusBar" ColumnDefinitions="*,Auto" IsVisible="False" Margin="6,0,0,0">
+                        <TextBlock x:Name="ContextStatusLabel" Classes="caption" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        <Button Grid.Column="1" x:Name="UsageStatusButton" Classes="quiet" Padding="5,1" MinHeight="23" FontSize="11" />
                       </Grid>
                     </Grid>
                   </Border>
-                  <Border Grid.Row="2" x:Name="ComposerSuggestionsPanel" Classes="inset" MaxWidth="784" IsVisible="False">
+                  <Border Grid.Row="2" x:Name="ComposerSuggestionsPanel" Classes="inset" MaxWidth="736" IsVisible="False">
                     <ScrollViewer MaxHeight="145">
                       <StackPanel x:Name="ComposerSuggestions" Spacing="2" />
                     </ScrollViewer>
                   </Border>
                 </Grid>
+                <StackPanel x:Name="EmptyChatPane" HorizontalAlignment="Center" VerticalAlignment="Center"
+                            Spacing="10" Margin="22,22,22,110" IsHitTestVisible="False">
+                  <ui:LineIcon Data="{x:Static ui:IconGeometry.Chat}" Width="26" Height="26"
+                               Foreground="{DynamicResource ParleyMutedBrush}" HorizontalAlignment="Center" />
+                  <TextBlock x:Name="EmptyChat" Classes="heading" TextWrapping="Wrap" TextAlignment="Center" />
+                </StackPanel>
               </Grid>
               </SplitView>
             </Border>
@@ -162,21 +196,24 @@
       </Grid>
     </Grid>
   </Grid>
-  <Grid x:Name="SettingsView" ColumnDefinitions="220,*" IsVisible="False">
-    <Border Padding="12" BorderThickness="0,0,1,0" Background="{DynamicResource ParleySidebarBrush}"
-            BorderBrush="{DynamicResource ParleyBorderBrush}">
+  <Grid x:Name="SettingsView" ColumnDefinitions="230,*" IsVisible="False">
+    <Border Padding="12" Background="{DynamicResource ParleySidebarBrush}">
       <StackPanel Spacing="5">
-        <Button x:Name="CloseSettingsButton" Classes="quiet" />
-        <TextBlock x:Name="SettingsHeading" Classes="heading" Margin="8,16,0,8" />
+        <Button x:Name="CloseSettingsButton" Classes="quiet icon">
+          <ui:LineIcon Data="{x:Static ui:IconGeometry.Back}" />
+        </Button>
+        <TextBlock x:Name="SettingsHeading" Classes="heading" Margin="8,12,0,6" />
         <ListBox x:Name="SettingsCategories" />
       </StackPanel>
     </Border>
-    <ScrollViewer Grid.Column="1" x:Name="SettingsScroll" HorizontalScrollBarVisibility="Disabled">
-      <StackPanel MaxWidth="720" Margin="26,21" Spacing="18" HorizontalAlignment="Stretch">
-        <TextBlock x:Name="SettingsSectionHeading" FontSize="22" FontWeight="SemiBold" />
-        <ContentControl x:Name="SettingsContent" HorizontalContentAlignment="Stretch" />
-      </StackPanel>
-    </ScrollViewer>
+    <Border Grid.Column="1" Background="{DynamicResource ParleySurfaceBrush}">
+      <ScrollViewer x:Name="SettingsScroll" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel MaxWidth="720" Margin="32,26" Spacing="18" HorizontalAlignment="Stretch">
+          <TextBlock x:Name="SettingsSectionHeading" FontSize="22" FontWeight="SemiBold" />
+          <ContentControl x:Name="SettingsContent" HorizontalContentAlignment="Stretch" />
+        </StackPanel>
+      </ScrollViewer>
+    </Border>
   </Grid>
   </Grid>
 </Window>

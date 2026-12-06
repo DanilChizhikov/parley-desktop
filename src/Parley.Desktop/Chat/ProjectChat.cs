@@ -205,6 +205,24 @@ internal sealed class ProjectChat : IAsyncDisposable
         Changed?.Invoke(this);
     }
 
+    internal async Task SetPendingContextAsync(string? context, CancellationToken token)
+    {
+        if (IsRunning || !CanSend)
+        {
+            throw new AgentBackendException("handoff_target_unavailable", "The target chat is busy or read-only.");
+        }
+
+        await EnsureWritableAsync(token);
+        var updated = Session with { PendingContext = context };
+        if (Persist is { } save)
+        {
+            await save(updated, token);
+        }
+
+        Session = updated;
+        Changed?.Invoke(this);
+    }
+
     internal bool Start(ChatSubmission submission, CancellationToken token, WorktreeAutoMerge? autoMerge = null)
     {
         if (!CanSend || _disposing || string.IsNullOrWhiteSpace(submission.Prompt) && submission.Attachments.Count == 0)
