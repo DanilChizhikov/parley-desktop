@@ -106,6 +106,9 @@ public sealed partial class MainWindow : Window
         PreferencesButton.Click += (_, _) => OpenSettings(SettingsCategory.Appearance);
         UpdateButton.Click += (_, _) => RestartForUpdate();
         NewChatButton.Click += (_, _) => RunAsync(NewSessionAsync);
+        NewOrchestratorItem.Click += (_, _) => RunAsync(() => NewSessionAsync("StartOrchestrator"));
+        NewWorkerItem.Click += (_, _) => RunAsync(() => NewSessionAsync("StartWorker"));
+        NewReviewerItem.Click += (_, _) => RunAsync(() => NewSessionAsync("StartReviewer"));
         JumpToLatestButton.Click += (_, _) =>
         {
             PromptInput.Focus();
@@ -155,6 +158,10 @@ public sealed partial class MainWindow : Window
         ConfigurationButton.Header = UiText.Get("ProjectConfiguration");
         var newChat = UiText.Get("NewChat");
         LineIcon.Label(NewChatButton, newChat);
+        LineIcon.Label(NewRoleButton, UiText.Get("NewRoleChat"));
+        NewOrchestratorItem.Header = UiText.Get("StartOrchestrator");
+        NewWorkerItem.Header = UiText.Get("StartWorker");
+        NewReviewerItem.Header = UiText.Get("StartReviewer");
         LineIcon.Label(HistoryButton, UiText.Get("ChatHistory"));
         ChatTab.Header = UiText.Get("ChatTab");
         FilesTab.Header = UiText.Get("FilesTab");
@@ -338,7 +345,9 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private async Task NewSessionAsync()
+    private Task NewSessionAsync() => NewSessionAsync(null);
+
+    private async Task NewSessionAsync(string? role)
     {
         if (Project is not { } project || IsOpeningChat ||
             !await FilePane.CloseForWorkspaceChangeAsync(this))
@@ -347,7 +356,8 @@ public sealed partial class MainWindow : Window
         }
 
         var profile = ComposerProfile;
-        await OpenDraftAsync(project, (profile, _workspace.Preferences.DefaultPermission, string.Empty));
+        var draft = (profile, _workspace.Preferences.DefaultPermission, string.Empty);
+        await OpenDraftAsync(project, draft, role);
         ProjectPane.SelectedItem = ChatTab;
         Dispatcher.UIThread.Post(() => PromptInput.Focus());
     }
@@ -1074,6 +1084,8 @@ public sealed partial class MainWindow : Window
         var canCreate = !_working && !IsOpeningChat && Project is not null;
         NewChatButton.IsVisible = Project is not null;
         NewChatButton.IsEnabled = canCreate;
+        NewRoleButton.IsVisible = NewChatButton.IsVisible;
+        NewRoleButton.IsEnabled = canCreate;
     }
 
     private void UpdateChatControls(ProjectChat chat)

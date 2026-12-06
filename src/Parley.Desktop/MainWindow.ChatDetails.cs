@@ -815,17 +815,10 @@ public sealed partial class MainWindow
         var persistence = new ChatPersistence(project.Root, _locks, _previewDirectory is null ? _worktrees : null);
         var isolation = (source.Configuration.Skills, !_workspace.Preferences.UseWorktrees, true);
         var saved = await persistence.CreateAsync(profile, _lifetime.Token, isolation);
-        var roleName = role switch
-        {
-            "StartOrchestrator" => "orchestrator",
-            "StartWorker" => "worker",
-            "StartReviewer" => "reviewer",
-            _ => null
-        };
         saved = saved with
         {
             ParentChat = source.Session.Id, PendingContext = source.Transcript.Context(), Options = source.Session.Options,
-            Title = role is null ? null : UiText.Get(role), Draft = rolePrompt, Role = roleName
+            Title = role is null ? null : UiText.Get(role), Draft = rolePrompt, Role = RoleName(role)
         };
         if (duplicate)
         {
@@ -841,6 +834,14 @@ public sealed partial class MainWindow
         RestoreSelectedChat(source.Configuration);
         ProjectPane.SelectedItem = ChatTab;
     }
+
+    private static string? RoleName(string? role) => role switch
+    {
+        "StartOrchestrator" => "orchestrator",
+        "StartWorker" => "worker",
+        "StartReviewer" => "reviewer",
+        _ => null
+    };
 
     private void OnDelegationApproved(ProjectChat parent, IReadOnlyList<ChatDelegation> requests) =>
         _delegationWork = RunDelegationsAsync(_delegationWork, (parent, requests));

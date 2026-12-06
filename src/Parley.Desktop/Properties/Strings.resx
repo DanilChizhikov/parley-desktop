@@ -379,6 +379,7 @@
   <data name="SendContext" xml:space="preserve"><value>Send context to a new chat</value></data>
   <data name="DuplicateChat" xml:space="preserve"><value>Duplicate chat</value></data>
   <data name="StartWorker" xml:space="preserve"><value>New worker chat</value></data>
+  <data name="NewRoleChat" xml:space="preserve"><value>New chat with a role</value></data>
   <data name="StartReviewer" xml:space="preserve"><value>New reviewer chat</value></data>
   <data name="ChildChat" xml:space="preserve"><value>Child chat</value></data>
   <data name="ParentChat" xml:space="preserve"><value>Parent chat</value></data>
