@@ -428,6 +428,8 @@
   <data name="OAuthToken" xml:space="preserve"><value>OAuth token</value></data>
   <data name="EditMcpLibrary" xml:space="preserve"><value>Edit global MCP library</value></data>
   <data name="McpLibraryInvalid" xml:space="preserve"><value>Check the server definitions. Use keychain references for credentials.</value></data>
+  <data name="ReloadMcpConfiguration" xml:space="preserve"><value>Reload MCP configuration</value></data>
+  <data name="McpConfigurationRefreshed" xml:space="preserve"><value>MCP configuration refreshed</value></data>
   <data name="EditSkillLibrary" xml:space="preserve"><value>Add or import a skill</value></data>
   <data name="SkillName" xml:space="preserve"><value>Skill name</value></data>
   <data name="SkillInstructions" xml:space="preserve"><value>Instructions or complete SKILL.md</value></data>

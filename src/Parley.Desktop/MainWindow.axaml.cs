@@ -815,7 +815,8 @@ public sealed partial class MainWindow : Window
         }
         else if (!chat.IsRunning && chat.NeedsMcpConsent(mode))
         {
-            var names = string.Join(", ", chat.Configuration.Servers);
+            var disabled = chat.Session.Options.DisabledServers;
+            var names = string.Join(", ", chat.Configuration.Servers.Where(name => !disabled.Contains(name, StringComparer.Ordinal)));
             var message = UiText.Format("AllowMcpMessage", names);
             var title = UiText.Get("McpServers");
             var choice = await ChoiceDialog.ShowAsync(this, (title, message), UiText.Get("Approve"), UiText.Get("SkipMcp"));

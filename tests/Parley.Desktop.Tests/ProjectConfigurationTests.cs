@@ -71,6 +71,37 @@ public sealed class ProjectConfigurationTests
         Assert.HasCount(0, Directory.GetDirectories(libraryPath, ".skill-import-*"));
     }
 
+    [TestMethod]
+    public async Task FilteringUsesTheMcpConfigurationThatWasShownForConsent()
+    {
+        using var temp = new TemporaryDirectory();
+        var local = Directory.CreateDirectory(Path.Combine(temp.Path, ".parley"));
+        var configPath = Path.Combine(local.FullName, "mcp.json");
+        await File.WriteAllTextAsync(configPath, """
+            {"mcpServers":{"keep":{"transport":"stdio","command":"original"},"skip":{"transport":"stdio","command":"unused"}}}
+            """);
+        var transports = new Transport();
+        var secrets = new Secrets();
+        var service = new ProjectConfigurations(temp.Path, secrets, transports);
+        var original = await service.LoadAsync(temp.Path, default);
+        var revision = original.McpSnapshot!.Revision;
+        await File.WriteAllTextAsync(configPath, """
+            {"mcpServers":{"keep":{"transport":"stdio","command":"updated"}}}
+            """);
+
+        var disabled = new[] { "skip" };
+        var selected = await original.McpSnapshot.LoadAsync(disabled, default);
+        CollectionAssert.AreEqual(new[] { "keep" }, selected.ServerNames.ToArray());
+        var progress = new Progress<McpServerStatus>();
+        var scope = (temp.Path, PermissionMode.Manual, (IProgress<McpServerStatus>)progress);
+        await using var hub = await service.ConnectAsync(selected, scope, default);
+        Assert.AreEqual("original", transports.Launch?.Process?.FileName);
+
+        var updated = await service.LoadAsync(temp.Path, default);
+        Assert.AreNotEqual(revision, updated.McpSnapshot!.Revision);
+        CollectionAssert.AreEqual(new[] { "keep" }, updated.Servers.ToArray());
+    }
+
     private static Task WriteSkillAsync(string scope, string body)
     {
         var folder = Directory.CreateDirectory(Path.Combine(scope, "skills", "fixture"));

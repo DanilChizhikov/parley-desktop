@@ -10,29 +10,29 @@ internal sealed class ProjectConfigurations(string global, ISecretStore secrets,
     internal string GlobalFolder => global;
 
     internal Task<ProjectConfiguration> LoadAsync(string root, CancellationToken token) =>
-        Task.Run(() => ReadAsync(root, token, []), token);
+        Task.Run(() => ReadAsync(root, token), token);
 
-    internal Task<ProjectConfiguration> LoadAsync(string root, IReadOnlyList<string> disabled, CancellationToken token) =>
-        Task.Run(() => ReadAsync(root, token, disabled), token);
-
-    private async Task<ProjectConfiguration> ReadAsync(string root, CancellationToken token, IReadOnlyList<string> disabled)
+    private async Task<ProjectConfiguration> ReadAsync(string root, CancellationToken token)
     {
-        var files = new ConfigurationFiles(disabled);
+        var files = new ConfigurationFiles();
         var loader = new SkillCatalogLoader(files);
         var skillsPath = Path.Combine(global, "skills");
         var skillPaths = new SkillCatalogPaths(root, skillsPath);
         var skills = await loader.LoadAsync(skillPaths, token);
 
-        var mcpPath = Path.Combine(global, "mcp.json");
-        var mcpPaths = new McpConfigurationPaths(root, root) { GlobalConfiguration = mcpPath };
         try
         {
-            var mcp = await McpConfiguration.LoadAsync(files, mcpPaths, token);
-            return new ProjectConfiguration(skills, mcp, null);
+            var snapshot = await McpConfigurationSnapshot.CaptureAsync(root, global, token);
+            var mcp = await snapshot.LoadAsync([], token);
+            return new ProjectConfiguration(skills, mcp, null) { McpSnapshot = snapshot };
         }
         catch (AgentBackendException error) when (error.Code == "mcp_configuration_invalid")
         {
             return new ProjectConfiguration(skills, null, error.Code);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return new ProjectConfiguration(skills, null, "mcp_configuration_invalid");
         }
     }
 

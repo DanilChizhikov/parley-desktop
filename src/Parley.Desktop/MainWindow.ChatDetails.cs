@@ -87,7 +87,8 @@ public sealed partial class MainWindow
             ChatDetailsSection.Plan => $"{ComposerMode}:{chat.CanSend}:{transcript.LatestPlan}",
             ChatDetailsSection.Tasks => $"{chat.Status}:{chat.QueuedCount}:{transcript.Progress}",
             ChatDetailsSection.Agents => string.Join(',', Project?.Sessions.Select(session => $"{session.Id}:{_chats.Find(session.Id)?.Status}") ?? []),
-            ChatDetailsSection.Mcp => string.Join(',', chat.McpStatuses.Values.Select(status => status.ToString())) + string.Join(',', options.DisabledServers),
+            ChatDetailsSection.Mcp => chat.Configuration.McpSnapshot?.Revision + "|" + chat.Configuration.McpError +
+                "|" + string.Join(',', chat.McpStatuses.Values.Select(status => status.ToString())) + "|" + string.Join(',', options.DisabledServers),
             ChatDetailsSection.Skills => string.Join(',', chat.Configuration.Skills.Skills) +
                 "|" + string.Join(',', options.DisabledSkills) + "|" + string.Join(',', options.AutoSkills) +
                 "|" + string.Join(',', chat.Session.PendingAutoSkills?.Select(skill => skill.Id) ?? []),
@@ -209,6 +210,12 @@ public sealed partial class MainWindow
     private void RenderMcp(ProjectChat chat, ChatOptions options)
     {
         var names = chat.Configuration.Servers;
+        if (names.Count == 0)
+        {
+            var key = chat.Configuration.McpError is null ? "NoMcpServers" : "McpConfigurationInvalid";
+            ChatDetailsContent.Children.Add(DetailLabel(UiText.Get(key)));
+        }
+
         AddConfigurationSwitch(chat, names, (options.DisabledServers, servers => chat.Session.Options with { DisabledServers = servers }));
         for (var index = 0; index < names.Count; index++)
         {

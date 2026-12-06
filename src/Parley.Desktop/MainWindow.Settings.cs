@@ -239,21 +239,25 @@ public sealed partial class MainWindow
             return;
         }
 
+        var defaults = new ContentControl { Content = ConfigurationDefaults(configuration) };
         var libraryEditor = new McpLibraryEditor(json, library);
-        content.Children.Add(new Expander { Header = UiText.Get("EditMcpLibrary"), Content = libraryEditor });
+        libraryEditor.Saved += (_, _) => RunAsync(RefreshServersAsync);
+        var reload = DetailButton("ReloadMcpConfiguration", () => RunAsync(RefreshServersAsync));
+        var libraryControls = new StackPanel { Spacing = 8, Children = { libraryEditor, reload } };
+        content.Children.Add(new Expander { Header = UiText.Get("EditMcpLibrary"), Content = libraryControls });
         var editor = new Expander { Header = UiText.Get("EditMcpJson"), IsExpanded = false };
-        var save = DetailButton("Save", () =>
+        var save = DetailButton("Save", () => RunAsync(async () =>
         {
             try
             {
                 library.SaveServers(json.Text ?? string.Empty);
-                status.Text = UiText.Get("FormSaved");
+                await RefreshServersAsync();
             }
             catch (Exception error) when (error is IOException or ArgumentException or Newtonsoft.Json.JsonException or UnauthorizedAccessException)
             {
                 status.Text = UiText.Get("McpLibraryInvalid");
             }
-        });
+        }));
         editor.Content = new StackPanel { Spacing = 6, Children = { json, save } };
         content.Children.Add(editor);
         var credential = new TextBox { PasswordChar = '●', PlaceholderText = UiText.Get("McpCredential") };
@@ -383,9 +387,38 @@ public sealed partial class MainWindow
         skillEditor.Content = new StackPanel { Spacing = 6, Children = { source, name, instructions, actions } };
         content.Children.Add(skillEditor);
         content.Children.Add(CreateRoleSettings());
-        content.Children.Add(ConfigurationDefaults(configuration));
+        content.Children.Add(defaults);
         content.Children.Add(status);
         SettingsContent.Content = content;
+
+        async Task RefreshServersAsync()
+        {
+            var current = await RefreshMcpConfigurationsAsync(root);
+            var expanded = defaults.Content is Expander { IsExpanded: true };
+            defaults.Content = ConfigurationDefaults(current, expanded);
+            panel.RefreshConfiguration(current, chat?.McpStatuses);
+            status.Text = UiText.Get(current.McpError is null ? "McpConfigurationRefreshed" : "McpConfigurationInvalid");
+        }
+    }
+
+    private async Task<ProjectConfiguration> RefreshMcpConfigurationsAsync(string root)
+    {
+        var token = _lifetime.Token;
+        var current = await _configurations.LoadAsync(root, token);
+        var chats = _chats.Values.ToArray();
+        foreach (var group in chats.GroupBy(chat => chat.Root, WorkspacePaths.Comparer))
+        {
+            var configuration = WorkspacePaths.Equal(group.Key, root) ? current : await _configurations.LoadAsync(group.Key, token);
+            foreach (var chat in group)
+            {
+                if (_chats.Find(chat.Session.Id) == chat)
+                {
+                    chat.RefreshConfiguration(configuration);
+                }
+            }
+        }
+
+        return current;
     }
 
     private async Task RefreshChatSkillsAsync()
@@ -405,7 +438,7 @@ public sealed partial class MainWindow
         }
     }
 
-    private Control ConfigurationDefaults(ProjectConfiguration configuration)
+    private Control ConfigurationDefaults(ProjectConfiguration configuration, bool expanded = false)
     {
         var content = new StackPanel { Spacing = 6 };
         var defaults = _workspace.DefaultChatOptions;
@@ -448,7 +481,7 @@ public sealed partial class MainWindow
         content.Children.Add(skills);
         content.Children.Add(save);
         content.Children.Add(message);
-        return new Expander { Header = UiText.Get("NewChatDefaults"), Content = content };
+        return new Expander { Header = UiText.Get("NewChatDefaults"), Content = content, IsExpanded = expanded };
     }
 
     private void ShowUpdates()

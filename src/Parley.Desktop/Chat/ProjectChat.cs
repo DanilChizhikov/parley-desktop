@@ -100,6 +100,20 @@ internal sealed class ProjectChat : IAsyncDisposable
         Changed?.Invoke(this);
     }
 
+    internal void RefreshConfiguration(ProjectConfiguration configuration)
+    {
+        var changed = Configuration.McpSnapshot?.Revision != configuration.McpSnapshot?.Revision;
+        Configuration = configuration;
+        if (changed)
+        {
+            _allowMcp = null;
+            _mcpRevision++;
+            _mcpStatuses.Clear();
+        }
+
+        Changed?.Invoke(this);
+    }
+
     internal async Task<bool> RefreshWorktreeAsync(CancellationToken token)
     {
         if (!HasWorktree)
@@ -382,11 +396,11 @@ internal sealed class ProjectChat : IAsyncDisposable
             using (HasWorktree ? _persistence.LockWorktree(_access.Metadata, Session.Id) : null)
             {
                 await _access.EnsureWritableAsync(token);
-                var skills = Configuration.Skills;
-                await ApplySelectionAsync(submission, skills, token);
+                var configuration = (Configuration, _allowMcp == true);
+                await ApplySelectionAsync(submission, configuration, token);
                 before = autoMerge is null ? null : await autoMerge.CaptureAsync(Root, session, token);
                 _approvedMode = null;
-                status = await RunTurnAsync(submission, skills, token);
+                status = await RunTurnAsync(submission, configuration, token);
             }
 
             if (status == TurnStatus.Completed && !_delegation.IsEmpty)
@@ -460,26 +474,31 @@ internal sealed class ProjectChat : IAsyncDisposable
         }
     }
 
-    private async Task ApplySelectionAsync(ChatSubmission submission, SkillCatalog skills, CancellationToken token)
+    private async Task ApplySelectionAsync(ChatSubmission submission, (ProjectConfiguration Configuration, bool McpAllowed) turn,
+        CancellationToken token)
     {
         var profile = submission.Profile;
         var switching = !Session.Profile.SameAccount(profile);
         var servers = submission.Options.DisabledServers;
         var previous = _access.Metadata;
+        var skills = turn.Configuration.Skills;
         var snapshot = skills.AddCapabilities(previous.Capabilities);
         var updatedSkills = !snapshot.Features.SequenceEqual(previous.Capabilities.Features, StringComparer.Ordinal);
-        var updatedServers = profile.Kind == BackendKind.Codex && Transcript.BackendSessionId is not null &&
-            !Session.AppliedDisabledServers.SequenceEqual(servers);
-        var toolChange = !switching && (updatedSkills || updatedServers);
         var mode = submission.Mode == PermissionMode.BypassPermissions && (switching || !WorktreeAvailable)
             ? PermissionMode.Manual : submission.Mode;
+        var mcpRevision = turn.McpAllowed && ProjectConfigurations.AllowsMcp(mode) &&
+            turn.Configuration.Servers.Any(name => !servers.Contains(name, StringComparer.Ordinal))
+            ? turn.Configuration.McpSnapshot?.Revision : null;
+        var updatedServers = profile.Kind == BackendKind.Codex && Transcript.BackendSessionId is not null &&
+            (Session.AppliedMcpRevision != mcpRevision || mcpRevision is not null && !Session.AppliedDisabledServers.SequenceEqual(servers));
+        var toolChange = !switching && (updatedSkills || updatedServers);
         if (_agent is not null && (Session.Profile != profile || switching || toolChange))
         {
             await _agent.DisposeAsync();
             _agent = null;
         }
 
-        var selection = Session with { Profile = profile, Mode = mode, AppliedDisabledServers = servers };
+        var selection = Session with { Profile = profile, Mode = mode, AppliedDisabledServers = servers, AppliedMcpRevision = mcpRevision };
         if (!switching && !toolChange)
         {
             if (Persist is { } save)
@@ -487,7 +506,7 @@ internal sealed class ProjectChat : IAsyncDisposable
                 await save(selection, token);
             }
 
-            Session = Session with { Profile = profile, Mode = mode, AppliedDisabledServers = servers };
+            Session = Session with { Profile = profile, Mode = mode, AppliedDisabledServers = servers, AppliedMcpRevision = mcpRevision };
             return;
         }
 
@@ -496,7 +515,7 @@ internal sealed class ProjectChat : IAsyncDisposable
         next = next with
         {
             Mode = mode, NextProfile = Session.NextProfile, NextMode = Session.NextMode,
-            ToolsChanged = toolChange, AppliedDisabledServers = servers
+            ToolsChanged = toolChange, AppliedDisabledServers = servers, AppliedMcpRevision = mcpRevision
         };
         var access = await _persistence.AcquireAsync(next, token);
         try
@@ -525,7 +544,8 @@ internal sealed class ProjectChat : IAsyncDisposable
         _mcpStatuses.Clear();
     }
 
-    private async Task<TurnStatus> RunTurnAsync(ChatSubmission submission, SkillCatalog skills, CancellationToken token)
+    private async Task<TurnStatus> RunTurnAsync(ChatSubmission submission, (ProjectConfiguration Configuration, bool McpAllowed) turn,
+        CancellationToken token)
     {
         await VerifyWorkingDirectoryAsync(token);
         var context = _access.Metadata.CreateContext() with
@@ -533,7 +553,9 @@ internal sealed class ProjectChat : IAsyncDisposable
             BackendSessionId = Transcript.BackendSessionId,
             ForkBackendSessionId = Transcript.BackendSessionId is null ? Session.ForkBackendSessionId : null
         };
-        await using var mcp = await ConnectMcpAsync(context.WorkingDirectory, submission.Options, token);
+        var scope = (context.WorkingDirectory, submission.Options, turn);
+        await using var mcp = await ConnectMcpAsync(scope, token);
+        var skills = turn.Configuration.Skills;
         var role = Role;
         var targets = role?.AllowedTargets ?? [];
         (Action<ChatDelegation>, IReadOnlyList<string>)? delegation = CanDelegate(targets) ? (QueueDelegation, targets) : null;
@@ -678,17 +700,20 @@ internal sealed class ProjectChat : IAsyncDisposable
         return prompt;
     }
 
-    private async Task<McpHub?> ConnectMcpAsync(string cwd, ChatOptions options, CancellationToken token)
+    private async Task<McpHub?> ConnectMcpAsync(
+        (string Cwd, ChatOptions Options, (ProjectConfiguration Configuration, bool McpAllowed) Turn) scope, CancellationToken token)
     {
-        if (_allowMcp != true || Configuration.Mcp is not { ServerNames.Count: > 0 } ||
+        var (cwd, options, turn) = scope;
+        if (!turn.McpAllowed || turn.Configuration.Mcp is not { ServerNames.Count: > 0 } configured ||
+            turn.Configuration.McpSnapshot is not { } snapshot ||
             !ProjectConfigurations.AllowsMcp(Session.Mode))
         {
             return null;
         }
 
         var selected = options.DisabledServers.Count == 0
-            ? Configuration : await _configurations.LoadAsync(Root, options.DisabledServers, token);
-        if (selected.Mcp is not { ServerNames.Count: > 0 } configuration)
+            ? configured : await snapshot.LoadAsync(options.DisabledServers, token);
+        if (selected.ServerNames.Count == 0)
         {
             return null;
         }
@@ -696,14 +721,14 @@ internal sealed class ProjectChat : IAsyncDisposable
         var revision = ++_mcpRevision;
         var progress = new Progress<McpServerStatus>(status =>
         {
-            if (revision == _mcpRevision)
+            if (revision == _mcpRevision && Configuration.McpSnapshot?.Revision == snapshot.Revision)
             {
                 _mcpStatuses[status.Name] = status;
                 Changed?.Invoke(this);
             }
         });
-        var scope = (cwd, Session.Mode, (IProgress<McpServerStatus>)progress);
-        return await _configurations.ConnectAsync(configuration, scope, token);
+        var activation = (cwd, Session.Mode, (IProgress<McpServerStatus>)progress);
+        return await _configurations.ConnectAsync(selected, activation, token);
     }
 
     private async ValueTask PublishAsync(SessionEvent message)

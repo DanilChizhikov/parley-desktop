@@ -10,7 +10,7 @@ namespace Parley.Desktop.Configuration;
 internal sealed class ConfigurationPanel : UserControl
 {
     private readonly StackPanel _servers = new() { Spacing = 4 };
-    private readonly ProjectConfiguration _configuration;
+    private ProjectConfiguration _configuration;
     private readonly TextBlock _error = new() { TextWrapping = TextWrapping.Wrap, IsVisible = false };
 
     internal ConfigurationPanel(ProjectConfiguration configuration, string project, string global)
@@ -78,6 +78,12 @@ internal sealed class ConfigurationPanel : UserControl
             item.Classes.Set("danger", state == McpServerState.Failed);
             _servers.Children.Add(item);
         }
+    }
+
+    internal void RefreshConfiguration(ProjectConfiguration configuration, IReadOnlyDictionary<string, McpServerStatus>? statuses)
+    {
+        _configuration = configuration;
+        UpdateServers(statuses);
     }
 
     private Control CreateFolder(string title, string path)

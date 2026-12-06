@@ -22,6 +22,8 @@ internal sealed class McpLibraryEditor : StackPanel
     private readonly ConfigurationLibrary _library;
     private string[] _names = [];
 
+    internal event EventHandler? Saved;
+
     internal McpLibraryEditor(TextBox json, ConfigurationLibrary library)
     {
         _json = json;
@@ -174,6 +176,7 @@ internal sealed class McpLibraryEditor : StackPanel
             _library.SaveServers(edited);
             _json.Text = edited;
             RefreshNames(remove ? null : name);
+            Saved?.Invoke(this, EventArgs.Empty);
         }
         catch (Exception error) when (error is ArgumentException or IOException or JsonException or UnauthorizedAccessException)
         {
