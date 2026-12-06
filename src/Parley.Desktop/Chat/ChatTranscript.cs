@@ -1,6 +1,7 @@
 using Parley.Core;
 using Parley.Desktop.Properties;
 using System.Text.Json;
+using Parley.Desktop.Chat.Presentation;
 
 namespace Parley.Desktop.Chat;
 
@@ -80,7 +81,7 @@ internal sealed class ChatTranscript
                 }
                 else
                 {
-                    Add("SpeakerNotice", record.Text);
+                    Add("SpeakerNotice", record.Text, record.Code);
                 }
                 break;
             case "tool_started":
@@ -288,7 +289,7 @@ internal sealed class ChatTranscript
                 SetTodos(steps, plan.Explanation);
                 break;
             case BackendEventReceived { Event: BackendNotice notice }:
-                Add("SpeakerNotice", notice.Message);
+                Add("SpeakerNotice", notice.Message, notice.Code);
                 break;
             case BackendEventReceived { Event: BackendSessionStarted { IsPending: false } started }:
                 NoteBackendSession(message.TurnId, started.BackendSessionId);
@@ -309,18 +310,18 @@ internal sealed class ChatTranscript
         }
     }
 
-    internal void Add(string label, string? text)
+    internal void Add(string label, string? text, string? code = null)
     {
         if (string.IsNullOrEmpty(text))
         {
             return;
         }
 
-        var line = new ChatLine(label) { TurnId = _currentTurn };
+        EndThinking();
+        var line = new ChatLine(label) { TurnId = _currentTurn, Code = code };
         line.Content.Append(text);
         _lines.Add(line);
         _response = null;
-        _thinking = null;
     }
 
     internal void RecordError(string? code)
@@ -411,7 +412,7 @@ internal sealed class ChatTranscript
             return;
         }
 
-        _thinking = null;
+        EndThinking();
         if (_response is null || _textTurn != turn)
         {
             _response = new ChatLine("SpeakerParley") { TurnId = turn };
@@ -426,11 +427,25 @@ internal sealed class ChatTranscript
         }
     }
 
+    private void EndThinking()
+    {
+        if (_thinking is { FinishedAt: null, StartedAt: not null } thinking)
+        {
+            thinking.FinishedAt = DateTimeOffset.Now;
+            if (_lines.LastIndexOf(thinking) is var row and >= 0)
+            {
+                _updatedRows.Add(row);
+            }
+        }
+
+        _thinking = null;
+    }
+
     private void AddReasoning(string text)
     {
         if (_thinking is null)
         {
-            _thinking = new ChatLine("SpeakerThinking");
+            _thinking = new ChatLine("SpeakerThinking") { TurnId = _currentTurn, StartedAt = DateTimeOffset.Now };
             _lines.Add(_thinking);
             _response = null;
         }
@@ -455,7 +470,10 @@ internal sealed class ChatTranscript
             return;
         }
 
-        var line = new ChatLine("SpeakerTool") { Heading = tool.Name };
+        EndThinking();
+        var call = new ChatToolCall(tool.Id, tool.Name);
+        call.Arguments.Append(tool.Arguments);
+        var line = new ChatLine("SpeakerTool") { Heading = tool.Name, TurnId = turn, Tool = call };
         line.Content.Append(tool.Arguments);
         _tools.Add(key, line);
         _toolRows.Add(line, _lines.Count);
@@ -475,6 +493,24 @@ internal sealed class ChatTranscript
         if (update.Id is not { } id || !_tools.TryGetValue((turn, id), out var line))
         {
             return;
+        }
+
+        if (line.Tool is { } call)
+        {
+            call.Revision++;
+            if (update.Finished)
+            {
+                call.Result = update.Text ?? string.Empty;
+                call.Status = failed ? ToolRunStatus.Failed : ToolRunStatus.Done;
+            }
+            else if (call.Arguments.Length == 2 && call.Arguments.ToString() == "{}")
+            {
+                call.Arguments.Clear().Append(update.Text);
+            }
+            else
+            {
+                call.Arguments.Append(update.Text);
+            }
         }
 
         if (update.Finished)
@@ -595,7 +631,17 @@ internal sealed class ChatTranscript
             Progress = null;
         }
 
+        foreach (var pair in _tools)
+        {
+            if (pair.Key.Turn == turn && pair.Value.Tool is { Status: ToolRunStatus.Running } call)
+            {
+                call.Status = ToolRunStatus.Stopped;
+                call.Revision++;
+                _updatedRows.Add(_toolRows[pair.Value]);
+            }
+        }
+
+        EndThinking();
         _response = null;
-        _thinking = null;
     }
 }
