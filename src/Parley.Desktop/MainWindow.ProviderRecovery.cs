@@ -77,7 +77,10 @@ public sealed partial class MainWindow
         var title = UiText.Get(action == ProviderAccountAction.Status ? "CheckStatus" : "AccountLogin");
         var account = (profile, chat.WorkingDirectory, action);
         var dialog = new CliAccountDialog(_processes, (title, action),
-            (host, token) => _backend.RunProviderAccountAsync(account, host, token));
+            (host, token) => _backend.RunProviderAccountAsync(account, host, token))
+        {
+            OpenLinksAutomatically = _workspace.Preferences.OpenSignInLinks
+        };
         await dialog.ShowDialog(this);
     }
 }

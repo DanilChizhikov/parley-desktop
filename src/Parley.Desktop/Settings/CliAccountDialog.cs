@@ -24,6 +24,9 @@ internal sealed class CliAccountDialog : Window, IClaudeInteractiveHost
     private readonly IProcessRunner _runner;
     private StreamWriter? _input;
     private Uri? _url;
+    private bool _opened;
+
+    internal bool OpenLinksAutomatically { get; init; }
 
     internal CliAccountDialog(IProcessRunner runner, (string Title, ProviderAccountAction Action) action,
         Func<IClaudeInteractiveHost, CancellationToken, Task<int>> execute)
@@ -59,7 +62,10 @@ internal sealed class CliAccountDialog : Window, IClaudeInteractiveHost
         actions.Children.Add(close);
         var footer = new StackPanel { Spacing = 6, Children = { verification, _status, actions } };
         Grid.SetRow(footer, 1);
-        Content = new Grid { RowDefinitions = new RowDefinitions("*,Auto"), RowSpacing = 8, Margin = new Thickness(16), Children = { _output, footer } };
+        _output.FontFamily = Appearance.Typography.Mono;
+        _output.FontSize = Appearance.Typography.Small;
+        _link.Classes.Add("primary");
+        Content = new Grid { RowDefinitions = new RowDefinitions("*,Auto"), RowSpacing = 10, Margin = new Thickness(20), Children = { _output, footer } };
         Closed += (_, _) =>
         {
             _lifetime.Cancel();
@@ -126,6 +132,11 @@ internal sealed class CliAccountDialog : Window, IClaudeInteractiveHost
             {
                 _url = parsed;
                 _link.IsEnabled = true;
+                if (OpenLinksAutomatically && !_opened)
+                {
+                    _opened = true;
+                    _ = Launcher.LaunchUriAsync(parsed);
+                }
             }
         }
     }

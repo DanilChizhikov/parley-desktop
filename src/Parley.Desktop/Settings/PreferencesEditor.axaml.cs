@@ -48,6 +48,15 @@ internal sealed partial class PreferencesEditor : UserControl
         AutoMergeOption.IsChecked = preferences.AutoMerge;
         ShowReasoningOption.Content = UiText.Get("ShowReasoning");
         ShowReasoningOption.IsChecked = preferences.ShowReasoning;
+        OpenSignInLinksOption.Content = UiText.Get("OpenSignInLinks");
+        OpenSignInLinksOption.IsChecked = preferences.OpenSignInLinks;
+        BehaviorLabel.Text = UiText.Get("BehaviorHeading");
+        ProjectBehaviorLabel.Text = UiText.Get("ProjectBehaviorHeading");
+        InstructionsHint.Text = UiText.Get("ProjectInstructionsHint");
+        MaxHopsLabel.Text = UiText.Get("MaxHops");
+        MaxHopsHint.Text = UiText.Get("MaxHopsHint");
+        MaxHopsInput.Value = Math.Clamp(preferences.MaxDelegationHops, 1, 12);
+        AutomationProperties.SetName(MaxHopsInput, MaxHopsLabel.Text);
         var permissionLabel = UiText.Get("DefaultPermission");
         DefaultPermissionLabel.Text = permissionLabel;
         AutomationProperties.SetName(DefaultPermissionPicker, permissionLabel);
@@ -60,7 +69,9 @@ internal sealed partial class PreferencesEditor : UserControl
             ShowReasoning = ShowReasoningOption.IsChecked == true,
             DefaultPermission = DefaultModes[Math.Max(0, DefaultPermissionPicker.SelectedIndex)],
             UseWorktrees = WorktreesOption.IsChecked == true,
-            AutoMerge = AutoMergeOption.IsChecked == true
+            AutoMerge = AutoMergeOption.IsChecked == true,
+            OpenSignInLinks = OpenSignInLinksOption.IsChecked == true,
+            MaxDelegationHops = (int)(MaxHopsInput.Value ?? 4)
         }, InstructionsPanel.IsVisible ? ProjectInstructions.Text?.Trim() : null);
     }
 
