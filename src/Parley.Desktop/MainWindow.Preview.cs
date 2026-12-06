@@ -9,6 +9,8 @@ namespace Parley.Desktop;
 
 public sealed partial class MainWindow
 {
+    internal PreviewScenario StartScenario { get; set; }
+
     private void BindPreview()
     {
         if (_previewDirectory is null)
@@ -18,7 +20,7 @@ public sealed partial class MainWindow
 
         Title = UiText.Get("PreviewWindowTitle");
         WorkspaceHeading.Text = Title;
-        PreviewScenariosButton.Content = UiText.Get("PreviewScenarios");
+        PreviewScenariosLabel.Text = UiText.Get("PreviewScenarios");
         PreviewScenariosButton.IsVisible = true;
         var menu = new MenuFlyout();
         var scenarios = Enum.GetValues<PreviewScenario>();
@@ -52,8 +54,7 @@ public sealed partial class MainWindow
         if (scenario is PreviewScenario.Todos or PreviewScenario.LongTurn)
         {
             var details = scenario == PreviewScenario.Todos ? ChatDetailsSection.Todos : ChatDetailsSection.Tasks;
-            DetailsSectionPicker.SelectedIndex = Array.IndexOf(DetailsSections, details);
-            SetChatDetailsOpen(true);
+            ShowDetails(details);
         }
     }
 

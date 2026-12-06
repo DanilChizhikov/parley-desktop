@@ -16,7 +16,16 @@ public sealed partial class App : Application
             if (preview)
             {
                 var directory = System.IO.Directory.CreateTempSubdirectory("parley-preview-");
-                desktop.MainWindow = new MainWindow(directory.FullName, preview: true);
+                var window = new MainWindow(directory.FullName, preview: true);
+                var arguments = desktop.Args ?? [];
+                var position = Array.IndexOf(arguments, "--scenario");
+                if (position >= 0 && position + 1 < arguments.Length &&
+                    Enum.TryParse<Chat.PreviewScenario>(arguments[position + 1], ignoreCase: true, out var scenario))
+                {
+                    window.StartScenario = scenario;
+                }
+
+                desktop.MainWindow = window;
             }
             else
             {
