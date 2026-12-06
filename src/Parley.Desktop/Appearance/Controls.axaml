@@ -39,6 +39,7 @@
   </Style>
   <Style Selector="Expander">
     <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="MinHeight" Value="0" />
     <Setter Property="Template">
       <ControlTemplate>
         <StackPanel Spacing="4">
