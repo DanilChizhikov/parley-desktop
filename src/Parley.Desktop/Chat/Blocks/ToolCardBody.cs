@@ -122,6 +122,15 @@ internal static class ToolCardBody
             body.Children.Add(DiffView.Create(diff, title, open));
         }
 
+        if (diffs.Count == 0 && UnifiedDiffParser.LooksLikeDiff(call.Result))
+        {
+            var path = ToolArguments.Parse(arguments)?.Text("file_path", "path");
+            var title = ToolText.Relative(path, context.Root);
+            var parsed = UnifiedDiffParser.Parse(call.Result);
+            body.Children.Add(DiffView.Create(parsed, title));
+            return;
+        }
+
         if (diffs.Count == 0 && !string.IsNullOrWhiteSpace(arguments) && ToolArguments.Parse(arguments) is { IsEmpty: false } input)
         {
             body.Children.Add(CodeBlockView.Create(ToolText.Truncate(input.Pretty(), ToolText.MaxOutput), "json"));
@@ -138,6 +147,13 @@ internal static class ToolCardBody
         }
 
         var failed = call.Status == ToolRunStatus.Failed;
+        if (!failed && UnifiedDiffParser.LooksLikeDiff(call.Result))
+        {
+            var parsed = UnifiedDiffParser.Parse(call.Result);
+            body.Children.Add(DiffView.Create(parsed, null));
+            return;
+        }
+
         var output = ToolText.Output(call.Result, finished);
         body.Children.Add(CodeBlockView.Create(output, failed ? null : language, failed));
     }
