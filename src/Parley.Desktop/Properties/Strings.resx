@@ -273,6 +273,7 @@
   <data name="ContextRemaining" xml:space="preserve"><value>{0:N0}% context left · {1:N0} / {2:N0}</value></data>
   <data name="ContextUsed" xml:space="preserve"><value>{0:N0} of {1:N0} context tokens used</value></data>
   <data name="ContextUnavailable" xml:space="preserve"><value>Context · —</value></data>
+  <data name="JumpToLatest" xml:space="preserve"><value>Jump to latest message</value></data>
   <data name="NoTodos" xml:space="preserve"><value>The agent’s checklist will appear here.</value></data>
   <data name="NoPlan" xml:space="preserve"><value>The latest plan will appear here when the agent proposes one.</value></data>
   <data name="SwitchToPlan" xml:space="preserve"><value>Switch to Plan mode</value></data>

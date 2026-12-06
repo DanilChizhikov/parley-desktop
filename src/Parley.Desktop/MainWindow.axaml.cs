@@ -106,6 +106,12 @@ public sealed partial class MainWindow : Window
         PreferencesButton.Click += (_, _) => OpenSettings(SettingsCategory.Appearance);
         UpdateButton.Click += (_, _) => RestartForUpdate();
         NewChatButton.Click += (_, _) => RunAsync(NewSessionAsync);
+        JumpToLatestButton.Click += (_, _) =>
+        {
+            PromptInput.Focus();
+            TranscriptScroll.ScrollToEnd();
+        };
+        TranscriptScroll.ScrollChanged += (_, _) => UpdateTranscriptPosition();
         HistoryButton.Click += (_, _) => RunAsync(ShowHistoryAsync);
         BindSettings();
         BindComposer();
@@ -159,6 +165,7 @@ public sealed partial class MainWindow : Window
         AutoMergeLabel.Text = UiText.Get("AutoMergeLabel");
         RemoveWorktreeButton.Content = UiText.Get("RemoveWorktree");
         LineIcon.Label(SendButton, UiText.Get("Send"));
+        LineIcon.Label(JumpToLatestButton, UiText.Get("JumpToLatest"));
         LineIcon.Label(CancelTurnButton, UiText.Get("StopTask"));
         LineIcon.Label(ForceStopButton, UiText.Get("ForceStop"));
         PromptInput.PlaceholderText = UiText.Get("Prompt");
@@ -1149,6 +1156,7 @@ public sealed partial class MainWindow : Window
             Messages.Children.Clear();
             _shownLines = 0;
             _shownTranscript = transcript;
+            JumpToLatestButton.IsVisible = false;
         }
 
         if (transcript is null)
@@ -1156,7 +1164,7 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        var follow = switched || TranscriptScroll.Offset.Y + TranscriptScroll.Viewport.Height >= TranscriptScroll.Extent.Height - 32;
+        var follow = switched || IsAtTranscriptEnd();
         var lines = transcript.Lines;
         if (_shownLines > 0)
         {
@@ -1202,6 +1210,12 @@ public sealed partial class MainWindow : Window
             }, DispatcherPriority.Background);
         }
     }
+
+    private bool IsAtTranscriptEnd() =>
+        TranscriptScroll.Offset.Y + TranscriptScroll.Viewport.Height >= TranscriptScroll.Extent.Height - 32;
+
+    private void UpdateTranscriptPosition() => JumpToLatestButton.IsVisible =
+        _shownLines > 0 && !IsAtTranscriptEnd();
 
     private async Task OpenChatFileAsync(ProjectChat source, ChatFileLink link)
     {

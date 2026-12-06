@@ -115,10 +115,15 @@
                       </WrapPanel>
                     </StackPanel>
                   </Border>
-                  <ScrollViewer Grid.Row="1" x:Name="TranscriptScroll" HorizontalScrollBarVisibility="Disabled"
-                                VerticalScrollBarVisibility="Auto">
-                    <StackPanel x:Name="Messages" Spacing="16" MaxWidth="736" Margin="8,12,14,10" />
-                  </ScrollViewer>
+                  <Grid Grid.Row="1">
+                    <ScrollViewer x:Name="TranscriptScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                      <StackPanel x:Name="Messages" Spacing="16" MaxWidth="736" Margin="8,12,14,10" />
+                    </ScrollViewer>
+                    <Button x:Name="JumpToLatestButton" Classes="icon transcript-jump" IsVisible="False"
+                            HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,8">
+                      <ui:LineIcon Data="{x:Static ui:IconGeometry.ChevronDown}" />
+                    </Button>
+                  </Grid>
                   <Border Grid.Row="2" x:Name="InteractionCard" Classes="inset" IsVisible="False"
                           Padding="8" MaxWidth="736">
                     <ScrollViewer x:Name="InteractionScroll" MaxHeight="240" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
