@@ -50,7 +50,10 @@ public sealed partial class App : Application
             }
             else
             {
-                desktop.MainWindow = new MainWindow();
+                var window = new MainWindow();
+                desktop.MainWindow = window;
+                var tray = new Shell.AppTrayIcon(window);
+                tray.Attach(this);
             }
         }
 

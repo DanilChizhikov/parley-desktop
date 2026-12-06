@@ -19,6 +19,23 @@ public sealed partial class MainWindow
 
     private bool _sidebarCollapsed;
 
+    internal void ShowFromTray()
+    {
+        if (WindowState == WindowState.Minimized)
+        {
+            WindowState = WindowState.Normal;
+        }
+
+        Show();
+        Activate();
+    }
+
+    internal void StartNewChatFromTray()
+    {
+        ShowFromTray();
+        RunAsync(NewSessionAsync);
+    }
+
     private void BindShell()
     {
         ConfigureChrome();

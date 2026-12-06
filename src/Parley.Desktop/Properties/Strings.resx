@@ -6,6 +6,8 @@
   <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
   <data name="AppTitle" xml:space="preserve"><value>Parley Desktop</value></data>
   <data name="AppName" xml:space="preserve"><value>Parley</value></data>
+  <data name="TrayShow" xml:space="preserve"><value>Show Parley</value></data>
+  <data name="TrayQuit" xml:space="preserve"><value>Quit Parley</value></data>
   <data name="Projects" xml:space="preserve"><value>Projects</value></data>
   <data name="ProjectActions" xml:space="preserve"><value>Project actions</value></data>
   <data name="ExpandProject" xml:space="preserve"><value>Show chats for {0}</value></data>
