@@ -39,10 +39,24 @@ internal sealed class ApprovalPanel : StackPanel
         var approve = new Button { Content = UiText.Get(questions.Count == 0 ? "Approve" : "Answer") };
         deny.Classes.Add("quiet");
         approve.Classes.Add("primary");
-        deny.Click += (_, _) => pending.Respond(new ApprovalDecision(false));
+        var feedback = new TextBox { PlaceholderText = UiText.Get("PlanFeedback"), IsVisible = call.IsPlanReview };
+        Children.Add(feedback);
+        deny.Content = UiText.Get(call.IsPlanReview ? "KeepPlanning" : "Deny");
+        deny.Click += (_, _) => pending.Respond(new ApprovalDecision(false, Message: feedback.Text));
         approve.Click += (_, _) => Respond(pending, form);
         actions.Children.Add(deny);
         actions.Children.Add(approve);
+        if (call.IsPlanReview)
+        {
+            var edits = new Button { Content = UiText.Get("ApproveEdits") };
+            edits.Click += (_, _) =>
+            {
+                pending.Respond(new ApprovalDecision(true), PermissionMode.AcceptEdits);
+                IsEnabled = false;
+            };
+            actions.Children.Add(edits);
+        }
+
         Children.Add(actions);
     }
 
@@ -58,11 +72,14 @@ internal sealed class ApprovalPanel : StackPanel
             return;
         }
 
+        var other = new TextBox { PlaceholderText = UiText.Get("OtherAnswer") };
         if (!question.Multiple)
         {
             var options = new ComboBox { ItemsSource = question.Options, PlaceholderText = UiText.Get("AnswerPrompt") };
             Children.Add(options);
-            _answers.Add((question.Id, () => options.SelectedItem is string selected ? [selected] : []));
+            Children.Add(other);
+            _answers.Add((question.Id, () => !string.IsNullOrWhiteSpace(other.Text) ? [other.Text.Trim()] :
+                options.SelectedItem is string selected ? [selected] : []));
             return;
         }
 
@@ -74,8 +91,12 @@ internal sealed class ApprovalPanel : StackPanel
             choices.Add(choice);
         }
 
-        _answers.Add((question.Id, () => choices.Where(choice => choice.IsChecked == true)
-            .Select(choice => (string)choice.Content!).ToArray()));
+        Children.Add(other);
+        _answers.Add((question.Id, () =>
+        {
+            var selected = choices.Where(choice => choice.IsChecked == true).Select(choice => (string)choice.Content!);
+            return string.IsNullOrWhiteSpace(other.Text) ? selected.ToArray() : selected.Append(other.Text.Trim()).ToArray();
+        }));
     }
 
     private void Respond(PendingApproval pending, ApprovalForm form)
@@ -95,7 +116,7 @@ internal sealed class ApprovalPanel : StackPanel
         }
 
         var decision = answers.Count == 0 ? new ApprovalDecision(true) : form.Answer(answers);
-        pending.Respond(decision);
+        pending.Respond(decision, pending.Call.IsPlanReview ? PermissionMode.Manual : null);
         IsEnabled = false;
     }
 

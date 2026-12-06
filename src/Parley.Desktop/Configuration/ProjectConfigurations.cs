@@ -10,11 +10,14 @@ internal sealed class ProjectConfigurations(string global, ISecretStore secrets,
     internal string GlobalFolder => global;
 
     internal Task<ProjectConfiguration> LoadAsync(string root, CancellationToken token) =>
-        Task.Run(() => ReadAsync(root, token), token);
+        Task.Run(() => ReadAsync(root, token, []), token);
 
-    private async Task<ProjectConfiguration> ReadAsync(string root, CancellationToken token)
+    internal Task<ProjectConfiguration> LoadAsync(string root, IReadOnlyList<string> disabled, CancellationToken token) =>
+        Task.Run(() => ReadAsync(root, token, disabled), token);
+
+    private async Task<ProjectConfiguration> ReadAsync(string root, CancellationToken token, IReadOnlyList<string> disabled)
     {
-        var files = new ConfigurationFiles();
+        var files = new ConfigurationFiles(disabled);
         var loader = new SkillCatalogLoader(files);
         var skillsPath = Path.Combine(global, "skills");
         var skillPaths = new SkillCatalogPaths(root, skillsPath);

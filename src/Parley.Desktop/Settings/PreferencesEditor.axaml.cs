@@ -7,14 +7,17 @@ using Parley.Desktop.Workspace;
 
 namespace Parley.Desktop.Settings;
 
-internal sealed partial class PreferencesDialog : Window
+internal sealed partial class PreferencesEditor : UserControl
 {
     private DesktopTheme _theme;
 
-    internal PreferencesDialog(WorkspacePreferences preferences)
+    internal event Action<WorkspacePreferences>? Saved;
+
+    internal PreferencesEditor(WorkspacePreferences preferences, bool appearance)
     {
         InitializeComponent();
-        Title = UiText.Get("Preferences");
+        Themes.IsVisible = appearance;
+        ProjectOptions.IsVisible = !appearance;
         ThemeLabel.Text = UiText.Get("Theme");
         var shownTheme = preferences.Theme switch
         {
@@ -22,8 +25,11 @@ internal sealed partial class PreferencesDialog : Window
             _ => Application.Current?.ActualThemeVariant == ThemeVariant.Dark ? DesktopTheme.Dark : DesktopTheme.Light,
         };
         _theme = preferences.Theme;
-        LightOption.IsChecked = shownTheme == DesktopTheme.Light;
-        DarkOption.IsChecked = shownTheme == DesktopTheme.Dark;
+        SystemOption.Content = UiText.Get("SystemTheme");
+        SystemOption.IsChecked = _theme is DesktopTheme.None or DesktopTheme.System;
+        SystemOption.Click += (_, _) => _theme = DesktopTheme.System;
+        LightOption.IsChecked = _theme == DesktopTheme.Light;
+        DarkOption.IsChecked = _theme == DesktopTheme.Dark;
         DraculaOption.IsChecked = shownTheme == DesktopTheme.Dracula;
         RegisterThemeOption(LightOption, LightLabel, DesktopTheme.Light);
         RegisterThemeOption(DarkOption, DarkLabel, DesktopTheme.Dark);
@@ -33,9 +39,7 @@ internal sealed partial class PreferencesDialog : Window
         AutoMergeOption.Content = UiText.Get("AutoMergePreference");
         AutoMergeOption.IsChecked = preferences.AutoMerge;
         SaveButton.Content = UiText.Get("Save");
-        CancelButton.Content = UiText.Get("CancelAction");
-        CancelButton.Click += (_, _) => Close();
-        SaveButton.Click += (_, _) => Close(preferences with
+        SaveButton.Click += (_, _) => Saved?.Invoke(preferences with
         {
             Theme = _theme,
             UseWorktrees = WorktreesOption.IsChecked == true,

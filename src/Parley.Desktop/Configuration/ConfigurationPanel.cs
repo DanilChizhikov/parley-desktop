@@ -7,25 +7,18 @@ using Parley.Desktop.Properties;
 
 namespace Parley.Desktop.Configuration;
 
-internal sealed class ConfigurationDialog : Window
+internal sealed class ConfigurationPanel : UserControl
 {
     private readonly StackPanel _servers = new() { Spacing = 4 };
     private readonly ProjectConfiguration _configuration;
     private readonly TextBlock _error = new() { TextWrapping = TextWrapping.Wrap, IsVisible = false };
 
-    internal ConfigurationDialog(ProjectConfiguration configuration, string project, string global)
+    internal ConfigurationPanel(ProjectConfiguration configuration, string project, string global)
     {
         _configuration = configuration;
-        Title = UiText.Get("ProjectConfiguration");
-        Width = 560;
-        Height = 560;
-        MinWidth = 400;
-        MinHeight = 320;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        Classes.Add("dialog");
         _error.Classes.Add("danger");
 
-        var content = new StackPanel { Spacing = 10, Margin = new Thickness(20) };
+        var content = new StackPanel { Spacing = 10 };
         content.Children.Add(CreateFolder("ProjectConfigurationFolder", project));
         content.Children.Add(CreateFolder("GlobalConfigurationFolder", global));
         content.Children.Add(_error);
@@ -55,7 +48,7 @@ internal sealed class ConfigurationDialog : Window
             content.Children.Add(warning);
         }
 
-        Content = new ScrollViewer { Content = content };
+        Content = content;
     }
 
     internal void UpdateServers(IReadOnlyDictionary<string, McpServerStatus>? statuses)
@@ -95,7 +88,7 @@ internal sealed class ConfigurationDialog : Window
             try
             {
                 var directory = new DirectoryInfo(path);
-                _error.IsVisible = !await Launcher.LaunchDirectoryInfoAsync(directory);
+                _error.IsVisible = TopLevel.GetTopLevel(this) is not { } top || !await top.Launcher.LaunchDirectoryInfoAsync(directory);
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException)
             {

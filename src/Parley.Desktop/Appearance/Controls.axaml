@@ -21,6 +21,16 @@
     <Setter Property="CornerRadius" Value="8" />
     <Setter Property="Padding" Value="12" />
   </Style>
+  <Style Selector="Border.composer">
+    <Setter Property="Background" Value="{DynamicResource ParleySubtleBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ParleyBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="13" />
+  </Style>
+  <Style Selector="TextBox.composer-input">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
   <Style Selector="Border.divider">
     <Setter Property="Background" Value="{DynamicResource ParleyBorderBrush}" />
     <Setter Property="Height" Value="1" />

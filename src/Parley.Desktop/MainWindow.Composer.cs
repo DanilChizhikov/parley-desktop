@@ -1,0 +1,681 @@
+using System.Text;
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Platform.Storage;
+using Parley.Core;
+using Parley.Desktop.Chat;
+using Parley.Desktop.Files;
+using Parley.Desktop.Infrastructure;
+using Parley.Desktop.Properties;
+using Parley.Desktop.Settings;
+using Parley.Desktop.Workspace;
+
+namespace Parley.Desktop;
+
+public sealed partial class MainWindow
+{
+    private readonly Dictionary<string, string?> _emptyDrafts = new(WorkspacePaths.Comparer);
+    private readonly Dictionary<(string Root, Guid? Session), List<ChatAttachment>> _attachments = [];
+    private readonly Dictionary<(BackendKind Kind, Guid Id, string? Endpoint), BackendModelCatalog> _modelCatalogs = [];
+    private readonly List<ChatAttachment> _noAttachments = [];
+    private IReadOnlyList<BackendProfile> _shownProfiles = [];
+    private BackendModel[] _shownModels = [];
+    private string?[] _shownEfforts = [];
+    private (string Root, Guid? Session) _shownComposer;
+    private CancellationTokenSource? _suggestionsCancellation;
+    private CancellationTokenSource? _draftSaveCancellation;
+    private Task _draftSave = Task.CompletedTask;
+
+    private (string Root, Guid? Session) ComposerScope => (Project?.Root ?? string.Empty, Project?.SelectedSession);
+    private IReadOnlyList<ChatAttachment> ComposerAttachments =>
+        _attachments.TryGetValue(ComposerScope, out var attachments) ? attachments : _noAttachments;
+
+    private BackendProfile ComposerProfile
+    {
+        get
+        {
+            var project = Project;
+            var current = Chat?.Session.NextProfile ?? Chat?.Session.Profile ?? project?.DraftProfile ?? project?.Profile;
+            var profiles = _workspace.ProfilesFor(project);
+            if (current is null || current.Kind == BackendKind.None)
+            {
+                return profiles[0];
+            }
+
+            var configured = profiles.FirstOrDefault(profile => profile.SameAccount(current));
+            return configured is null ? current : configured with { Model = current.Model ?? configured.Model, Effort = current.Effort };
+        }
+    }
+
+    private PermissionMode ComposerMode => Chat?.Session.NextMode ?? Chat?.Session.Mode ?? Project?.DraftMode ?? PermissionMode.Manual;
+
+    private void BindComposer()
+    {
+        AutomationProperties.SetName(ProviderPicker, UiText.Get("SelectProvider"));
+        AutomationProperties.SetName(ModelPicker, UiText.Get("ChooseModel"));
+        AutomationProperties.SetName(EffortPicker, UiText.Get("ReasoningEffort"));
+        AutomationProperties.SetName(AttachButton, UiText.Get("AttachFiles"));
+        ToolTip.SetTip(AttachButton, UiText.Get("AttachFiles"));
+        ComposerSettingsItem.Header = UiText.Get("ConfigureProvider");
+        RefreshModelsItem.Header = UiText.Get("RefreshModels");
+        ManualModelItem.Header = UiText.Get("ManualModel");
+        ComposerSettingsItem.Click += (_, _) => OpenSettings(SettingsCategory.Providers);
+        RefreshModelsItem.Click += (_, _) => RunAsync(RefreshModelsAsync);
+        ManualModelItem.Click += (_, _) => RunAsync(EditModelAsync);
+        AttachButton.Click += (_, _) => RunAsync(PickAttachmentsAsync);
+        ManualModelInput.PlaceholderText = UiText.Get("ChooseModel");
+        SaveManualModelButton.Content = UiText.Get("Save");
+        CloseManualModelButton.Content = UiText.Get("CancelAction");
+        CloseManualModelButton.Click += (_, _) => CloseManualModel();
+        SaveManualModelButton.Click += (_, _) => RunAsync(SaveManualModelAsync);
+        ManualModelInput.KeyDown += (_, args) =>
+        {
+            if (args.Key == Key.Enter)
+            {
+                RunAsync(SaveManualModelAsync);
+                args.Handled = true;
+            }
+            else if (args.Key == Key.Escape)
+            {
+                CloseManualModel();
+                args.Handled = true;
+            }
+        };
+        ProviderPicker.SelectionChanged += (_, _) =>
+        {
+            var index = ProviderPicker.SelectedIndex;
+            if (!_rendering && !_working && index >= 0 && index < _shownProfiles.Count)
+            {
+                var profile = _shownProfiles[index];
+                var mode = ComposerMode == PermissionMode.BypassPermissions ? PermissionMode.Manual : ComposerMode;
+                RunAsync(() => SaveComposerSelectionAsync(profile, mode));
+            }
+        };
+        ModelPicker.SelectionChanged += (_, _) =>
+        {
+            var index = ModelPicker.SelectedIndex;
+            if (!_rendering && !_working && index >= 0 && index < _shownModels.Length)
+            {
+                var model = _shownModels[index].Id;
+                var profile = ComposerProfile with { Model = string.IsNullOrEmpty(model) ? null : model };
+                RunAsync(() => SaveComposerSelectionAsync(profile, ComposerMode));
+            }
+        };
+        EffortPicker.SelectionChanged += (_, _) =>
+        {
+            var index = EffortPicker.SelectedIndex;
+            if (!_rendering && !_working && index >= 0 && index < _shownEfforts.Length)
+            {
+                var profile = ComposerProfile with { Effort = _shownEfforts[index] };
+                RunAsync(() => SaveComposerSelectionAsync(profile, ComposerMode));
+            }
+        };
+        ProviderPicker.DropDownClosed += (_, _) =>
+        {
+            var profile = ComposerProfile;
+            if (!_working && !_modelCatalogs.ContainsKey(CatalogKey(profile)))
+            {
+                RunAsync(RefreshModelsAsync);
+            }
+        };
+        ModelPicker.DropDownOpened += (_, _) =>
+        {
+            var profile = ComposerProfile;
+            if (!_working && !_modelCatalogs.ContainsKey(CatalogKey(profile)))
+            {
+                _ = ReadComposerModelsAsync(profile);
+            }
+        };
+        PromptInput.TextChanged += (_, _) =>
+        {
+            if (!_rendering)
+            {
+                RememberDraft(_shownComposer, PromptInput.Text);
+                ScheduleDraftSave();
+                _ = RefreshSuggestionsAsync();
+            }
+        };
+        DragDrop.SetAllowDrop(PromptInput, true);
+        PromptInput.AddHandler(DragDrop.DragOverEvent, (_, args) =>
+        {
+            if (args.DataTransfer.Contains(DataFormat.File))
+            {
+                args.DragEffects = DragDropEffects.Copy;
+                args.Handled = true;
+            }
+        });
+        PromptInput.AddHandler(DragDrop.DropEvent, (_, args) =>
+        {
+            if (args.DataTransfer.TryGetFiles() is { Length: > 0 } files)
+            {
+                args.Handled = true;
+                RunAsync(() => AttachAsync(files));
+            }
+        });
+    }
+
+    private void RenderComposer(WorkspaceProject? project, ProjectChat? chat)
+    {
+        var scope = ComposerScope;
+        if (_shownComposer != scope || !ReferenceEquals(chat, _shownChat))
+        {
+            ManualModelPanel.IsVisible = false;
+            ComposerSuggestionsPanel.IsVisible = false;
+            _suggestionsCancellation?.Cancel();
+            RememberDraft(_shownComposer, PromptInput.Text);
+            _shownComposer = scope;
+            _shownChat = chat;
+            PromptInput.Text = chat?.Draft ?? (scope.Session is { } id
+                ? _drafts.GetValueOrDefault(id)
+                : _emptyDrafts.GetValueOrDefault(scope.Root, project?.Draft));
+        }
+
+        var profile = ComposerProfile;
+        var list = _workspace.ProfilesFor(project).ToList();
+        if (!list.Any(item => item.SameAccount(profile)))
+        {
+            list.Insert(0, profile);
+        }
+
+        if (!_shownProfiles.SequenceEqual(list))
+        {
+            _shownProfiles = list;
+            ProviderPicker.ItemsSource = list.Select(item => item.DisplayName).ToArray();
+        }
+
+        ProviderPicker.SelectedIndex = list.FindIndex(item => item.SameAccount(profile));
+        var hasCatalog = _modelCatalogs.TryGetValue(CatalogKey(profile), out var catalog);
+        var label = UiText.Get("DefaultModel");
+        var models = new List<BackendModel> { new(string.Empty, label, null) };
+        if (hasCatalog && catalog is not null)
+        {
+            models.AddRange(catalog.Models);
+        }
+
+        if (profile.Model is { } model && !models.Any(item => item.Id == model))
+        {
+            models.Add(new BackendModel(model, model, null));
+        }
+
+        if (!_shownModels.SequenceEqual(models))
+        {
+            _shownModels = models.ToArray();
+            ModelPicker.ItemsSource = models.Select(item => item.DisplayName).ToArray();
+        }
+
+        ModelPicker.SelectedIndex = models.FindIndex(item => item.Id == (profile.Model ?? string.Empty));
+        var supportsEffort = profile.Kind is BackendKind.Codex or BackendKind.Claude;
+        IReadOnlyList<string> options = catalog?.ReasoningEfforts ?? (supportsEffort ? ["low", "medium", "high"] : []);
+        var efforts = new List<string?> { null };
+        efforts.AddRange(options);
+        if (profile.Effort is { } effort && !efforts.Contains(effort, StringComparer.Ordinal))
+        {
+            efforts.Add(effort);
+        }
+
+        if (!_shownEfforts.SequenceEqual(efforts))
+        {
+            _shownEfforts = efforts.ToArray();
+            EffortPicker.ItemsSource = efforts.Select(item => item ?? UiText.Get("DefaultEffort")).ToArray();
+        }
+
+        EffortPicker.IsVisible = supportsEffort && efforts.Count > 1;
+        EffortPicker.SelectedIndex = efforts.IndexOf(profile.Effort);
+        var modes = chat?.WorktreeAvailable == true ? WorktreeModes : Modes;
+        if (!ReferenceEquals(_shownModes, modes))
+        {
+            _shownModes = modes;
+            ModePicker.ItemsSource = modes.Select(mode => UiText.Get("Mode" + mode)).ToArray();
+        }
+
+        ModePicker.SelectedIndex = Math.Max(0, Array.IndexOf(modes, ComposerMode));
+        var editable = !_working && project is not null && !IsOpeningChat && chat?.CanSend != false;
+        ProviderPicker.IsEnabled = editable;
+        ModelPicker.IsEnabled = editable;
+        EffortPicker.IsEnabled = editable;
+        ModePicker.IsEnabled = editable;
+        AttachButton.IsEnabled = editable;
+        PromptInput.IsEnabled = editable;
+        SendButton.IsEnabled = editable;
+        SendButton.Content = chat?.IsRunning == true ? UiText.Get("QueueMessage") : UiText.Get("Send");
+        CancelTurnButton.IsVisible = chat?.IsRunning == true;
+        ForceStopButton.IsVisible = chat?.IsRunning == true;
+        CancelTurnButton.Content = chat is { QueuedCount: > 0 }
+            ? UiText.Format("CancelQueued", chat.QueuedCount) : UiText.Get("CancelAction");
+        RenderAttachments();
+    }
+
+    private async Task SaveComposerSelectionAsync(BackendProfile profile, PermissionMode mode)
+    {
+        if (Project is not { } project)
+        {
+            return;
+        }
+
+        if (Chat is { } chat)
+        {
+            var id = chat.Session.Id;
+            await UpdateProjectAsync(project.Root, value => value with
+            {
+                Sessions = value.Sessions.Select(session => session.Id == id
+                    ? session with { NextProfile = profile, NextMode = mode } : session).ToArray()
+            });
+            chat.SetSelection(profile, mode);
+        }
+        else
+        {
+            await UpdateProjectAsync(project.Root, value => value with { DraftProfile = profile, DraftMode = mode });
+        }
+    }
+
+    private async Task SaveApprovedModeAsync(ProjectChat chat, PermissionMode mode)
+    {
+        var id = chat.Session.Id;
+        await UpdateProjectAsync(chat.Root, project => project with
+        {
+            Sessions = project.Sessions.Select(session => session.Id == id ? session with { NextMode = mode } : session).ToArray()
+        });
+        chat.SetSelection(chat.Session.NextProfile ?? chat.Session.Profile, mode);
+    }
+
+    private async Task<ProjectChat> OpenDraftAsync(WorkspaceProject project,
+        (BackendProfile Profile, PermissionMode Mode, string Prompt) draft)
+    {
+        var token = _lifetime.Token;
+        var configuration = await _configurations.LoadAsync(project.Root, token);
+        var persistence = new ChatPersistence(project.Root, _locks, _previewDirectory is null ? _worktrees : null);
+        var isolation = (configuration.Skills, !_workspace.Preferences.UseWorktrees, true);
+        var saved = await persistence.CreateAsync(draft.Profile, token, isolation);
+        var options = _workspace.DefaultPreset is { } name && _workspace.ChatPresets.TryGetValue(name, out var preset)
+            ? preset : new ChatOptions();
+        saved = saved with { Mode = draft.Mode, Draft = draft.Prompt, Options = options };
+        var selected = (project.Root, saved, configuration);
+        var chat = await ReadChatAsync(selected, token);
+        try
+        {
+            await UpdateProjectAsync(project.Root, current => current with
+            {
+                Sessions = [.. current.Sessions, saved],
+                SelectedSession = saved.Id,
+                Draft = null
+            });
+        }
+        catch
+        {
+            await chat.DisposeAsync();
+            throw;
+        }
+
+        _chats.Add(chat);
+        chat.Changed += OnChatChanged;
+        RenderChat();
+        return chat;
+    }
+
+    private async Task PersistChatAsync(string root, SavedSession saved, CancellationToken token)
+    {
+        var updated = await _store.UpdateAsync(state =>
+        {
+            var project = state.Find(root) ?? throw ChatOwnershipLost();
+            var previous = project.Sessions.FirstOrDefault(session => session.Id == saved.Id)
+                ?? throw ChatOwnershipLost();
+            if (previous.ActiveRuntime != saved.ActiveRuntime &&
+                (saved.PreviousRuntimes.Count == 0 || saved.PreviousRuntimes[^1] != previous.ActiveRuntime))
+            {
+                throw ChatOwnershipLost();
+            }
+
+            var sessions = project.Sessions.Select(session => session.Id == saved.Id
+                ? saved with
+                {
+                    Draft = session.Draft, Title = session.Title, NextMode = session.NextMode, NextProfile = session.NextProfile,
+                    Options = session.Options, AutoMerge = session.AutoMerge, IsOpen = session.IsOpen
+                }
+                : session).ToArray();
+            return state.Put(project with { Sessions = sessions });
+        }, token);
+        _workspace = updated with { SelectedProject = _workspace.SelectedProject };
+    }
+
+    private static AgentBackendException ChatOwnershipLost() =>
+        new("desktop_chat_ownership_lost", "The chat has moved to another owner.");
+
+    private async Task RefreshModelsAsync()
+    {
+        await ReadComposerModelsAsync(ComposerProfile);
+    }
+
+    private async Task ReadComposerModelsAsync(BackendProfile profile)
+    {
+        if (Project is not { } project)
+        {
+            return;
+        }
+
+        var cwd = Chat?.WorkingDirectory ?? project.Root;
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(12));
+        try
+        {
+            var models = await _backend.ReadModelsAsync(profile, cwd, timeout.Token);
+            _modelCatalogs[CatalogKey(profile)] = models;
+            if (!_closing && ComposerProfile.SameAccount(profile))
+            {
+                RenderChat();
+            }
+
+            if (Chat is { } chat && chat.Session.Profile.SameAccount(profile))
+            {
+                chat.Transcript.Usage.Limits = await _backend.ReadLimitsAsync(profile, cwd, timeout.Token);
+                RenderChatDetails(chat, force: true);
+            }
+        }
+        catch (Exception error) when (error is IOException or HttpRequestException or AgentBackendException or
+            System.Text.Json.JsonException or InvalidOperationException or KeyNotFoundException or OperationCanceledException)
+        {
+            if (!_closing && ComposerProfile.SameAccount(profile))
+            {
+                WorkspaceError.Text = UiText.Get("ModelCatalogUnavailable");
+                WorkspaceError.IsVisible = true;
+            }
+        }
+    }
+
+    private static (BackendKind, Guid, string?) CatalogKey(BackendProfile profile) => (profile.Kind, profile.Id, profile.Endpoint);
+
+    private Task EditModelAsync()
+    {
+        ManualModelInput.Text = ComposerProfile.Model;
+        ManualModelPanel.IsVisible = true;
+        ManualModelInput.Focus();
+        return Task.CompletedTask;
+    }
+
+    private async Task SaveManualModelAsync()
+    {
+        var text = ManualModelInput.Text?.Trim();
+        var profile = ComposerProfile with { Model = string.IsNullOrWhiteSpace(text) ? null : text };
+        await SaveComposerSelectionAsync(profile, ComposerMode);
+        CloseManualModel();
+    }
+
+    private void CloseManualModel()
+    {
+        ManualModelPanel.IsVisible = false;
+        PromptInput.Focus();
+    }
+
+    private async Task RefreshSuggestionsAsync()
+    {
+        _suggestionsCancellation?.Cancel();
+        ComposerSuggestionsPanel.IsVisible = false;
+        if (Project is not { } project || Chat?.Approval is not null || PromptInput.Text is not { Length: > 0 } text)
+        {
+            return;
+        }
+
+        var caret = Math.Clamp(PromptInput.CaretIndex, 0, text.Length);
+        var start = caret;
+        while (start > 0 && !char.IsWhiteSpace(text[start - 1]))
+        {
+            start--;
+        }
+
+        var word = text[start..caret];
+        if (word.Length == 0 || word[0] is not ('@' or '/'))
+        {
+            return;
+        }
+
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        _suggestionsCancellation = cancellation;
+        try
+        {
+            var token = cancellation.Token;
+            IEnumerable<string> entries;
+            if (word[0] == '@')
+            {
+                var fragment = word[1..];
+                var slash = fragment.LastIndexOf('/');
+                var directory = slash < 0 ? string.Empty : fragment[..slash];
+                var filter = fragment[(slash + 1)..];
+                var files = new ProjectFiles(Chat?.WorkingDirectory ?? project.Root);
+                var children = await files.ListAsync(directory, token);
+                entries = children.Where(file => file.Name.StartsWith(filter, StringComparison.OrdinalIgnoreCase))
+                    .Select(file => "@" + file.RelativePath.Replace('\\', '/') + (file.IsDirectory ? "/" : string.Empty));
+            }
+            else
+            {
+                var configuration = Chat?.Configuration ?? await _configurations.LoadAsync(project.Root, token);
+                var disabled = Chat?.Session.Options.DisabledSkills ?? [];
+                var commands = configuration.Skills.Skills.Where(skill => !disabled.Contains(skill.Name, StringComparer.Ordinal))
+                    .Select(skill => "/" + skill.Name).Prepend("/clear");
+                if (ComposerProfile.Kind == BackendKind.OpenAi)
+                {
+                    commands = commands.Prepend("/compact");
+                }
+
+                entries = commands.Where(command => command.StartsWith(word, StringComparison.OrdinalIgnoreCase));
+            }
+
+            token.ThrowIfCancellationRequested();
+            if (PromptInput.Text != text)
+            {
+                return;
+            }
+
+            ComposerSuggestions.Children.Clear();
+            foreach (var suggestion in entries.Take(8))
+            {
+                var button = new Button { Content = suggestion, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch };
+                button.Classes.Add("quiet");
+                button.Click += (_, _) =>
+                {
+                    var suffix = suggestion.EndsWith('/') ? string.Empty : " ";
+                    PromptInput.Text = text[..start] + suggestion + suffix + text[caret..];
+                    PromptInput.CaretIndex = start + suggestion.Length + suffix.Length;
+                    PromptInput.Focus();
+                    ComposerSuggestionsPanel.IsVisible = false;
+                };
+                ComposerSuggestions.Children.Add(button);
+            }
+
+            ComposerSuggestionsPanel.IsVisible = ComposerSuggestions.Children.Count > 0;
+        }
+        catch (Exception error) when (error is IOException or ArgumentException or OperationCanceledException or UnauthorizedAccessException)
+        {
+        }
+        finally
+        {
+            if (ReferenceEquals(_suggestionsCancellation, cancellation))
+            {
+                _suggestionsCancellation = null;
+            }
+        }
+    }
+
+    private async Task PickAttachmentsAsync()
+    {
+        var picker = new FilePickerOpenOptions { Title = UiText.Get("AttachFiles"), AllowMultiple = true };
+        var files = await StorageProvider.OpenFilePickerAsync(picker);
+        await AttachAsync(files);
+    }
+
+    private async Task AttachAsync(IReadOnlyList<IStorageItem> files)
+    {
+        var scope = ComposerScope;
+        if (!_attachments.TryGetValue(scope, out var attachments))
+        {
+            attachments = [];
+            _attachments.Add(scope, attachments);
+        }
+
+        for (var index = 0; index < files.Count && attachments.Count < 8; index++)
+        {
+            var file = files[index];
+            if (file.TryGetLocalPath() is not { } path)
+            {
+                continue;
+            }
+
+            try
+            {
+                path = RegularPath.Check(path, directory: false);
+                var extension = Path.GetExtension(path).ToLowerInvariant();
+                var mime = extension switch
+                {
+                    ".png" => "image/png",
+                    ".jpg" or ".jpeg" => "image/jpeg",
+                    ".webp" => "image/webp",
+                    ".gif" => "image/gif",
+                    _ => null
+                };
+                var input = await RegularFileRead.ReadAsync(path, mime is null ? 64_000 : 4_000_000, _lifetime.Token);
+                if (input is null)
+                {
+                    throw new IOException();
+                }
+
+                var name = Path.GetFileName(path);
+                if (mime is null)
+                {
+                    var encoding = new UTF8Encoding(false, true);
+                    var value = encoding.GetString(input);
+                    attachments.Add(new ChatAttachment(name, value, null));
+                }
+                else
+                {
+                    var image = new TurnImage(mime, input);
+                    attachments.Add(new ChatAttachment(name, null, image));
+                }
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or DecoderFallbackException)
+            {
+                WorkspaceError.Text = UiText.Get("AttachmentReadFailed");
+                WorkspaceError.IsVisible = true;
+            }
+        }
+    }
+
+    private void RenderAttachments()
+    {
+        var scope = ComposerScope;
+        var attachments = ComposerAttachments;
+        AttachmentList.Children.Clear();
+        AttachmentList.IsVisible = attachments.Count > 0;
+        for (var index = 0; index < attachments.Count; index++)
+        {
+            var attachment = attachments[index];
+            var button = new Button { Content = attachment.Name + " ×" };
+            AutomationProperties.SetName(button, UiText.Format("RemoveAttachment", attachment.Name));
+            button.Click += (_, _) =>
+            {
+                if (_attachments.TryGetValue(scope, out var current))
+                {
+                    current.Remove(attachment);
+                    RenderAttachments();
+                }
+            };
+            AttachmentList.Children.Add(button);
+        }
+    }
+
+    private void RememberDraft((string Root, Guid? Session) scope, string? value)
+    {
+        if (scope.Session is { } id)
+        {
+            _drafts[id] = value ?? string.Empty;
+            if (_chats.Find(id) is { } chat)
+            {
+                chat.Draft = value;
+            }
+        }
+        else if (!string.IsNullOrEmpty(scope.Root))
+        {
+            _emptyDrafts[scope.Root] = value;
+        }
+    }
+
+    private Task SaveDraftsAsync()
+    {
+        var drafts = new Dictionary<Guid, string>(_drafts);
+        var projectDrafts = new Dictionary<string, string?>(_emptyDrafts, WorkspacePaths.Comparer);
+        return _store.UpdateAsync(state =>
+        {
+            var projects = state.Projects.Select(project => project with
+            {
+                Draft = projectDrafts.GetValueOrDefault(project.Root, project.Draft),
+                Sessions = project.Sessions.Select(session => session with
+                {
+                    Draft = drafts.TryGetValue(session.Id, out var draft) ? draft : session.Draft
+                }).ToArray()
+            }).ToArray();
+            return state with { Projects = projects };
+        }, _lifetime.Token);
+    }
+
+    private void RecoverComposerDraft(ProjectChat chat, ChatSubmission submission)
+    {
+        if (_closing || !string.IsNullOrWhiteSpace(chat.Draft))
+        {
+            return;
+        }
+
+        var scope = ((string Root, Guid? Session))(chat.Root, chat.Session.Id);
+        RememberDraft(scope, submission.Prompt);
+        if (submission.Attachments.Count > 0)
+        {
+            _attachments[scope] = submission.Attachments.ToList();
+        }
+
+        if (ReferenceEquals(chat, Chat))
+        {
+            PromptInput.Text = submission.Prompt;
+            RenderAttachments();
+        }
+
+        ScheduleDraftSave();
+    }
+
+    private void ScheduleDraftSave()
+    {
+        if (_closing)
+        {
+            return;
+        }
+
+        _draftSaveCancellation?.Cancel();
+        var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        _draftSaveCancellation = cancellation;
+        _draftSave = SaveDraftsAfterAsync(_draftSave, cancellation);
+    }
+
+    private async Task SaveDraftsAfterAsync(Task previous, CancellationTokenSource cancellation)
+    {
+        try
+        {
+            await previous;
+            await Task.Delay(450, cancellation.Token);
+            await SaveDraftsAsync();
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            WorkspaceError.Text = UiText.Get("WorkspaceFailure");
+            WorkspaceError.IsVisible = true;
+        }
+        finally
+        {
+            if (ReferenceEquals(_draftSaveCancellation, cancellation))
+            {
+                _draftSaveCancellation = null;
+            }
+
+            cancellation.Dispose();
+        }
+    }
+}

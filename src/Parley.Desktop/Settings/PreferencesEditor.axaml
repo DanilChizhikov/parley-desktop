@@ -1,11 +1,11 @@
-<Window xmlns="https://github.com/avaloniaui"
+<UserControl xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:settings="using:Parley.Desktop.Settings"
-        x:Class="Parley.Desktop.Settings.PreferencesDialog"
-        Classes="dialog" Width="476" SizeToContent="Height" WindowStartupLocation="CenterOwner" CanResize="False">
-  <StackPanel Margin="22" Spacing="16">
-    <StackPanel Spacing="8">
+        x:Class="Parley.Desktop.Settings.PreferencesEditor">
+  <StackPanel Spacing="16">
+    <StackPanel x:Name="Themes" Spacing="8">
       <TextBlock x:Name="ThemeLabel" Classes="heading" />
+      <RadioButton x:Name="SystemOption" GroupName="Themes" />
       <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8">
         <RadioButton x:Name="LightOption" Classes="theme-option" GroupName="Themes"
                      HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
@@ -36,7 +36,7 @@
         </RadioButton>
       </Grid>
     </StackPanel>
-    <Border Classes="inset" Padding="12,6">
+    <Border x:Name="ProjectOptions" Classes="inset" Padding="12,6">
       <StackPanel>
         <CheckBox x:Name="WorktreesOption" />
         <CheckBox x:Name="AutoMergeOption" />
@@ -44,8 +44,7 @@
     </Border>
     <Border Classes="divider" />
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="6">
-      <Button x:Name="CancelButton" IsCancel="True" Classes="quiet" />
-      <Button x:Name="SaveButton" IsDefault="True" Classes="primary" />
+      <Button x:Name="SaveButton" Classes="primary" />
     </StackPanel>
   </StackPanel>
-</Window>
+</UserControl>

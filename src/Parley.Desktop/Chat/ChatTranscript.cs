@@ -10,10 +10,32 @@ internal sealed class ChatTranscript
     private ChatLine? _response;
     private Guid _backendTurn;
     private string? _backendCandidate;
+    private readonly List<(Guid Turn, string Prompt, string Response)> _completed = [];
+    private Guid _currentTurn;
+    private string? _prompt;
+    private readonly System.Text.StringBuilder _reply = new();
+    private readonly System.Text.StringBuilder _turnReasoning = new();
+    private readonly Dictionary<(Guid Turn, string Id), ChatLine> _tools = [];
+    private readonly HashSet<int> _updatedTools = [];
+    private readonly Dictionary<ChatLine, int> _toolRows = [];
+    private ChatLine? _thinking;
+    private readonly ChatUsage _usage = new();
 
     internal IReadOnlyList<ChatLine> Lines => _lines;
     internal string? BackendSessionId { get; private set; }
     internal long HistoryPosition { get; private set; }
+    internal ChatUsage Usage => _usage;
+    internal string? LatestPlan { get; private set; }
+    internal IReadOnlyList<string> Todos { get; private set; } = [];
+    internal bool HasIncompleteTurn { get; private set; }
+    internal string ModelLabel { get; set; } = string.Empty;
+
+    internal IReadOnlyList<int> ReadUpdatedTools()
+    {
+        var result = _updatedTools.ToArray();
+        _updatedTools.Clear();
+        return result;
+    }
 
     internal void Restore(SessionHistoryEntry entry)
     {
@@ -22,13 +44,36 @@ internal sealed class ChatTranscript
         switch (record.Kind)
         {
             case "turn_started":
-                Add("SpeakerUser", record.Prompt);
+                BeginTurn(record.TurnId, ChatContext.DisplayPrompt(record.Prompt));
                 break;
             case "text":
                 AddText(record.TurnId, record.Text);
                 break;
             case "notice":
-                Add("SpeakerNotice", record.Text);
+                if (record.Code == "desktop_reasoning")
+                {
+                    Add("SpeakerThinking", record.Text);
+                }
+                else if (record.Code == "desktop_plan")
+                {
+                    LatestPlan = record.Text;
+                }
+                else
+                {
+                    Add("SpeakerNotice", record.Text);
+                }
+                break;
+            case "tool_started":
+                StartTool(record.TurnId, (record.CallId, record.Tool, record.ArgumentsJson));
+                break;
+            case "tool_input":
+                UpdateTool(record.TurnId, (record.CallId, record.ArgumentsJson, false));
+                break;
+            case "tool_completed":
+                UpdateTool(record.TurnId, (record.CallId, record.Result, true), record.IsError == true);
+                break;
+            case "usage":
+                _usage.Add(record.TurnId, record.InputTokens ?? 0, record.OutputTokens ?? 0);
                 break;
             case "error":
                 Add("SpeakerError", ErrorMessage(record.Code));
@@ -44,12 +89,103 @@ internal sealed class ChatTranscript
 
     internal void Advance(SessionHistoryEntry entry) => HistoryPosition = entry.Position;
 
+    internal void BeginRuntime()
+    {
+        BackendSessionId = null;
+        HistoryPosition = 0;
+        _backendTurn = Guid.Empty;
+        _backendCandidate = null;
+        _response = null;
+        _thinking = null;
+        _usage.ResetProvider();
+    }
+
+    internal IReadOnlyList<SessionRecord> Presentation(Guid turn)
+    {
+        var result = new List<SessionRecord>();
+        if (_turnReasoning.Length > 0)
+        {
+            result.Add(new SessionRecord("notice", turn) { Code = "desktop_reasoning", Text = _turnReasoning.ToString() });
+        }
+
+        if (LatestPlan is { Length: > 0 } plan)
+        {
+            result.Add(new SessionRecord("notice", turn) { Code = "desktop_plan", Text = plan });
+        }
+
+        return result;
+    }
+
+    internal string? Context()
+    {
+        const int limit = 12_000;
+        var remaining = limit;
+        var messages = new List<string>();
+        for (var index = _completed.Count - 1; index >= 0 && messages.Count < 10 && remaining > 0; index--)
+        {
+            var completed = _completed[index];
+            var pair = $"User: {completed.Prompt}\nAssistant: {completed.Response}";
+            if (pair.Length > remaining && messages.Count > 0)
+            {
+                break;
+            }
+
+            var count = Math.Min(pair.Length, remaining);
+            if (count < pair.Length && char.IsHighSurrogate(pair[count - 1]))
+            {
+                count--;
+            }
+
+            messages.Add(pair[..count]);
+            remaining -= count + 2;
+        }
+
+        messages.Reverse();
+        return messages.Count == 0 ? null : string.Join("\n\n", messages);
+    }
+
+    internal void BeginTurn(Guid turn, string? prompt)
+    {
+        _currentTurn = turn;
+        _prompt = prompt;
+        _reply.Clear();
+        _turnReasoning.Clear();
+        HasIncompleteTurn = true;
+        _usage.SetModel(turn, ModelLabel);
+        Add("SpeakerUser", prompt);
+    }
+
     internal void Publish(SessionEvent message)
     {
         switch (message)
         {
             case BackendEventReceived { Event: TextDelta text }:
                 AddText(message.TurnId, text.Text);
+                break;
+            case BackendEventReceived { Event: ReasoningDelta reasoning }:
+                AddReasoning(reasoning.Text);
+                break;
+            case BackendEventReceived { Event: ToolStarted tool }:
+                StartTool(message.TurnId, (tool.Call.Id, tool.Call.Name, tool.Call.ArgumentsJson));
+                break;
+            case BackendEventReceived { Event: ToolInputDelta tool }:
+                UpdateTool(message.TurnId, (tool.CallId, tool.PartialJson, false));
+                break;
+            case BackendEventReceived { Event: ToolCompleted tool }:
+                UpdateTool(message.TurnId, (tool.CallId, tool.Result, true), tool.IsError);
+                break;
+            case BackendEventReceived { Event: UsageReported usage }:
+                _usage.Add(message.TurnId, usage);
+                break;
+            case BackendEventReceived { Event: ContextUsageReported context }:
+                _usage.Context = context;
+                break;
+            case BackendEventReceived { Event: PlanLimitsReported limits }:
+                _usage.Limits = limits;
+                break;
+            case BackendEventReceived { Event: Parley.Core.Codex.CodexPlanUpdated plan }:
+                Todos = plan.Steps.Select(step => $"{step.Text} · {step.Status}").ToArray();
+                LatestPlan = string.Join("\n", Todos.Select(todo => "- " + todo));
                 break;
             case BackendEventReceived { Event: BackendNotice notice }:
                 Add("SpeakerNotice", notice.Message);
@@ -78,6 +214,7 @@ internal sealed class ChatTranscript
         line.Content.Append(text);
         _lines.Add(line);
         _response = null;
+        _thinking = null;
     }
 
     internal static string ErrorMessage(string? code) => code switch
@@ -89,6 +226,7 @@ internal sealed class ChatTranscript
         "openai_secret_unavailable" => UiText.Get("OpenAiCredentialsMissing"),
         "worktree_unavailable" => UiText.Get("WorktreeUnavailable"),
         "worktree_busy" => UiText.Get("WorktreeBusy"),
+        "desktop_chat_ownership_lost" => UiText.Get("LeaseLost"),
         null or "" => UiText.Get("TurnFailed"),
         _ => UiText.Format("TurnErrorCode", code)
     };
@@ -100,6 +238,7 @@ internal sealed class ChatTranscript
             return;
         }
 
+        _thinking = null;
         if (_response is null || _textTurn != turn)
         {
             _response = new ChatLine("SpeakerParley");
@@ -108,6 +247,99 @@ internal sealed class ChatTranscript
         }
 
         _response.Content.Append(text);
+        if (turn == _currentTurn && _reply.Length < 12_000)
+        {
+            _reply.Append(text.AsSpan(0, Math.Min(text.Length, 12_000 - _reply.Length)));
+        }
+    }
+
+    private void AddReasoning(string text)
+    {
+        if (_thinking is null)
+        {
+            _thinking = new ChatLine("SpeakerThinking");
+            _lines.Add(_thinking);
+            _response = null;
+        }
+
+        _thinking.Content.Append(text);
+        if (_turnReasoning.Length < 120_000)
+        {
+            _turnReasoning.Append(text.AsSpan(0, Math.Min(text.Length, 120_000 - _turnReasoning.Length)));
+        }
+    }
+
+    private void StartTool(Guid turn, (string? Id, string? Name, string? Arguments) tool)
+    {
+        if (tool.Id is null || tool.Name is null)
+        {
+            return;
+        }
+
+        var key = (turn, tool.Id);
+        if (_tools.ContainsKey(key))
+        {
+            return;
+        }
+
+        var line = new ChatLine("SpeakerTool") { Heading = tool.Name };
+        line.Content.Append(tool.Arguments);
+        _tools.Add(key, line);
+        _toolRows.Add(line, _lines.Count);
+        _lines.Add(line);
+        _response = null;
+        _thinking = null;
+        if (tool.Name is "TodoWrite" or "update_plan" or "update_chat_plan")
+        {
+            ReadPlan(tool.Arguments);
+        }
+    }
+
+    private void UpdateTool(Guid turn, (string? Id, string? Text, bool Finished) update, bool failed = false)
+    {
+        if (update.Id is not { } id || !_tools.TryGetValue((turn, id), out var line))
+        {
+            return;
+        }
+
+        if (update.Finished)
+        {
+            line.Failed = failed;
+            if (!string.IsNullOrWhiteSpace(update.Text))
+            {
+                line.Content.Append("\n\n");
+            }
+        }
+
+        line.Content.Append(update.Text);
+        _updatedTools.Add(_toolRows[line]);
+        if (update.Finished && !failed && line.Heading is "ExitPlanMode" or "Plan")
+        {
+            LatestPlan = update.Text;
+        }
+    }
+
+    private void ReadPlan(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return;
+        }
+
+        try
+        {
+            var plan = Newtonsoft.Json.Linq.JObject.Parse(json);
+            var todos = (plan["todos"] ?? plan["plan"]) as Newtonsoft.Json.Linq.JArray;
+            if (todos is not null)
+            {
+                Todos = todos.OfType<Newtonsoft.Json.Linq.JObject>()
+                    .Select(item => $"{item["content"] ?? item["step"]} · {item["status"]}").ToArray();
+                LatestPlan = string.Join("\n", Todos.Select(todo => "- " + todo));
+            }
+        }
+        catch (Newtonsoft.Json.JsonException)
+        {
+        }
     }
 
     private void NoteBackendSession(Guid turn, string? id)
@@ -123,6 +355,21 @@ internal sealed class ChatTranscript
             BackendSessionId = _backendCandidate;
         }
 
+        if (succeeded && turn == _currentTurn && _prompt is { } prompt && _reply.Length != 0)
+        {
+            _completed.Add((turn, prompt, _reply.ToString()));
+            if (_completed.Count > 50)
+            {
+                _completed.RemoveAt(0);
+            }
+        }
+
+        if (turn == _currentTurn)
+        {
+            HasIncompleteTurn = false;
+        }
+
         _response = null;
+        _thinking = null;
     }
 }

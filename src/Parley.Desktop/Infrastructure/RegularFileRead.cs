@@ -5,6 +5,31 @@ namespace Parley.Desktop.Infrastructure;
 
 internal static class RegularFileRead
 {
+    internal static async Task<byte[]?> ReadAsync(string path, int limit, CancellationToken token)
+    {
+        await using var input = Open(path);
+        if (input.Length > limit)
+        {
+            return null;
+        }
+
+        using var output = new MemoryStream((int)input.Length);
+        var buffer = new byte[8192];
+        while (output.Length <= limit)
+        {
+            var count = (int)Math.Min(buffer.Length, limit + 1L - output.Length);
+            var read = await input.ReadAsync(buffer.AsMemory(0, count), token);
+            if (read == 0)
+            {
+                return output.ToArray();
+            }
+
+            output.Write(buffer, 0, read);
+        }
+
+        return null;
+    }
+
     internal static FileStream Open(string path)
     {
         var absolute = RegularPath.Check(path, directory: false);

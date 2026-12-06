@@ -176,4 +176,114 @@
   <data name="ThemeDracula" xml:space="preserve"><value>Dracula</value></data>
   <data name="CreateWorktrees" xml:space="preserve"><value>Create worktrees for supported backends</value></data>
   <data name="AutoMergePreference" xml:space="preserve"><value>Enable auto-merge by default</value></data>
+  <data name="SettingsAppearance" xml:space="preserve"><value>Appearance</value></data>
+  <data name="SettingsProviders" xml:space="preserve"><value>Providers</value></data>
+  <data name="SettingsProject" xml:space="preserve"><value>Project and worktrees</value></data>
+  <data name="SettingsMcpAndSkills" xml:space="preserve"><value>MCP and skills</value></data>
+  <data name="SettingsUpdates" xml:space="preserve"><value>Updates</value></data>
+  <data name="BackToWorkspace" xml:space="preserve"><value>Back to workspace</value></data>
+  <data name="AddProfile" xml:space="preserve"><value>Add profile</value></data>
+  <data name="DuplicateProfile" xml:space="preserve"><value>Duplicate</value></data>
+  <data name="RemoveProfile" xml:space="preserve"><value>Remove profile</value></data>
+  <data name="ProfileName" xml:space="preserve"><value>Profile name</value></data>
+  <data name="ContextWindow" xml:space="preserve"><value>Context window (tokens)</value></data>
+  <data name="InvalidContextWindow" xml:space="preserve"><value>Enter a context window of at least 1024 tokens.</value></data>
+  <data name="VisionOption" xml:space="preserve"><value>Allow image input</value></data>
+  <data name="TextToolCallsOption" xml:space="preserve"><value>Use text tool calls</value></data>
+  <data name="SelectProvider" xml:space="preserve"><value>Select a provider</value></data>
+  <data name="DefaultModel" xml:space="preserve"><value>Default model</value></data>
+  <data name="DefaultEffort" xml:space="preserve"><value>Default effort</value></data>
+  <data name="ReasoningEffort" xml:space="preserve"><value>Reasoning effort</value></data>
+  <data name="ChooseModel" xml:space="preserve"><value>Choose a model</value></data>
+  <data name="RefreshModels" xml:space="preserve"><value>Refresh models</value></data>
+  <data name="ManualModel" xml:space="preserve"><value>Enter model ID</value></data>
+  <data name="ModelCatalogUnavailable" xml:space="preserve"><value>Model catalog unavailable. Enter a model ID or check provider settings.</value></data>
+  <data name="ChatLanding" xml:space="preserve"><value>Start a conversation in this project</value></data>
+  <data name="ProviderSwitched" xml:space="preserve"><value>Switched to {0}</value></data>
+  <data name="HandoffContext" xml:space="preserve"><value>Recent conversation context from the previous provider</value></data>
+  <data name="OpenAiConfigure" xml:space="preserve"><value>Configure the API endpoint in Providers or choose a different provider.</value></data>
+  <data name="AttachFiles" xml:space="preserve"><value>Attach files</value></data>
+  <data name="AttachmentUnsupported" xml:space="preserve"><value>The provider does not support attachments of this type.</value></data>
+  <data name="AttachmentReadFailed" xml:space="preserve"><value>Could not read the selected attachment.</value></data>
+  <data name="RemoveAttachment" xml:space="preserve"><value>Remove {0}</value></data>
+  <data name="ConfigureProvider" xml:space="preserve"><value>Configure providers</value></data>
+  <data name="UpdatesCurrent" xml:space="preserve"><value>No update is ready to install.</value></data>
+  <data name="SystemTheme" xml:space="preserve"><value>Follow system appearance</value></data>
+  <data name="FormSaved" xml:space="preserve"><value>Saved</value></data>
+  <data name="QueueMessage" xml:space="preserve"><value>Queue</value></data>
+  <data name="CancelQueued" xml:space="preserve"><value>Stop · {0} queued</value></data>
+  <data name="SpeakerThinking" xml:space="preserve"><value>Reasoning</value></data>
+  <data name="SpeakerTool" xml:space="preserve"><value>Tool</value></data>
+  <data name="ChatDetails" xml:space="preserve"><value>Details</value></data>
+  <data name="CloseDetails" xml:space="preserve"><value>Close chat details</value></data>
+  <data name="EmptyDetails" xml:space="preserve"><value>Send a message to open chat details.</value></data>
+  <data name="DetailsTodos" xml:space="preserve"><value>Todos</value></data>
+  <data name="DetailsPlan" xml:space="preserve"><value>Plan</value></data>
+  <data name="DetailsTasks" xml:space="preserve"><value>Tasks</value></data>
+  <data name="DetailsAgents" xml:space="preserve"><value>Agents</value></data>
+  <data name="DetailsMcp" xml:space="preserve"><value>MCP servers</value></data>
+  <data name="DetailsSkills" xml:space="preserve"><value>Skills</value></data>
+  <data name="DetailsUsage" xml:space="preserve"><value>Usage</value></data>
+  <data name="DetailsPresets" xml:space="preserve"><value>Presets</value></data>
+  <data name="FilterItems" xml:space="preserve"><value>Filter list</value></data>
+  <data name="NoItems" xml:space="preserve"><value>Nothing to show yet.</value></data>
+  <data name="StopTask" xml:space="preserve"><value>Stop active request</value></data>
+  <data name="ClearQueue" xml:space="preserve"><value>Remove queued requests</value></data>
+  <data name="CurrentRun" xml:space="preserve"><value>Request in progress</value></data>
+  <data name="QueuedCount" xml:space="preserve"><value>{0} queued</value></data>
+  <data name="CopyUsage" xml:space="preserve"><value>Copy XML</value></data>
+  <data name="ExportUsage" xml:space="preserve"><value>Export XML</value></data>
+  <data name="ContextStatus" xml:space="preserve"><value>Context</value></data>
+  <data name="SessionLimit" xml:space="preserve"><value>Session limit</value></data>
+  <data name="WeeklyLimit" xml:space="preserve"><value>Weekly limit</value></data>
+  <data name="InputTokens" xml:space="preserve"><value>Input tokens</value></data>
+  <data name="OutputTokens" xml:space="preserve"><value>Output tokens</value></data>
+  <data name="AutoSkill" xml:space="preserve"><value>Run before each request</value></data>
+  <data name="AutoSkillArguments" xml:space="preserve"><value>Skill name and optional arguments</value></data>
+  <data name="SavePreset" xml:space="preserve"><value>Save chat as preset</value></data>
+  <data name="DeletePreset" xml:space="preserve"><value>Delete preset</value></data>
+  <data name="ApplyPreset" xml:space="preserve"><value>Apply</value></data>
+  <data name="DefaultPreset" xml:space="preserve"><value>Use for new chats</value></data>
+  <data name="PresetName" xml:space="preserve"><value>Preset name</value></data>
+  <data name="SendContext" xml:space="preserve"><value>Send context to a new chat</value></data>
+  <data name="DuplicateChat" xml:space="preserve"><value>Duplicate chat</value></data>
+  <data name="StartWorker" xml:space="preserve"><value>New worker chat</value></data>
+  <data name="StartReviewer" xml:space="preserve"><value>New reviewer chat</value></data>
+  <data name="ChildChat" xml:space="preserve"><value>Child chat</value></data>
+  <data name="ParentChat" xml:space="preserve"><value>Parent chat</value></data>
+  <data name="PreviewChat" xml:space="preserve"><value>Preview chat UI</value></data>
+  <data name="MoreOptions" xml:space="preserve"><value>More options</value></data>
+  <data name="Commands" xml:space="preserve"><value>Commands</value></data>
+  <data name="ClearContext" xml:space="preserve"><value>Clear conversation context</value></data>
+  <data name="ConfigDirectory" xml:space="preserve"><value>CLI configuration directory (optional)</value></data>
+  <data name="ConfigDirectoryInvalid" xml:space="preserve"><value>Enter an absolute path for the CLI configuration directory.</value></data>
+  <data name="ClaudeAuthCliDefault" xml:space="preserve"><value>Existing CLI sign-in</value></data>
+  <data name="ClaudeAuthSubscription" xml:space="preserve"><value>Claude subscription</value></data>
+  <data name="ClaudeAuthConsole" xml:space="preserve"><value>Anthropic Console</value></data>
+  <data name="ClaudeAuthSso" xml:space="preserve"><value>Enterprise SSO</value></data>
+  <data name="ClaudeAuthApiKey" xml:space="preserve"><value>Anthropic API key</value></data>
+  <data name="ClaudeAuthOAuthToken" xml:space="preserve"><value>OAuth token</value></data>
+  <data name="OAuthToken" xml:space="preserve"><value>OAuth token</value></data>
+  <data name="EditMcpLibrary" xml:space="preserve"><value>Edit global MCP library</value></data>
+  <data name="McpLibraryInvalid" xml:space="preserve"><value>Check the server definitions. Use keychain references for credentials.</value></data>
+  <data name="EditSkillLibrary" xml:space="preserve"><value>Add or import a skill</value></data>
+  <data name="SkillName" xml:space="preserve"><value>Skill name</value></data>
+  <data name="SkillInstructions" xml:space="preserve"><value>Instructions or complete SKILL.md</value></data>
+  <data name="ImportSkill" xml:space="preserve"><value>Import SKILL.md</value></data>
+  <data name="SkillLibraryInvalid" xml:space="preserve"><value>Could not read or save the skill.</value></data>
+  <data name="PlanFeedback" xml:space="preserve"><value>Feedback for the plan</value></data>
+  <data name="KeepPlanning" xml:space="preserve"><value>Keep planning</value></data>
+  <data name="ApproveEdits" xml:space="preserve"><value>Approve and accept edits</value></data>
+  <data name="OtherAnswer" xml:space="preserve"><value>Other answer</value></data>
+  <data name="InterruptedTurn" xml:space="preserve"><value>This request ended before completion. Review its last action before continuing.</value></data>
+  <data name="CloseSessionTab" xml:space="preserve"><value>Close {0}</value></data>
+  <data name="CloseRunningChat" xml:space="preserve"><value>Close running chat?</value></data>
+  <data name="CloseRunningChatMessage" xml:space="preserve"><value>The active request will stop and queued requests will be removed.</value></data>
+  <data name="StartOrchestrator" xml:space="preserve"><value>New orchestrator chat</value></data>
+  <data name="ReturnResult" xml:space="preserve"><value>Review and return result</value></data>
+  <data name="StopChain" xml:space="preserve"><value>Stop chain</value></data>
+  <data name="DelegationFailed" xml:space="preserve"><value>Could not start the approved child chat.</value></data>
+  <data name="McpCredential" xml:space="preserve"><value>MCP credential</value></data>
+  <data name="SaveMcpCredential" xml:space="preserve"><value>Save MCP credential to keychain</value></data>
+  <data name="ToolsUpdated" xml:space="preserve"><value>Updated the tools available to this chat.</value></data>
 </root>

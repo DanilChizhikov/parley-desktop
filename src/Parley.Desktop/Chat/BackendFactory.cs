@@ -6,10 +6,15 @@ using Parley.Desktop.Workspace;
 
 namespace Parley.Desktop.Chat;
 
-internal sealed class BackendFactory(IProcessRunner processes, HttpClient http, ISecretStore? secrets)
+internal sealed class BackendFactory(IProcessRunner processes, HttpClient http, ISecretStore? secrets, bool preview = false)
 {
     internal IAgentBackend Create(BackendProfile profile)
     {
+        if (preview)
+        {
+            return new PreviewBackend();
+        }
+
         return profile.Kind switch
         {
             BackendKind.Claude => CreateClaude(profile),
@@ -30,14 +35,41 @@ internal sealed class BackendFactory(IProcessRunner processes, HttpClient http, 
     private ClaudeCodeBackend CreateClaude(BackendProfile profile)
     {
         var executable = CliLocator.Find(profile.Executable, "claude");
-        var options = new ClaudeOptions(executable);
-        return new ClaudeCodeBackend(processes, options);
+        var authentication = new ClaudeAuthProfile
+        {
+            Method = profile.ClaudeAuthentication, ConfigDirectory = profile.ConfigDirectory,
+            SecretPrefix = profile.SecretReference is { } key ? key[..key.LastIndexOf('/')] : null
+        };
+        var options = new ClaudeOptions(executable)
+        {
+            Model = profile.Model,
+            Effort = profile.Effort,
+            ReportContextUsage = true,
+            Authentication = authentication
+        };
+        return new ClaudeCodeBackend(processes, options, secrets);
     }
 
     private CodexBackend CreateCodex(BackendProfile profile)
     {
         var executable = CliLocator.Find(profile.Executable, "codex");
-        var options = new CodexOptions(executable) { UseNativeToolPolicy = true };
+        var home = profile.ConfigDirectory;
+        CodexApiKey? apiKey = null;
+        if (profile.SecretReference is { } reference && secrets is not null)
+        {
+            var root = Path.Combine(WorkspacePaths.SettingsDirectory(), "codex", profile.Id.ToString("N"));
+            home ??= root;
+            Directory.CreateDirectory(home);
+            var temporary = new CodexKeyHome();
+            apiKey = new CodexApiKey(reference, secrets, temporary);
+        }
+
+        var options = new CodexOptions(executable, profile.Model, apiKey)
+        {
+            ReasoningEffort = profile.Effort,
+            UseNativeToolPolicy = true,
+            NativeHome = home
+        };
         return new CodexBackend(processes, options);
     }
 
@@ -50,7 +82,80 @@ internal sealed class BackendFactory(IProcessRunner processes, HttpClient http, 
             throw new AgentBackendException("openai_configuration_required", "Set an OpenAI endpoint and model.");
         }
 
-        var options = new OpenAiCompatibleOptions(endpoint, profile.Model) { SecretReference = profile.SecretReference };
+        var options = new OpenAiCompatibleOptions(endpoint, profile.Model)
+        {
+            SecretReference = profile.SecretReference,
+            Vision = profile.Vision,
+            TextToolCalls = profile.TextToolCalls,
+            ContextWindow = profile.ContextWindow
+        };
         return new OpenAiCompatibleBackend(options, http, secrets);
+    }
+
+    internal async Task<BackendModelCatalog> ReadModelsAsync(BackendProfile profile, string cwd, CancellationToken token)
+    {
+        if (preview)
+        {
+            BackendModel[] scenarios = [new("preview", "Preview", null), new("preview-2", "Preview 2", null)];
+            return new BackendModelCatalog(scenarios, ["low", "medium", "high"]);
+        }
+
+        if (profile.Kind == BackendKind.OpenAi)
+        {
+            var endpoint = BackendProfile.ParseEndpoint(profile.Endpoint)
+                ?? throw new AgentBackendException("openai_configuration_required", "Set an OpenAI endpoint.");
+            var modelsPath = endpoint.AbsoluteUri.TrimEnd('/') + "/models";
+            using var request = new HttpRequestMessage(HttpMethod.Get, modelsPath);
+            if (profile.SecretReference is { } reference && endpoint.Scheme == Uri.UriSchemeHttps && secrets is not null)
+            {
+                var key = await secrets.GetAsync(reference, token);
+                if (!string.IsNullOrWhiteSpace(key))
+                {
+                    request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", key);
+                }
+            }
+
+            using var response = await http.SendAsync(request, token);
+            response.EnsureSuccessStatusCode();
+            await using var stream = await response.Content.ReadAsStreamAsync(token);
+            using var json = await System.Text.Json.JsonDocument.ParseAsync(stream, cancellationToken: token);
+            var data = json.RootElement.GetProperty("data");
+            var models = data.EnumerateArray()
+                .Select(item => item.TryGetProperty("id", out var id) && id.ValueKind == System.Text.Json.JsonValueKind.String
+                    ? id.GetString() : null)
+                .Where(id => !string.IsNullOrWhiteSpace(id)).Distinct(StringComparer.Ordinal)
+                .Select(id => new BackendModel(id!, id!, null)).ToArray();
+            return new BackendModelCatalog(models, []);
+        }
+
+        await using var backend = Create(profile);
+        if (backend is ClaudeCodeBackend claude)
+        {
+            return await claude.ReadModelsAsync(cwd, token);
+        }
+
+        return await ((CodexBackend)backend).ReadModelsAsync(cwd, token);
+    }
+
+    internal async Task<PlanLimitsReported?> ReadLimitsAsync(BackendProfile profile, string cwd, CancellationToken token)
+    {
+        if (preview)
+        {
+            var limit = new PlanLimitWindow(25, DateTimeOffset.UtcNow.AddHours(1));
+            return new PlanLimitsReported(limit, limit);
+        }
+
+        if (profile.Kind == BackendKind.OpenAi)
+        {
+            return null;
+        }
+
+        await using var backend = Create(profile);
+        return backend switch
+        {
+            ClaudeCodeBackend claude => await claude.ReadPlanLimitsAsync(cwd, token),
+            CodexBackend codex => await codex.ReadPlanLimitsAsync(cwd, token),
+            _ => null
+        };
     }
 }

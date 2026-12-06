@@ -26,7 +26,6 @@ internal sealed class ProjectNavigationRow : StackPanel
     private readonly StackPanel _sessions = new() { Spacing = 2, Margin = new Thickness(28, 2, 0, 2) };
     private readonly Dictionary<Guid, (Button Button, TextBlock Status)> _buttons = [];
     private IReadOnlyList<SavedSession>? _renderedSessions;
-    private (Guid? Selected, Guid? Active, ProjectStatus Status, bool Running) _sessionState;
     private bool _expanded;
 
     internal event Action? ProjectRequested;
@@ -73,7 +72,7 @@ internal sealed class ProjectNavigationRow : StackPanel
 
     internal void Expand() => _expanded = true;
 
-    internal void Update(WorkspaceProject project, ProjectChat? chat, bool selected)
+    internal void Update(WorkspaceProject project, Func<Guid, ProjectChat?> find, bool selected)
     {
         var hasSessions = project.Sessions.Count > 0;
         _expand.IsVisible = hasSessions;
@@ -86,13 +85,14 @@ internal sealed class ProjectNavigationRow : StackPanel
         _project.Classes.Set("selected", selected);
         AutomationProperties.SetName(_project, project.Name);
         AutomationProperties.SetItemStatus(_project, selected ? UiText.Get("CurrentProject") : string.Empty);
-        var running = chat?.IsRunning == true;
+        var chat = project.SelectedSession is { } active ? find(active) : null;
+        var running = project.Sessions.Any(session => find(session.Id)?.IsRunning == true);
         _remove.IsEnabled = !running;
         var status = chat?.Status ?? ProjectStatus.Idle;
         SetStatus(_status, status);
 
         var saved = project.Sessions.FirstOrDefault(session => session.Id == project.SelectedSession);
-        var mode = chat?.Session.Mode ?? saved?.Mode ?? PermissionMode.Manual;
+        var mode = chat?.Session.NextMode ?? saved?.NextMode ?? saved?.Mode ?? project.DraftMode;
         var detail = "· " + UiText.Get("Mode" + mode);
         if (chat is { Configuration.Servers.Count: > 0 })
         {
@@ -107,25 +107,18 @@ internal sealed class ProjectNavigationRow : StackPanel
             return;
         }
 
-        var sessionState = (Selected: selected ? project.SelectedSession : null, Active: chat?.Session.Id, Status: status, Running: running);
         if (!ReferenceEquals(_renderedSessions, project.Sessions))
         {
             RenderSessions(project.Sessions);
         }
-        else if (_sessionState == sessionState)
-        {
-            return;
-        }
-
-        _sessionState = sessionState;
         for (var index = 0; index < project.Sessions.Count; index++)
         {
             var id = project.Sessions[index].Id;
             var row = _buttons[id];
-            var current = id == sessionState.Selected;
-            row.Button.IsEnabled = !running || id == sessionState.Active;
+            var current = selected && id == project.SelectedSession;
             row.Button.Classes.Set("selected", current);
-            SetStatus(row.Status, id == sessionState.Active ? status : ProjectStatus.Idle);
+            var sessionStatus = find(id)?.Status ?? ProjectStatus.Idle;
+            SetStatus(row.Status, sessionStatus);
             var itemStatus = current ? $"{UiText.Get("CurrentSession")} · {row.Status.Text}" : row.Status.Text;
             AutomationProperties.SetItemStatus(row.Button, itemStatus);
         }

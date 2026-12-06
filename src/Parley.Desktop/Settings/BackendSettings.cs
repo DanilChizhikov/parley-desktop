@@ -14,7 +14,32 @@ internal sealed class BackendSettings(ISecretStore secrets)
         var profile = draft.Profile;
         if (profile.Kind != BackendKind.OpenAi)
         {
-            return profile with { SecretReference = null };
+            var prefix = profile.Kind == BackendKind.Claude ? "claude/" + project : "codex/" + project;
+            var referenceKey = profile.Kind switch
+            {
+                BackendKind.Claude when profile.ClaudeAuthentication == Parley.Core.Claude.ClaudeAuthMethod.ApiKey => prefix + "/apiKey",
+                BackendKind.Claude when profile.ClaudeAuthentication == Parley.Core.Claude.ClaudeAuthMethod.OAuthToken => prefix + "/oauthToken",
+                BackendKind.Codex => prefix + "/apiKey",
+                _ => null
+            };
+            if (referenceKey is null)
+            {
+                return profile with { SecretReference = null };
+            }
+
+            var retained = string.Equals(profile.SecretReference, referenceKey, StringComparison.Ordinal);
+            if (!string.IsNullOrWhiteSpace(draft.Key))
+            {
+                await secrets.SetAsync(referenceKey, draft.Key.Trim(), token);
+                retained = true;
+            }
+            else if (draft.Remove && retained)
+            {
+                await secrets.DeleteAsync(referenceKey, token);
+                retained = false;
+            }
+
+            return profile with { SecretReference = retained ? referenceKey : null };
         }
 
         var endpoint = BackendProfile.ParseEndpoint(profile.Endpoint)
