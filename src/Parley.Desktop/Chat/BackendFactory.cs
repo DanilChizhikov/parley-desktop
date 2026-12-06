@@ -9,7 +9,9 @@ namespace Parley.Desktop.Chat;
 
 internal sealed class BackendFactory(IProcessRunner processes, HttpClient http, ISecretStore? secrets, bool preview = false)
 {
-    internal IAgentBackend Create(BackendProfile profile)
+    internal IAgentBackend Create(BackendProfile profile) => Create(profile, null);
+
+    internal IAgentBackend Create(BackendProfile profile, Launch.ClaudeLaunch? launch)
     {
         if (preview)
         {
@@ -18,6 +20,7 @@ internal sealed class BackendFactory(IProcessRunner processes, HttpClient http, 
 
         return profile.Kind switch
         {
+            BackendKind.Claude when launch is not null => CreateClaude(profile, launch),
             BackendKind.Claude => CreateClaude(profile),
             BackendKind.Codex => CreateCodex(profile),
             BackendKind.OpenAi => CreateOpenAi(profile),
@@ -54,6 +57,13 @@ internal sealed class BackendFactory(IProcessRunner processes, HttpClient http, 
         var request = new TurnRequest(prompt, context);
         await backend.RunTurnAsync(request, sink, deadline.Token);
         return sink.ReadSummary();
+    }
+
+    private ClaudeCodeBackend CreateClaude(BackendProfile profile, Launch.ClaudeLaunch launch)
+    {
+        var options = ClaudeOptionsFor(profile);
+        var runner = new Launch.ClaudeLaunchProcessRunner(processes, launch);
+        return new ClaudeCodeBackend(runner, options, secrets);
     }
 
     private ClaudeCodeBackend CreateClaude(BackendProfile profile, bool summaryOnly = false)
@@ -171,6 +181,21 @@ internal sealed class BackendFactory(IProcessRunner processes, HttpClient http, 
             TextToolCalls = profile.TextToolCalls,
             ContextWindow = profile.ContextWindow
         };
+        if (profile.Temperature is { } temperature)
+        {
+            options = options with { Temperature = Math.Clamp(temperature, 0, 2) };
+        }
+
+        if (profile.MaxOutputTokens is { } maxTokens)
+        {
+            options = options with { MaxTokens = Math.Max(256, maxTokens) };
+        }
+
+        if (profile.MaxModelCalls is { } rounds)
+        {
+            options = options with { MaxRounds = Math.Clamp(rounds, 1, 500) };
+        }
+
         return new OpenAiCompatibleBackend(options, http, secrets);
     }
 
