@@ -1,6 +1,10 @@
 using Avalonia.Controls;
+using Avalonia.Automation;
+using Parley.Core;
 using Parley.Core.Claude;
 using Parley.Desktop.Properties;
+using Parley.Desktop.Chat;
+using Parley.Desktop.Infrastructure;
 using Parley.Desktop.Workspace;
 
 namespace Parley.Desktop.Settings;
@@ -9,20 +13,32 @@ internal sealed partial class BackendSettingsEditor : UserControl
 {
     private static readonly BackendKind[] Kinds = [BackendKind.Claude, BackendKind.Codex, BackendKind.OpenAi];
     private static readonly ClaudeAuthMethod[] ClaudeMethods = Enum.GetValues<ClaudeAuthMethod>();
+    private static readonly (string Name, string? Url)[] LocalPresets =
+    [
+        ("LM Studio", "http://localhost:1234/v1"), ("Ollama", "http://localhost:11434/v1"),
+        ("llama.cpp", "http://localhost:8080/v1"), ("vLLM", "http://localhost:8000/v1"), (string.Empty, null)
+    ];
 
     private readonly BackendSettings _settings;
     private readonly BackendProfile _profile;
     private readonly string _scope;
+    private readonly BackendFactory _backend;
+    private readonly IProcessRunner _processes;
+    private readonly string _workingDirectory;
     private readonly ClaudeConnectionEditor _claudeConnection;
     private bool _saving;
 
     internal event Func<BackendProfile, Task>? Saved;
 
-    internal BackendSettingsEditor(BackendSettings settings, BackendProfile profile, string scope)
+    internal BackendSettingsEditor(BackendSettings settings, BackendProfile profile,
+        (string Scope, BackendFactory Backend, IProcessRunner Processes, string WorkingDirectory) host)
     {
         _settings = settings;
         _profile = profile;
-        _scope = scope;
+        _scope = host.Scope;
+        _backend = host.Backend;
+        _processes = host.Processes;
+        _workingDirectory = host.WorkingDirectory;
         InitializeComponent();
         _claudeConnection = new ClaudeConnectionEditor(profile.ClaudeConnection);
         ClaudeConnectionHost.Content = _claudeConnection;
@@ -43,7 +59,7 @@ internal sealed partial class BackendSettingsEditor : UserControl
         ConfigDirectoryInput.PlaceholderText = UiText.Get("ConfigDirectory");
         ClaudeAuthPicker.ItemsSource = ClaudeMethods.Select(method => UiText.Get("ClaudeAuth" + method)).ToArray();
         ClaudeAuthPicker.SelectedIndex = Math.Max(0, Array.IndexOf(ClaudeMethods, profile.ClaudeAuthentication));
-        EndpointInput.Text = profile.Endpoint ?? "http://localhost:1234/v1";
+        EndpointInput.Text = profile.Endpoint ?? LocalPresets[0].Url;
         EndpointInput.PlaceholderText = UiText.Get("ApiEndpoint");
         ModelInput.Text = profile.Model;
         ModelInput.PlaceholderText = UiText.Get("OptionalModel");
@@ -56,6 +72,12 @@ internal sealed partial class BackendSettingsEditor : UserControl
         KeyInput.PlaceholderText = UiText.Get("ApiKey");
         RemoveKey.Content = UiText.Get("RemoveKey");
         SaveButton.Content = UiText.Get("Save");
+        BindDiagnostics();
+        BindAccountButton(AccountStatusButton, ProviderAccountAction.Status);
+        BindAccountButton(AccountLoginButton, ProviderAccountAction.Login);
+        BindAccountButton(AccountDeviceButton, ProviderAccountAction.DeviceLogin);
+        BindAccountButton(AccountTokenButton, ProviderAccountAction.SetupToken);
+        BindAccountButton(AccountLogoutButton, ProviderAccountAction.Logout);
         BackendPicker.SelectionChanged += (_, _) => Render();
         EndpointInput.TextChanged += (_, _) => Render();
         ClaudeAuthPicker.SelectionChanged += (_, _) => Render();
@@ -64,6 +86,160 @@ internal sealed partial class BackendSettingsEditor : UserControl
     }
 
     internal static string BackendName(BackendKind kind) => UiText.Get("Backend" + kind);
+
+    private void BindDiagnostics()
+    {
+        DetectCliButton.Content = UiText.Get("DetectCli");
+        TestConnectionButton.Content = UiText.Get("TestConnection");
+        AvailableModels.PlaceholderText = UiText.Get("ChooseModel");
+        AutomationProperties.SetName(AvailableModels, AvailableModels.PlaceholderText);
+        AutomationProperties.SetName(ApiPreset, UiText.Get("ApiPreset"));
+        ApiPreset.ItemsSource = LocalPresets.Select(preset => preset.Url is null ? UiText.Get("CustomEndpoint") : preset.Name).ToArray();
+        UpdateApiPreset();
+        ApiPreset.SelectionChanged += (_, _) =>
+        {
+            if (ApiPreset.SelectedIndex >= 0 && LocalPresets[ApiPreset.SelectedIndex].Url is { } url)
+            {
+                EndpointInput.Text = url;
+            }
+        };
+        EndpointInput.TextChanged += (_, _) =>
+        {
+            UpdateApiPreset();
+            AvailableModels.IsVisible = false;
+            EndpointStatus.IsVisible = false;
+        };
+        AvailableModels.SelectionChanged += (_, _) =>
+        {
+            if (AvailableModels.SelectedItem is string model)
+            {
+                ModelInput.Text = model;
+            }
+        };
+        DetectCliButton.Click += async (_, _) =>
+        {
+            var kind = Kinds[BackendPicker.SelectedIndex];
+            DetectCliButton.IsEnabled = false;
+            CliStatus.Text = UiText.Get("CheckingProvider");
+            CliStatus.IsVisible = true;
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            try
+            {
+                var command = BackendFactory.Id(kind);
+                var executable = CliLocator.Find(Executable.Text, command);
+                var version = await _backend.ReadCliVersionAsync(executable, _workingDirectory, timeout.Token);
+                Executable.Text = executable;
+                CliStatus.Text = version;
+            }
+            catch (Exception)
+            {
+                CliStatus.Text = UiText.Get("CliDetectionFailed");
+            }
+            finally
+            {
+                DetectCliButton.IsEnabled = true;
+            }
+        };
+        TestConnectionButton.Click += async (_, _) => await ProbeEndpointAsync();
+    }
+
+    private void UpdateApiPreset()
+    {
+        var match = Array.FindIndex(LocalPresets, preset => preset.Url == EndpointInput.Text);
+        ApiPreset.SelectedIndex = match < 0 ? LocalPresets.Length - 1 : match;
+    }
+
+    private void BindAccountButton(Button button, ProviderAccountAction action)
+    {
+        var title = UiText.Get("Account" + action);
+        button.Content = title;
+        button.Click += async (_, _) =>
+        {
+            if (TopLevel.GetTopLevel(this) is not Window owner)
+            {
+                return;
+            }
+
+            Error.IsVisible = false;
+            var folder = ConfigDirectoryInput.Text?.Trim();
+            if (!string.IsNullOrEmpty(folder) && !Path.IsPathFullyQualified(folder))
+            {
+                Error.Text = UiText.Get("ConfigDirectoryInvalid");
+                Error.IsVisible = true;
+                return;
+            }
+
+            var kind = Kinds[BackendPicker.SelectedIndex];
+            var method = ClaudeMethods[ClaudeAuthPicker.SelectedIndex];
+            var profile = _profile with { Kind = kind, Executable = Executable.Text?.Trim(), ConfigDirectory = folder, ClaudeAuthentication = method };
+            if (kind == BackendKind.Claude)
+            {
+                try
+                {
+                    var connection = _claudeConnection.Read(method).Profile;
+                    profile = profile with { ClaudeConnection = connection, SecretReference = method == _profile.ClaudeAuthentication ? _profile.SecretReference : null };
+                }
+                catch (ArgumentException)
+                {
+                    Error.Text = UiText.Get("CliAccountFailed");
+                    Error.IsVisible = true;
+                    return;
+                }
+            }
+
+            if (action == ProviderAccountAction.Logout)
+            {
+                var body = UiText.Get("AccountLogoutConfirm");
+                var confirmed = await ChoiceDialog.ShowAsync(owner, (title, body), title, UiText.Get("CancelAction"));
+                if (confirmed != 0)
+                {
+                    return;
+                }
+            }
+
+            var account = (profile, _workingDirectory, action);
+            var dialog = new CliAccountDialog(_processes, (title, action), (host, token) => _backend.RunProviderAccountAsync(account, host, token));
+            await dialog.ShowDialog(owner);
+        };
+    }
+
+    private async Task ProbeEndpointAsync()
+    {
+        var endpoint = BackendProfile.ParseEndpoint(EndpointInput.Text);
+        var captured = EndpointInput.Text;
+        var configured = endpoint is not null && HasReference(endpoint) && RemoveKey.IsChecked != true ? _profile.SecretReference : null;
+        var profile = _profile with { Kind = BackendKind.OpenAi, Endpoint = captured, SecretReference = configured };
+        var key = KeyInput.Text is { Length: > 0 } typed ? typed : null;
+        TestConnectionButton.IsEnabled = false;
+        EndpointStatus.Text = UiText.Get("CheckingProvider");
+        EndpointStatus.IsVisible = true;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        try
+        {
+            var catalog = await _backend.ReadLocalModelsAsync(profile, key, timeout.Token);
+            if (EndpointInput.Text != captured)
+            {
+                return;
+            }
+
+            var models = catalog.Models.Select(model => model.Id).ToArray();
+            AvailableModels.ItemsSource = models;
+            AvailableModels.SelectedItem = ModelInput.Text;
+            AvailableModels.IsVisible = models.Length > 0;
+            EndpointStatus.Text = UiText.Format("ModelConnectionResult", models.Length);
+        }
+        catch (Exception)
+        {
+            if (EndpointInput.Text == captured)
+            {
+                EndpointStatus.Text = UiText.Get("ModelConnectionFailed");
+            }
+        }
+        finally
+        {
+            TestConnectionButton.IsEnabled = true;
+        }
+    }
 
     private void Render()
     {
@@ -74,6 +250,10 @@ internal sealed partial class BackendSettingsEditor : UserControl
         CliHint.Text = UiText.Get(kind == BackendKind.Claude ? "ClaudeLoginHint" : "CodexLoginHint");
         var endpoint = BackendProfile.ParseEndpoint(EndpointInput.Text);
         var auth = ClaudeMethods[ClaudeAuthPicker.SelectedIndex];
+        var interactive = kind == BackendKind.Codex || auth is ClaudeAuthMethod.CliDefault or ClaudeAuthMethod.Subscription or ClaudeAuthMethod.Console or ClaudeAuthMethod.Sso;
+        AccountLoginButton.IsVisible = AccountLogoutButton.IsVisible = interactive;
+        AccountDeviceButton.IsVisible = kind == BackendKind.Codex;
+        AccountTokenButton.IsVisible = kind == BackendKind.Claude && auth == ClaudeAuthMethod.OAuthToken;
         ClaudeConnectionHost.IsVisible = kind == BackendKind.Claude;
         _claudeConnection.Show(auth);
         var hasReference = kind == BackendKind.OpenAi ? HasReference(endpoint) :

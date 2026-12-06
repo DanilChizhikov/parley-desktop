@@ -168,6 +168,77 @@ internal sealed class ChatPersistence(string root, ISessionFileLocks locks, GitW
         return target with { PreviousRuntimes = archives };
     }
 
+    internal async Task DeleteHistoryAsync(SavedSession saved, Func<Task> forget, CancellationToken token)
+    {
+        var ids = saved.PreviousRuntimes.Append(saved.ActiveRuntime).Distinct().ToArray();
+        var accesses = new List<SessionAccess>(ids.Length);
+        var staged = new List<(string Original, string Removed)>();
+        var project = new ProjectSessionStore(_files, locks);
+        var completed = false;
+        try
+        {
+            for (var index = 0; index < ids.Length; index++)
+            {
+                var id = ids[index];
+                ProjectStoragePaths.Validate(root, id);
+                var access = await project.AcquireAsync(id, token);
+                accesses.Add(access);
+                if (!MatchesProject(access.Metadata, saved.Id))
+                {
+                    throw new InvalidDataException("The saved history does not belong to this project.");
+                }
+
+                await access.EnsureWritableAsync(token);
+            }
+
+            for (var index = 0; index < ids.Length; index++)
+            {
+                await accesses[index].EnsureWritableAsync(token);
+                var folder = Path.Combine(root, ".parley", "sessions", ids[index].ToString("D"));
+                StageRemoval(Path.Combine(folder, "meta.json"), staged);
+                StageRemoval(Path.Combine(folder, "messages.jsonl"), staged);
+            }
+
+            await forget();
+            completed = true;
+        }
+        finally
+        {
+            try
+            {
+                for (var index = staged.Count - 1; index >= 0; index--)
+                {
+                    var (original, removed) = staged[index];
+                    if (completed)
+                    {
+                        File.Delete(removed);
+                    }
+                    else
+                    {
+                        File.Move(removed, original);
+                    }
+                }
+            }
+            finally
+            {
+                for (var index = accesses.Count - 1; index >= 0; index--)
+                {
+                    await accesses[index].DisposeAsync();
+                }
+            }
+        }
+    }
+
+    private static void StageRemoval(string path, List<(string Original, string Removed)> staged)
+    {
+        if (File.Exists(path))
+        {
+            var removed = path + ".deleting-" + Guid.NewGuid().ToString("N");
+            File.Move(path, removed);
+            staged.Add((path, removed));
+        }
+    }
+
     internal async Task<IDisposable> LockProjectTurnAsync(CancellationToken token)
     {
         ProjectStoragePaths.Validate(root, null);

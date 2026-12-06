@@ -2,6 +2,7 @@ using Parley.Core;
 using Parley.Core.Claude;
 using Parley.Core.Codex;
 using Parley.Core.OpenAi;
+using Parley.Desktop.Settings;
 using Parley.Desktop.Workspace;
 
 namespace Parley.Desktop.Chat;
@@ -57,6 +58,13 @@ internal sealed class BackendFactory(IProcessRunner processes, HttpClient http, 
 
     private ClaudeCodeBackend CreateClaude(BackendProfile profile, bool summaryOnly = false)
     {
+        var options = ClaudeOptionsFor(profile, summaryOnly);
+        var runner = summaryOnly ? new ClaudeSummaryProcessRunner(processes) : processes;
+        return new ClaudeCodeBackend(runner, options, secrets);
+    }
+
+    private static ClaudeOptions ClaudeOptionsFor(BackendProfile profile, bool summaryOnly = false)
+    {
         var executable = CliLocator.Find(profile.Executable, "claude");
         var connection = profile.ClaudeConnection ?? new ClaudeAuthProfile();
         var prefix = profile.SecretReference is { } key && key.LastIndexOf('/') is var separator && separator > 0
@@ -66,7 +74,7 @@ internal sealed class BackendFactory(IProcessRunner processes, HttpClient http, 
             Method = profile.ClaudeAuthentication, ConfigDirectory = profile.ConfigDirectory,
             SecretPrefix = prefix
         };
-        var options = new ClaudeOptions(executable)
+        return new ClaudeOptions(executable)
         {
             Model = profile.Model,
             Effort = profile.Effort,
@@ -74,8 +82,54 @@ internal sealed class BackendFactory(IProcessRunner processes, HttpClient http, 
             Authentication = authentication,
             ToolNames = summaryOnly ? string.Empty : null
         };
-        var runner = summaryOnly ? new ClaudeSummaryProcessRunner(processes) : processes;
-        return new ClaudeCodeBackend(runner, options, secrets);
+    }
+
+    internal async Task<int> RunProviderAccountAsync((BackendProfile Profile, string Folder, ProviderAccountAction Action) account,
+        IClaudeInteractiveHost host, CancellationToken token)
+    {
+        if (preview)
+        {
+            return 0;
+        }
+
+        var (profile, cwd, action) = account;
+        if (profile.Kind == BackendKind.Claude)
+        {
+            var options = ClaudeOptionsFor(profile);
+            var commands = new ClaudeAuthCommands(processes, host, options);
+            if (action == ProviderAccountAction.Status)
+            {
+                var status = await commands.GetStatusAsync(cwd, secrets, token);
+                return status.LoggedIn ? 0 : 1;
+            }
+
+            var command = action switch
+            {
+                ProviderAccountAction.Login => ClaudeAuthAction.Login,
+                ProviderAccountAction.Logout => ClaudeAuthAction.Logout,
+                ProviderAccountAction.SetupToken => ClaudeAuthAction.SetupToken,
+                _ => throw new ArgumentOutOfRangeException(nameof(action))
+            };
+            return await commands.RunInteractiveAsync(command, cwd, token);
+        }
+
+        var executable = CliLocator.Find(profile.Executable, "codex");
+        string[] arguments = action switch
+        {
+            ProviderAccountAction.Login => ["login"],
+            ProviderAccountAction.DeviceLogin => ["login", "--device-auth"],
+            ProviderAccountAction.Logout => ["logout"],
+            ProviderAccountAction.Status => ["login", "status"],
+            _ => throw new ArgumentOutOfRangeException(nameof(action))
+        };
+        var request = new ProcessRequest(executable, arguments, cwd);
+        if (profile.ConfigDirectory is { Length: > 0 } home)
+        {
+            Dictionary<string, string?> variables = new() { ["CODEX_HOME"] = home };
+            request = request.WithEnvironment(variables);
+        }
+
+        return await host.RunAsync(request, token);
     }
 
     private CodexBackend CreateCodex(BackendProfile profile)
@@ -130,30 +184,7 @@ internal sealed class BackendFactory(IProcessRunner processes, HttpClient http, 
 
         if (profile.Kind == BackendKind.OpenAi)
         {
-            var endpoint = BackendProfile.ParseEndpoint(profile.Endpoint)
-                ?? throw new AgentBackendException("openai_configuration_required", "Set an OpenAI endpoint.");
-            var modelsPath = endpoint.AbsoluteUri.TrimEnd('/') + "/models";
-            using var request = new HttpRequestMessage(HttpMethod.Get, modelsPath);
-            if (profile.SecretReference is { } reference && endpoint.Scheme == Uri.UriSchemeHttps && secrets is not null)
-            {
-                var key = await secrets.GetAsync(reference, token);
-                if (!string.IsNullOrWhiteSpace(key))
-                {
-                    request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", key);
-                }
-            }
-
-            using var response = await http.SendAsync(request, token);
-            response.EnsureSuccessStatusCode();
-            await using var stream = await response.Content.ReadAsStreamAsync(token);
-            using var json = await System.Text.Json.JsonDocument.ParseAsync(stream, cancellationToken: token);
-            var data = json.RootElement.GetProperty("data");
-            var models = data.EnumerateArray()
-                .Select(item => item.TryGetProperty("id", out var id) && id.ValueKind == System.Text.Json.JsonValueKind.String
-                    ? id.GetString() : null)
-                .Where(id => !string.IsNullOrWhiteSpace(id)).Distinct(StringComparer.Ordinal)
-                .Select(id => new BackendModel(id!, id!, null)).ToArray();
-            return new BackendModelCatalog(models, []);
+            return await ReadLocalModelsAsync(profile, null, token);
         }
 
         await using var backend = Create(profile);
@@ -163,6 +194,60 @@ internal sealed class BackendFactory(IProcessRunner processes, HttpClient http, 
         }
 
         return await ((CodexBackend)backend).ReadModelsAsync(cwd, token);
+    }
+
+    internal async Task<BackendModelCatalog> ReadLocalModelsAsync(BackendProfile profile, string? key, CancellationToken token)
+    {
+        if (preview)
+        {
+            BackendModel[] samples = [new("preview", "Preview", null)];
+            return new BackendModelCatalog(samples, []);
+        }
+
+        var endpoint = BackendProfile.ParseEndpoint(profile.Endpoint)
+            ?? throw new AgentBackendException("openai_configuration_required", "Set an OpenAI endpoint.");
+        var modelsPath = endpoint.AbsoluteUri.TrimEnd('/') + "/models";
+        using var request = new HttpRequestMessage(HttpMethod.Get, modelsPath);
+        if (endpoint.Scheme == Uri.UriSchemeHttps)
+        {
+            if (key is null && profile.SecretReference is { } reference && secrets is not null)
+            {
+                key = await secrets.GetAsync(reference, token);
+            }
+
+            if (!string.IsNullOrWhiteSpace(key))
+            {
+                request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", key);
+            }
+        }
+
+        using var response = await http.SendAsync(request, token);
+        response.EnsureSuccessStatusCode();
+        await using var stream = await response.Content.ReadAsStreamAsync(token);
+        using var json = await System.Text.Json.JsonDocument.ParseAsync(stream, cancellationToken: token);
+        var data = json.RootElement.GetProperty("data");
+        var models = data.EnumerateArray()
+            .Select(item => item.ValueKind == System.Text.Json.JsonValueKind.Object &&
+                item.TryGetProperty("id", out var id) && id.ValueKind == System.Text.Json.JsonValueKind.String
+                ? id.GetString() : null)
+            .Where(id => !string.IsNullOrWhiteSpace(id)).Distinct(StringComparer.Ordinal)
+            .Select(id => new BackendModel(id!, id!, null)).ToArray();
+        return new BackendModelCatalog(models, []);
+    }
+
+    internal async Task<string> ReadCliVersionAsync(string executable, string cwd, CancellationToken token)
+    {
+        string[] arguments = ["--version"];
+        var request = new ProcessRequest(executable, arguments, cwd);
+        await using var process = await processes.StartAsync(request, token);
+        await process.StandardInput.DisposeAsync();
+        using var output = new StreamReader(process.StandardOutput);
+        var version = output.ReadToEndAsync(token);
+        var error = process.StandardError.CopyToAsync(Stream.Null, token);
+        var result = await process.WaitForExitAsync(token);
+        await error;
+        var text = (await version).Trim();
+        return result == 0 && text.Length > 0 ? text : throw new IOException("The CLI did not report a version.");
     }
 
     internal async Task<PlanLimitsReported?> ReadLimitsAsync(BackendProfile profile, string cwd, CancellationToken token)

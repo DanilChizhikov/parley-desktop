@@ -33,6 +33,7 @@ public sealed partial class MainWindow : Window
     private readonly Dictionary<Guid, string> _drafts = [];
     private readonly Dictionary<string, ProjectNavigationRow> _rows = new(WorkspacePaths.Comparer);
     private readonly OperatingSystemSessionFileLocks _locks = new();
+    private readonly DesktopProcessRunner _processes = new();
     private readonly WorkspaceStore _store;
     private readonly HttpClient _http;
     private readonly BackendFactory _backend;
@@ -79,7 +80,7 @@ public sealed partial class MainWindow : Window
         _store = new WorkspaceStore(directory, _locks);
         var handler = new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false };
         _http = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
-        var processes = new DesktopProcessRunner();
+        var processes = _processes;
         _worktrees = new GitWorktrees(processes, _locks);
         var git = _worktrees.Commands;
         _merge = new WorktreeMerge(git, _worktrees, _locks);
@@ -103,6 +104,7 @@ public sealed partial class MainWindow : Window
         PreferencesButton.Click += (_, _) => OpenSettings(SettingsCategory.Appearance);
         UpdateButton.Click += (_, _) => RestartForUpdate();
         NewChatButton.Click += (_, _) => RunAsync(NewSessionAsync);
+        HistoryButton.Click += (_, _) => RunAsync(ShowHistoryAsync);
         BindSettings();
         BindComposer();
         BindChatDetails();
@@ -144,6 +146,7 @@ public sealed partial class MainWindow : Window
         ConfigurationButton.Header = UiText.Get("ProjectConfiguration");
         var newChat = UiText.Get("NewChat");
         LineIcon.Label(NewChatButton, newChat);
+        LineIcon.Label(HistoryButton, UiText.Get("ChatHistory"));
         ChatTab.Header = UiText.Get("ChatTab");
         FilesTab.Header = UiText.Get("FilesTab");
         EmptyState.Text = UiText.Get("EmptyWorkspace");
@@ -328,15 +331,9 @@ public sealed partial class MainWindow : Window
         }
 
         var profile = ComposerProfile;
-        await UpdateProjectAsync(project.Root, current => current with
-        {
-            SelectedSession = null,
-            DraftProfile = profile,
-            DraftMode = PermissionMode.Manual
-        });
-        RestoreSelectedChat();
+        await OpenDraftAsync(project, (profile, PermissionMode.Manual, string.Empty));
         ProjectPane.SelectedItem = ChatTab;
-        PromptInput.Focus();
+        Dispatcher.UIThread.Post(() => PromptInput.Focus());
     }
 
     private void RestoreSelectedChat(ProjectConfiguration? configuration = null)
@@ -809,9 +806,21 @@ public sealed partial class MainWindow : Window
             });
         }
 
-        var submission = new ChatSubmission(text, profile, mode) { Attachments = attachments, Options = chat.Session.Options };
+        var options = chat.Session.Options;
+        var id = chat.Session.Id;
+        if (_skippedAutoSkills.TryGetValue(id, out var skipped))
+        {
+            options = options with { AutoSkills = options.AutoSkills.Where(skill => !skipped.Contains(skill)).ToArray() };
+        }
+
+        var submission = new ChatSubmission(text, profile, mode) { Attachments = attachments, Options = options };
         if (chat.Start(submission, _lifetime.Token, autoMerge))
         {
+            if (_skippedAutoSkills.Remove(id))
+            {
+                RenderChatDetails(chat, force: true);
+            }
+
             _attachments.Remove(scope);
             _attachments.Remove(ComposerScope);
             PromptInput.Text = null;
@@ -1014,6 +1023,7 @@ public sealed partial class MainWindow : Window
             UpdateRestartAvailability();
             ProjectRows.IsEnabled = !_working;
             ProjectActionsButton.IsEnabled = !_working;
+            HistoryButton.IsEnabled = !_working;
             ConfigurationButton.IsEnabled = !_working;
             SettingsButton.IsEnabled = !_working;
             UpdateNewChatActions();

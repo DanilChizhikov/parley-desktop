@@ -1,3 +1,4 @@
+using Avalonia.Threading;
 using Parley.Desktop.Chat;
 using Parley.Desktop.Infrastructure;
 using Parley.Desktop.Properties;
@@ -65,7 +66,7 @@ public sealed partial class MainWindow
         }
 
         await _selectionLoad;
-        PromptInput.Focus();
+        Dispatcher.UIThread.Post(() => PromptInput.Focus());
 
         bool Unavailable(Guid id) => _chats.Find(id) is { } chat && (chat.IsRunning || !chat.CanSend);
     }

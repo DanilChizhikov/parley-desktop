@@ -88,6 +88,18 @@
   <data name="McpConfigurationInvalid" xml:space="preserve"><value>The MCP configuration could not be read.</value></data>
   <data name="NoMcpServers" xml:space="preserve"><value>No MCP servers configured.</value></data>
   <data name="McpStatusNone" xml:space="preserve"><value>Not connected</value></data>
+  <data name="EnableAll" xml:space="preserve"><value>Enable all</value></data>
+  <data name="ManageConfiguration" xml:space="preserve"><value>Manage MCP and skills</value></data>
+  <data name="EditMcpJson" xml:space="preserve"><value>Edit MCP configuration JSON</value></data>
+  <data name="AddMcpServer" xml:space="preserve"><value>Add server</value></data>
+  <data name="RemoveMcpServer" xml:space="preserve"><value>Remove server</value></data>
+  <data name="McpServerName" xml:space="preserve"><value>Server name</value></data>
+  <data name="McpTransport" xml:space="preserve"><value>Transport</value></data>
+  <data name="McpCommand" xml:space="preserve"><value>Executable</value></data>
+  <data name="McpUrl" xml:space="preserve"><value>Server URL</value></data>
+  <data name="McpArguments" xml:space="preserve"><value>Arguments as a JSON array</value></data>
+  <data name="McpEnvironment" xml:space="preserve"><value>Environment variables and keychain references as JSON</value></data>
+  <data name="McpHeaders" xml:space="preserve"><value>Headers and keychain references as JSON</value></data>
   <data name="McpStatusConnecting" xml:space="preserve"><value>Connecting</value></data>
   <data name="McpStatusReady" xml:space="preserve"><value>Connected</value></data>
   <data name="McpStatusFailed" xml:space="preserve"><value>Connection failed</value></data>
@@ -200,6 +212,29 @@
   <data name="ModelCatalogUnavailable" xml:space="preserve"><value>Model catalog unavailable. Enter a model ID or check provider settings.</value></data>
   <data name="ChatLanding" xml:space="preserve"><value>Start a conversation in this project</value></data>
   <data name="ComposerOptions" xml:space="preserve"><value>Composer options</value></data>
+  <data name="DetectCli" xml:space="preserve"><value>Detect CLI</value></data>
+  <data name="TestConnection" xml:space="preserve"><value>Test connection</value></data>
+  <data name="ApiPreset" xml:space="preserve"><value>Server preset</value></data>
+  <data name="CustomEndpoint" xml:space="preserve"><value>Custom endpoint</value></data>
+  <data name="CheckingProvider" xml:space="preserve"><value>Checking…</value></data>
+  <data name="CliDetectionFailed" xml:space="preserve"><value>Could not detect this CLI or read its version.</value></data>
+  <data name="ModelConnectionResult" xml:space="preserve"><value>Connected · {0:N0} models available</value></data>
+  <data name="ModelConnectionFailed" xml:space="preserve"><value>Could not list models. Check the endpoint and credentials.</value></data>
+  <data name="AccountStatus" xml:space="preserve"><value>Check sign-in</value></data>
+  <data name="CloseDialog" xml:space="preserve"><value>Close</value></data>
+  <data name="AccountLogin" xml:space="preserve"><value>Sign in</value></data>
+  <data name="AccountDeviceLogin" xml:space="preserve"><value>Device code</value></data>
+  <data name="AccountLogout" xml:space="preserve"><value>Sign out</value></data>
+  <data name="AccountLogoutConfirm" xml:space="preserve"><value>Sign out of the CLI account for this configuration directory?</value></data>
+  <data name="AccountSetupToken" xml:space="preserve"><value>Generate OAuth token</value></data>
+  <data name="CliVerificationCode" xml:space="preserve"><value>Verification code</value></data>
+  <data name="SendVerificationCode" xml:space="preserve"><value>Send code</value></data>
+  <data name="OpenSignInLink" xml:space="preserve"><value>Open sign-in link</value></data>
+  <data name="CliAccountCompleted" xml:space="preserve"><value>CLI command completed.</value></data>
+  <data name="CliAccountFailed" xml:space="preserve"><value>The CLI could not complete this action.</value></data>
+  <data name="CliSignedIn" xml:space="preserve"><value>The CLI is signed in.</value></data>
+  <data name="CliSignInRequired" xml:space="preserve"><value>The CLI requires sign-in.</value></data>
+  <data name="CliVerificationFailed" xml:space="preserve"><value>The verification code could not be sent.</value></data>
   <data name="HandoffTarget" xml:space="preserve"><value>Target chat</value></data>
   <data name="HandoffNewChat" xml:space="preserve"><value>New chat</value></data>
   <data name="HandoffNewProfile" xml:space="preserve"><value>New chat provider</value></data>
@@ -275,10 +310,22 @@
   <data name="OutputTokens" xml:space="preserve"><value>Output tokens</value></data>
   <data name="AutoSkill" xml:space="preserve"><value>Run before each request</value></data>
   <data name="AutoSkillArguments" xml:space="preserve"><value>Skill name and optional arguments</value></data>
+  <data name="SkipAutoSkill" xml:space="preserve"><value>Skip next request</value></data>
+  <data name="ResumeAutoSkill" xml:space="preserve"><value>Run next request</value></data>
+  <data name="RemoveAutoSkill" xml:space="preserve"><value>Remove {0} from auto-run</value></data>
   <data name="SavePreset" xml:space="preserve"><value>Save chat as preset</value></data>
   <data name="DeletePreset" xml:space="preserve"><value>Delete preset</value></data>
   <data name="ApplyPreset" xml:space="preserve"><value>Apply</value></data>
   <data name="DefaultPreset" xml:space="preserve"><value>Use for new chats</value></data>
+  <data name="ClearDefaultPreset" xml:space="preserve"><value>Clear default</value></data>
+  <data name="UpdatePreset" xml:space="preserve"><value>Update from chat</value></data>
+  <data name="RenamePreset" xml:space="preserve"><value>Rename</value></data>
+  <data name="PresetActive" xml:space="preserve"><value>Current preset · {0}</value></data>
+  <data name="PresetCustom" xml:space="preserve"><value>Custom chat setup</value></data>
+  <data name="PresetDefaultActive" xml:space="preserve"><value>New chats · {0}</value></data>
+  <data name="PresetNoDefault" xml:space="preserve"><value>New chats use individual defaults</value></data>
+  <data name="PresetNameInUse" xml:space="preserve"><value>That preset name is already in use.</value></data>
+  <data name="PresetNameRequired" xml:space="preserve"><value>Enter a preset name of up to 80 characters.</value></data>
   <data name="PresetName" xml:space="preserve"><value>Preset name</value></data>
   <data name="SendContext" xml:space="preserve"><value>Send context to a new chat</value></data>
   <data name="DuplicateChat" xml:space="preserve"><value>Duplicate chat</value></data>
@@ -313,6 +360,12 @@
   <data name="InterruptedTurn" xml:space="preserve"><value>This request ended before completion. Review its last action before continuing.</value></data>
   <data name="CloseSessionTab" xml:space="preserve"><value>Close {0}</value></data>
   <data name="CloseOtherTabs" xml:space="preserve"><value>Close other tabs</value></data>
+  <data name="ChatHistory" xml:space="preserve"><value>Chat history</value></data>
+  <data name="FindChat" xml:space="preserve"><value>Find a saved chat</value></data>
+  <data name="DeleteChat" xml:space="preserve"><value>Delete chat</value></data>
+  <data name="DeleteChatConfirm" xml:space="preserve"><value>Permanently delete the saved transcript for “{0}”?</value></data>
+  <data name="DeleteChatInUse" xml:space="preserve"><value>Stop this chat and close it in other windows before deleting it.</value></data>
+  <data name="RevealHistory" xml:space="preserve"><value>Open history folder</value></data>
   <data name="UnreadReply" xml:space="preserve"><value>Unread reply</value></data>
   <data name="CloseRunningChat" xml:space="preserve"><value>Close running chat?</value></data>
   <data name="CloseRunningChatMessage" xml:space="preserve"><value>The active request will stop and queued requests will be removed.</value></data>

@@ -112,7 +112,8 @@ public sealed partial class MainWindow
             var project = Project;
             var legacy = profile.Id == Guid.Empty && project?.Profile == profile;
             var scope = legacy && project is not null ? project.Root : profile.Id.ToString("N");
-            var editor = new BackendSettingsEditor(_settings, profile, scope);
+            var folder = project?.Root ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            var editor = new BackendSettingsEditor(_settings, profile, (scope, _backend, _processes, folder));
             duplicate.IsEnabled = profile.Kind != BackendKind.None;
             remove.IsEnabled = profile.Id != Guid.Empty && _workspace.BackendProfiles.Contains(profile);
             editor.Saved += async saved =>
@@ -228,7 +229,9 @@ public sealed partial class MainWindow
             return;
         }
 
-        var editor = new Expander { Header = UiText.Get("EditMcpLibrary"), IsExpanded = false };
+        var libraryEditor = new McpLibraryEditor(json, library);
+        content.Children.Add(new Expander { Header = UiText.Get("EditMcpLibrary"), Content = libraryEditor });
+        var editor = new Expander { Header = UiText.Get("EditMcpJson"), IsExpanded = false };
         var save = DetailButton("Save", () =>
         {
             try

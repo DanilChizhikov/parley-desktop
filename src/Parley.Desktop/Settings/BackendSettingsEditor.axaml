@@ -7,14 +7,31 @@
     <ComboBox x:Name="BackendPicker" HorizontalAlignment="Stretch" />
     <StackPanel x:Name="CliOptions" Spacing="8">
       <TextBlock x:Name="CliHint" Classes="muted" TextWrapping="Wrap" />
-      <TextBox x:Name="Executable" />
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+        <TextBox x:Name="Executable" />
+        <Button Grid.Column="1" x:Name="DetectCliButton" />
+      </Grid>
+      <TextBlock x:Name="CliStatus" Classes="muted" TextWrapping="Wrap" IsVisible="False" />
       <TextBox x:Name="ConfigDirectoryInput" />
       <ComboBox x:Name="ClaudeAuthPicker" HorizontalAlignment="Stretch" />
       <ContentControl x:Name="ClaudeConnectionHost" HorizontalContentAlignment="Stretch" />
+      <WrapPanel ItemSpacing="5" LineSpacing="5">
+        <Button x:Name="AccountStatusButton" />
+        <Button x:Name="AccountLoginButton" />
+        <Button x:Name="AccountDeviceButton" />
+        <Button x:Name="AccountTokenButton" />
+        <Button x:Name="AccountLogoutButton" Classes="quiet" />
+      </WrapPanel>
     </StackPanel>
     <StackPanel x:Name="ApiOptions" Spacing="8">
+      <ComboBox x:Name="ApiPreset" HorizontalAlignment="Stretch" />
       <TextBox x:Name="EndpointInput" />
       <TextBox x:Name="ModelInput" />
+      <StackPanel Orientation="Horizontal" Spacing="6">
+        <Button x:Name="TestConnectionButton" />
+        <ComboBox x:Name="AvailableModels" IsVisible="False" MaxWidth="330" />
+      </StackPanel>
+      <TextBlock x:Name="EndpointStatus" Classes="muted" TextWrapping="Wrap" IsVisible="False" />
       <TextBox x:Name="ContextWindowInput" />
       <CheckBox x:Name="VisionOption" />
       <CheckBox x:Name="TextToolCallsOption" />

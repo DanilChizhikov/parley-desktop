@@ -45,6 +45,9 @@
           <Button x:Name="NewChatButton" Classes="quiet icon">
             <ui:LineIcon Data="{x:Static ui:IconGeometry.Add}" />
           </Button>
+          <Button x:Name="HistoryButton" Classes="quiet icon">
+            <ui:LineIcon Data="{x:Static ui:IconGeometry.History}" />
+          </Button>
           <Button x:Name="ChatDetailsButton" Classes="quiet icon">
             <ui:LineIcon Data="{x:Static ui:IconGeometry.Details}" />
           </Button>
