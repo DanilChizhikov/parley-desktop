@@ -4,22 +4,23 @@
   <x:Double x:Key="TextControlPlaceholderOpacity">1</x:Double>
   <ResourceDictionary.ThemeDictionaries>
     <ResourceDictionary x:Key="Light">
-      <Color x:Key="ParleyCanvasColor">#EDF1F7</Color>
-      <Color x:Key="ParleySidebarColor">#E7EDF5</Color>
+      <Color x:Key="ParleyCanvasColor">#F5F5F5</Color>
+      <Color x:Key="ParleySidebarColor">#F7F7F7</Color>
       <Color x:Key="ParleySurfaceColor">#FFFFFF</Color>
-      <Color x:Key="ParleySubtleColor">#F4F7FB</Color>
-      <Color x:Key="ParleyBorderColor">#CBD4E2</Color>
-      <Color x:Key="ParleyTextColor">#162235</Color>
-      <Color x:Key="ParleyMutedColor">#49576D</Color>
-      <Color x:Key="ParleyHoverColor">#DDE6F2</Color>
-      <Color x:Key="ParleySelectedColor">#D6E3F8</Color>
-      <Color x:Key="SystemAccentColor">#285599</Color>
-      <Color x:Key="ParleyAccentTextColor">#FFFFFF</Color>
+      <Color x:Key="ParleySubtleColor">#F7F7F7</Color>
+      <Color x:Key="ParleyBorderColor">#E1E1E1</Color>
+      <Color x:Key="ParleyTextColor">#171717</Color>
+      <Color x:Key="ParleyMutedColor">#666666</Color>
+      <Color x:Key="ParleyHoverColor">#EEEEEE</Color>
+      <Color x:Key="ParleySelectedColor">#E5E5E5</Color>
+      <Color x:Key="SystemAccentColor">#202020</Color>
+      <Color x:Key="ParleyAccentTextColor">#FAFAFA</Color>
       <Color x:Key="ParleyInfoColor">#255697</Color>
       <Color x:Key="ParleySuccessColor">#176640</Color>
       <Color x:Key="ParleyWarningColor">#805008</Color>
       <Color x:Key="ParleyDangerColor">#A12544</Color>
-      <Color x:Key="ParleyAccentHoverColor">#214782</Color>
+      <Color x:Key="ParleyAccentHoverColor">#393939</Color>
+      <SolidColorBrush x:Key="ParleyFocusBrush">#5473AC</SolidColorBrush>
       <SolidColorBrush x:Key="ParleyCanvasBrush" Color="{StaticResource ParleyCanvasColor}" />
       <SolidColorBrush x:Key="ParleySidebarBrush" Color="{StaticResource ParleySidebarColor}" />
       <SolidColorBrush x:Key="ParleySurfaceBrush" Color="{StaticResource ParleySurfaceColor}" />
@@ -36,8 +37,8 @@
       <SolidColorBrush x:Key="ParleyWarningBrush" Color="{StaticResource ParleyWarningColor}" />
       <SolidColorBrush x:Key="ParleyDangerBrush" Color="{StaticResource ParleyDangerColor}" />
       <SolidColorBrush x:Key="ParleyAccentHoverBrush" Color="{StaticResource ParleyAccentHoverColor}" />
-      <Color x:Key="SystemAccentColorLight1">#214782</Color>
-      <Color x:Key="SystemAccentColorDark1">#285599</Color>
+      <Color x:Key="SystemAccentColorLight1">#393939</Color>
+      <Color x:Key="SystemAccentColorDark1">#202020</Color>
       <SolidColorBrush x:Key="SystemRegionBrush" Color="{StaticResource ParleySurfaceColor}" />
       <SolidColorBrush x:Key="SystemControlBackgroundAltHighBrush" Color="{StaticResource ParleySurfaceColor}" />
       <SolidColorBrush x:Key="SystemControlBackgroundAltMediumLowBrush" Color="{StaticResource ParleySubtleColor}" />
@@ -69,22 +70,23 @@
       <SolidColorBrush x:Key="TreeViewItemForegroundSelectedPressed" Color="{StaticResource ParleyTextColor}" />
     </ResourceDictionary>
     <ResourceDictionary x:Key="Dark">
-      <Color x:Key="ParleyCanvasColor">#111722</Color>
-      <Color x:Key="ParleySidebarColor">#151D2A</Color>
-      <Color x:Key="ParleySurfaceColor">#192333</Color>
-      <Color x:Key="ParleySubtleColor">#202C3F</Color>
-      <Color x:Key="ParleyBorderColor">#36465C</Color>
-      <Color x:Key="ParleyTextColor">#E5EEF9</Color>
-      <Color x:Key="ParleyMutedColor">#A8B9D0</Color>
-      <Color x:Key="ParleyHoverColor">#26354B</Color>
-      <Color x:Key="ParleySelectedColor">#2A3E5A</Color>
-      <Color x:Key="SystemAccentColor">#ABC9FF</Color>
-      <Color x:Key="ParleyAccentTextColor">#162846</Color>
+      <Color x:Key="ParleyCanvasColor">#141414</Color>
+      <Color x:Key="ParleySidebarColor">#171717</Color>
+      <Color x:Key="ParleySurfaceColor">#1D1D1D</Color>
+      <Color x:Key="ParleySubtleColor">#252525</Color>
+      <Color x:Key="ParleyBorderColor">#333333</Color>
+      <Color x:Key="ParleyTextColor">#EFEFEF</Color>
+      <Color x:Key="ParleyMutedColor">#AAAAAA</Color>
+      <Color x:Key="ParleyHoverColor">#2C2C2C</Color>
+      <Color x:Key="ParleySelectedColor">#363636</Color>
+      <Color x:Key="SystemAccentColor">#E5E5E5</Color>
+      <Color x:Key="ParleyAccentTextColor">#171717</Color>
       <Color x:Key="ParleyInfoColor">#ABC9FF</Color>
       <Color x:Key="ParleySuccessColor">#7DDBAE</Color>
       <Color x:Key="ParleyWarningColor">#F1C47D</Color>
       <Color x:Key="ParleyDangerColor">#FF9AB0</Color>
-      <Color x:Key="ParleyAccentHoverColor">#C2D8FF</Color>
+      <Color x:Key="ParleyAccentHoverColor">#FFFFFF</Color>
+      <SolidColorBrush x:Key="ParleyFocusBrush">#8CA9E4</SolidColorBrush>
       <SolidColorBrush x:Key="ParleyCanvasBrush" Color="{StaticResource ParleyCanvasColor}" />
       <SolidColorBrush x:Key="ParleySidebarBrush" Color="{StaticResource ParleySidebarColor}" />
       <SolidColorBrush x:Key="ParleySurfaceBrush" Color="{StaticResource ParleySurfaceColor}" />
@@ -101,8 +103,8 @@
       <SolidColorBrush x:Key="ParleyWarningBrush" Color="{StaticResource ParleyWarningColor}" />
       <SolidColorBrush x:Key="ParleyDangerBrush" Color="{StaticResource ParleyDangerColor}" />
       <SolidColorBrush x:Key="ParleyAccentHoverBrush" Color="{StaticResource ParleyAccentHoverColor}" />
-      <Color x:Key="SystemAccentColorLight1">#C2D8FF</Color>
-      <Color x:Key="SystemAccentColorDark1">#ABC9FF</Color>
+      <Color x:Key="SystemAccentColorLight1">#FFFFFF</Color>
+      <Color x:Key="SystemAccentColorDark1">#E5E5E5</Color>
       <SolidColorBrush x:Key="SystemRegionBrush" Color="{StaticResource ParleySurfaceColor}" />
       <SolidColorBrush x:Key="SystemControlBackgroundAltHighBrush" Color="{StaticResource ParleySurfaceColor}" />
       <SolidColorBrush x:Key="SystemControlBackgroundAltMediumLowBrush" Color="{StaticResource ParleySubtleColor}" />
@@ -150,6 +152,7 @@
       <Color x:Key="ParleyWarningColor">#F1FA8C</Color>
       <Color x:Key="ParleyDangerColor">#FF9CA8</Color>
       <Color x:Key="ParleyAccentHoverColor">#D1B5FC</Color>
+      <SolidColorBrush x:Key="ParleyFocusBrush" Color="{StaticResource SystemAccentColor}" />
       <SolidColorBrush x:Key="ParleyCanvasBrush" Color="{StaticResource ParleyCanvasColor}" />
       <SolidColorBrush x:Key="ParleySidebarBrush" Color="{StaticResource ParleySidebarColor}" />
       <SolidColorBrush x:Key="ParleySurfaceBrush" Color="{StaticResource ParleySurfaceColor}" />
