@@ -36,7 +36,7 @@
   <data name="ModePlan" xml:space="preserve"><value>Plan</value></data>
   <data name="ModeAuto" xml:space="preserve"><value>Auto (Claude Code)</value></data>
   <data name="ModeDontAsk" xml:space="preserve"><value>Don’t ask</value></data>
-  <data name="ApprovePlanBypass" xml:space="preserve"><value>Approve · bypass permissions</value></data>
+  <data name="ApprovePlanBypass" xml:space="preserve"><value>Approve and bypass permissions</value></data>
   <data name="ModeBypassPermissions" xml:space="preserve"><value>Bypass permissions</value></data>
   <data name="StatusIdle" xml:space="preserve"><value>Idle</value></data>
   <data name="StatusRunning" xml:space="preserve"><value>Running</value></data>
@@ -50,7 +50,7 @@
   <data name="SpeakerError" xml:space="preserve"><value>Error</value></data>
   <data name="TurnFailed" xml:space="preserve"><value>The turn could not finish.</value></data>
   <data name="TurnErrorCode" xml:space="preserve"><value>The turn could not finish ({0}).</value></data>
-  <data name="ReviewPlan" xml:space="preserve"><value>Review the plan</value></data>
+  <data name="ReviewPlan" xml:space="preserve"><value>Plan ready for review</value></data>
   <data name="ApproveTool" xml:space="preserve"><value>Allow {0}?</value></data>
   <data name="AnswerRequired" xml:space="preserve"><value>Answer each question before sending.</value></data>
   <data name="AnswerPrompt" xml:space="preserve"><value>Choose or enter an answer</value></data>
@@ -437,10 +437,10 @@
   <data name="ImportSkill" xml:space="preserve"><value>Import skill folder</value></data>
   <data name="SkillImportFailed" xml:space="preserve"><value>Could not import the folder. Check that it contains SKILL.md and its name is available.</value></data>
   <data name="SkillLibraryInvalid" xml:space="preserve"><value>Could not read or save the skill.</value></data>
-  <data name="PlanFeedback" xml:space="preserve"><value>Feedback for the plan</value></data>
+  <data name="PlanFeedback" xml:space="preserve"><value>What should change in the plan?</value></data>
   <data name="KeepPlanning" xml:space="preserve"><value>Keep planning</value></data>
   <data name="ApproveEdits" xml:space="preserve"><value>Approve and accept edits</value></data>
-  <data name="OtherAnswer" xml:space="preserve"><value>Other answer</value></data>
+  <data name="OtherAnswer" xml:space="preserve"><value>Type your own answer</value></data>
   <data name="InterruptedTurn" xml:space="preserve"><value>This request ended before completion. Review its last action before continuing.</value></data>
   <data name="CloseSessionTab" xml:space="preserve"><value>Close {0}</value></data>
   <data name="CloseOtherTabs" xml:space="preserve"><value>Close other tabs</value></data>
@@ -579,4 +579,35 @@
   <data name="ThinkingFor" xml:space="preserve"><value>Thinking… {0}</value></data>
   <data name="ThoughtFor" xml:space="preserve"><value>Thought for {0}</value></data>
   <data name="ForkThroughMessage" xml:space="preserve"><value>Fork or send to another tab</value></data>
+  <data name="AllowToolQuestion" xml:space="preserve"><value>Allow {0}?</value></data>
+  <data name="AlwaysAllow" xml:space="preserve"><value>Always allow</value></data>
+  <data name="AlwaysAllowRule" xml:space="preserve"><value>Allow {0} in this project without asking again</value></data>
+  <data name="AllowOnce" xml:space="preserve"><value>Allow once</value></data>
+  <data name="AllowOnceHint" xml:space="preserve"><value>Allow this call only; the agent asks again next time</value></data>
+  <data name="DenyFeedbackPlaceholder" xml:space="preserve"><value>Or tell the agent what to do instead…</value></data>
+  <data name="DenyWithFeedback" xml:space="preserve"><value>Deny with feedback</value></data>
+  <data name="EnterPlanTitle" xml:space="preserve"><value>Switch to plan mode?</value></data>
+  <data name="EnterPlanMessage" xml:space="preserve"><value>The agent wants to explore and present a plan before changing anything.</value></data>
+  <data name="EnterPlanAccept" xml:space="preserve"><value>Enter plan mode</value></data>
+  <data name="EnterPlanDecline" xml:space="preserve"><value>No, continue</value></data>
+  <data name="ApprovePlanReview" xml:space="preserve"><value>Approve and review edits</value></data>
+  <data name="QuestionsTitle" xml:space="preserve"><value>The agent has questions</value></data>
+  <data name="SubmitAnswers" xml:space="preserve"><value>Submit answers</value></data>
+  <data name="SelectAllThatApply" xml:space="preserve"><value>Select all that apply</value></data>
+  <data name="ReplyInsteadPlaceholder" xml:space="preserve"><value>Or reply in your own words instead…</value></data>
+  <data name="SendReply" xml:space="preserve"><value>Send reply</value></data>
+  <data name="AnswerFirst" xml:space="preserve"><value>Answer first: {0}</value></data>
+  <data name="SignInTo" xml:space="preserve"><value>Sign in to {0}</value></data>
+  <data name="CheckSettingsOf" xml:space="preserve"><value>Check the settings of {0}</value></data>
+  <data name="CheckStatus" xml:space="preserve"><value>Check status</value></data>
+  <data name="ParentChatClosed" xml:space="preserve"><value>Parent chat closed</value></data>
+  <data name="FromParentChat" xml:space="preserve"><value>From {0}</value></data>
+  <data name="SendResultBack" xml:space="preserve"><value>Send result back</value></data>
+  <data name="SendResultBackHint" xml:space="preserve"><value>Prepare this chat's latest result as context in the parent chat</value></data>
+  <data name="SendResultBusy" xml:space="preserve"><value>Wait until both chats finish their current reply</value></data>
+  <data name="ChainInterrupted" xml:space="preserve"><value>Chain interrupted · nothing replayed</value></data>
+  <data name="ChainProgress" xml:space="preserve"><value>Chain · {0}/{1} delivered</value></data>
+  <data name="ChainRoot" xml:space="preserve"><value>Root</value></data>
+  <data name="ApproveDelegation" xml:space="preserve"><value>Start a {0} chat?</value></data>
+  <data name="ApproveAndRun" xml:space="preserve"><value>Approve and run</value></data>
 </root>

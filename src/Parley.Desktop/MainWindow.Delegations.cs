@@ -187,18 +187,126 @@ public sealed partial class MainWindow
 
     private void RenderDelegationBar(ProjectChat? chat)
     {
-        var snapshot = chat is null ? null : ReadDelegations(chat);
-        var active = snapshot is not null && _delegationRuns.ContainsKey(snapshot.ParentId);
-        DelegationBarButton.IsVisible = active;
-        if (active && snapshot is not null)
+        DelegationBarButton.IsVisible = false;
+        ChatBannerHost.Children.Clear();
+        if (chat is null)
         {
-            var review = snapshot.Rows.Count(row => row.Status == DelegationStatus.AwaitingReview);
-            var pending = snapshot.Rows.Count(row => row.Status is DelegationStatus.Queued or DelegationStatus.Running);
-            var label = review > 0 ? UiText.Format("DelegationNeedsReview", review) :
-                pending > 0 ? UiText.Format("DelegationActive", pending) : UiText.Get("DelegationReturning");
-            DelegationBarLabel.Text = label;
-            AutomationProperties.SetName(DelegationBarButton, label);
+            return;
         }
+
+        if (LineageBar(chat) is { } lineage)
+        {
+            ChatBannerHost.Children.Add(lineage);
+        }
+
+        var snapshot = ReadDelegations(chat);
+        if (snapshot is not null && snapshot.Rows.Count > 0 &&
+            (_delegationRuns.ContainsKey(snapshot.ParentId) || snapshot.Rows.Any(row => row.Status == DelegationStatus.Interrupted)))
+        {
+            var chain = ChainBar(chat, snapshot);
+            ChatBannerHost.Children.Add(chain);
+        }
+    }
+
+    private Control? LineageBar(ProjectChat chat)
+    {
+        if (chat.Session.ParentChat is not { } parentId || Project is not { } project)
+        {
+            return null;
+        }
+
+        var parent = project.Sessions.FirstOrDefault(session => session.Id == parentId);
+        var label = parent is null ? UiText.Get("ParentChatClosed") : UiText.Format("FromParentChat", CommandPaletteIndex.SessionLabel(parent));
+        var back = new Button { Content = BannerContent(Appearance.IconGeometry.Back, label), IsEnabled = parent is not null && !_working };
+        back.Classes.Add("quiet");
+        back.Classes.Add("small");
+        back.Click += (_, _) => RunAsync(() => SelectSessionAsync(chat.Root, parentId));
+        var send = new Button { Content = BannerContent(Appearance.IconGeometry.CornerDownLeft, UiText.Get("SendResultBack")) };
+        send.Classes.Add("small");
+        var parentChat = _chats.Find(parentId);
+        send.IsEnabled = !_working && parent is not null && !chat.IsRunning && parentChat?.IsRunning != true &&
+            chat.Transcript.Context() is not null && !_delegationRuns.ContainsKey(parentId);
+        ToolTip.SetTip(send, UiText.Get(chat.IsRunning || parentChat?.IsRunning == true ? "SendResultBusy" : "SendResultBackHint"));
+        send.Click += (_, _) => RunAsync(() => ShowContextHandoffAsync(chat, parent: parentId));
+        Grid.SetColumn(send, 1);
+        var layout = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 6, Children = { back, send } };
+        back.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left;
+        var bar = new Border { Child = layout, Padding = new Avalonia.Thickness(2) };
+        bar.Classes.Add("strip-bar");
+        return bar;
+    }
+
+    private Control ChainBar(ProjectChat chat, DelegationSnapshot snapshot)
+    {
+        var running = _delegationRuns.GetValueOrDefault(snapshot.ParentId);
+        var delivered = snapshot.Rows.Count(row => row.Status == DelegationStatus.Delivered);
+        var interrupted = running is null;
+        var status = interrupted ? UiText.Get("ChainInterrupted")
+            : string.Format(System.Globalization.CultureInfo.CurrentCulture, UiText.Get("ChainProgress"), delivered, snapshot.Rows.Count);
+        var icon = new Appearance.LineIcon { Data = Appearance.IconGeometry.Network, Width = 14, Height = 14 };
+        icon.Classes.Add("plan");
+        var title = Appearance.Typography.Text(status, "small strong");
+        var nodes = new WrapPanel { ItemSpacing = 4, LineSpacing = 4, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center };
+        var root = Project?.Sessions.FirstOrDefault(session => session.Id == snapshot.ParentId);
+        var rootLabel = root is null ? UiText.Get("ChainRoot") : CommandPaletteIndex.SessionLabel(root);
+        nodes.Children.Add(ChainNode((rootLabel, null), snapshot.ParentId, snapshot.ParentId == chat.Session.Id));
+        for (var index = 0; index < snapshot.Rows.Count; index++)
+        {
+            var row = snapshot.Rows[index];
+            var arrow = Appearance.Typography.Text("➜", "muted small");
+            nodes.Children.Add(arrow);
+            var key = row.Status == DelegationStatus.Failed ? "DelegationStepFailed" : "Delegation" + row.Status;
+            var node = ChainNode(($"{row.Title} ({row.Role})", UiText.Get(key)), row.ChildId, row.ChildId == chat.Session.Id);
+            nodes.Children.Add(node);
+            if (row.Status == DelegationStatus.AwaitingReview && running?.Steps.FirstOrDefault(step => step.Id == row.Id) is { } pending)
+            {
+                var review = new Button { Content = UiText.Get("ReviewDelegationResult") };
+                review.Classes.Add("small");
+                review.Classes.Add("primary");
+                review.Click += (_, _) => RunAsync(() => ShowDelegationResultAsync(pending));
+                nodes.Children.Add(review);
+            }
+        }
+
+        var header = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 8, Children = { icon, title } };
+        var content = new StackPanel { Spacing = 6, Children = { header, nodes } };
+        var layout = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8, Children = { content } };
+        if (!interrupted)
+        {
+            var stop = new Button { Content = UiText.Get("StopChain"), VerticalAlignment = Avalonia.Layout.VerticalAlignment.Top };
+            stop.Classes.Add("small");
+            stop.Classes.Add("danger");
+            stop.Click += (_, _) => StopDelegations(snapshot.ParentId);
+            Grid.SetColumn(stop, 1);
+            layout.Children.Add(stop);
+        }
+
+        var bar = new Border { Child = layout, Padding = new Avalonia.Thickness(10, 8) };
+        bar.Classes.Add("callout");
+        bar.Classes.Add("plan");
+        return bar;
+    }
+
+    private Button ChainNode((string Title, string? Status) label, Guid? target, bool current)
+    {
+        var text = label.Status is null ? label.Title : $"{label.Title} · {label.Status}";
+        var node = new Button { Content = text, IsEnabled = target is not null && !_working };
+        node.Classes.Add("pill");
+        node.Classes.Add("chain-node");
+        node.Classes.Set("selected", current);
+        if (target is { } id && Project is { } project)
+        {
+            node.Click += (_, _) => RunAsync(() => SelectSessionAsync(project.Root, id));
+        }
+
+        return node;
+    }
+
+    private static StackPanel BannerContent(Avalonia.Media.Geometry icon, string text)
+    {
+        var glyph = new Appearance.LineIcon { Data = icon, Width = 14, Height = 14 };
+        var label = new TextBlock { Text = text, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center, TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis };
+        return new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 6, Children = { glyph, label } };
     }
 
     private void RenderDelegations(ProjectChat chat)

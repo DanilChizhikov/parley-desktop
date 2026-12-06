@@ -98,6 +98,15 @@
   <Style Selector="ComboBox.mode-picker.bypass">
     <Setter Property="Foreground" Value="{DynamicResource ParleyDangerBrush}" />
   </Style>
+  <Style Selector="Button.chain-node">
+    <Setter Property="Background" Value="{DynamicResource ParleySurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ParleyBorderBrush}" />
+    <Setter Property="FontWeight" Value="Normal" />
+  </Style>
+  <Style Selector="Button.chain-node.selected">
+    <Setter Property="BorderBrush" Value="{DynamicResource ParleyPlanBrush}" />
+    <Setter Property="FontWeight" Value="Medium" />
+  </Style>
   <Style Selector="Border.toast-inline">
     <Setter Property="BoxShadow" Value="{DynamicResource ParleyToastShadow}" />
     <Setter Property="Background" Value="{DynamicResource ParleyToastBrush}" />
