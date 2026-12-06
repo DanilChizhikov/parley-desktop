@@ -4,6 +4,7 @@
   <Application.Resources>
     <ResourceDictionary>
       <ResourceDictionary.MergedDictionaries>
+        <ResourceInclude Source="avares://Parley.Desktop/Appearance/Tokens.axaml" />
         <ResourceInclude Source="avares://Parley.Desktop/Appearance/Palette.axaml" />
       </ResourceDictionary.MergedDictionaries>
     </ResourceDictionary>
