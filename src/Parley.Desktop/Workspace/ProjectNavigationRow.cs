@@ -3,7 +3,6 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
-using Parley.Core;
 using Parley.Core.Mcp;
 using Parley.Desktop.Appearance;
 using Parley.Desktop.Chat;
@@ -13,19 +12,20 @@ namespace Parley.Desktop.Workspace;
 
 internal sealed class ProjectNavigationRow : StackPanel
 {
-    private static readonly StreamGeometry CollapsedIcon = StreamGeometry.Parse("M 4,2 L 9,7 L 4,12 L 3,11 L 7,7 L 3,3 Z");
-    private static readonly StreamGeometry ExpandedIcon = StreamGeometry.Parse("M 2,4 L 7,9 L 12,4 L 11,3 L 7,7 L 3,3 Z");
-
-    internal string Root { get; }
-    private readonly Button _expand = new() { Width = 28, MinHeight = 32, Padding = new Thickness(0) };
-    private readonly PathIcon _chevron = new() { Width = 10, Height = 10 };
+    private readonly Border _card = new();
+    private readonly Button _expand = new() { Width = 20, Height = 20, MinHeight = 0, Padding = new Thickness(0) };
+    private readonly LineIcon _chevron = new() { Data = IconGeometry.ChevronRight, Width = 14, Height = 14 };
     private readonly Button _project = new();
     private readonly MenuItem _remove = new();
-    private readonly TextBlock _title = new() { FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
+    private readonly TextBlock _title = new() { FontWeight = FontWeight.Medium, TextTrimming = TextTrimming.CharacterEllipsis };
+    private readonly Border _dot = new();
     private readonly TextBlock _status = new() { FontSize = Typography.Small };
     private readonly TextBlock _detail = new() { FontSize = Typography.Small, TextTrimming = TextTrimming.CharacterEllipsis };
-    private readonly StackPanel _sessions = new() { Spacing = 2, Margin = new Thickness(28, 2, 0, 2) };
-    private readonly Dictionary<Guid, (Button Button, TextBlock Status)> _buttons = [];
+    private readonly StackPanel _sessions = new() { Spacing = 1, Margin = new Thickness(18, 2, 0, 4) };
+    private readonly Dictionary<Guid, (Button Button, Border Status)> _buttons = [];
+
+    internal string Root { get; }
+
     private IReadOnlyList<SavedSession>? _renderedSessions;
     private bool _expanded;
 
@@ -37,28 +37,40 @@ internal sealed class ProjectNavigationRow : StackPanel
     internal ProjectNavigationRow(string root)
     {
         Root = root;
-        Spacing = 2;
+        Spacing = 0;
         _detail.Classes.Add("muted");
-        var metadata = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 4 };
-        Grid.SetColumn(_detail, 1);
-        metadata.Children.Add(_status);
-        metadata.Children.Add(_detail);
-
-        var labels = new StackPanel { Spacing = 2, Children = { _title, metadata } };
+        _status.Classes.Add("muted");
+        _dot.Classes.Add("status-dot");
+        var metadata = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { _dot, _status, _detail } };
+        var labels = new StackPanel { Spacing = 1, Children = { _title, metadata } };
         _project.Content = labels;
         _project.Classes.Add("quiet");
         _project.Classes.Add("navigation");
+        _project.Padding = new Thickness(2, 6, 8, 6);
         _project.Click += (_, _) => ProjectRequested?.Invoke();
         ToolTip.SetTip(_project, root);
 
         _remove.Header = UiText.Get("RemoveProject");
+        var trash = new LineIcon { Data = IconGeometry.Trash, Width = 15, Height = 15, StrokeWidth = 1.5 };
+        _remove.Icon = trash;
+        _remove.Classes.Add("danger");
         _remove.Click += (_, _) => RemoveRequested?.Invoke();
         _project.ContextMenu = new ContextMenu { Items = { _remove } };
 
         _expand.Content = _chevron;
         _expand.Classes.Add("quiet");
+        _expand.Classes.Add("row-expander");
         _expand.HorizontalContentAlignment = HorizontalAlignment.Center;
-        _expand.VerticalAlignment = VerticalAlignment.Center;
+        _expand.VerticalAlignment = VerticalAlignment.Top;
+        _expand.Margin = new Thickness(4, 8, 2, 0);
+        _expand.CornerRadius = new CornerRadius(4);
+        _chevron.RenderTransformOrigin = RelativePoint.Center;
+        var rotation = new Avalonia.Animation.TransformOperationsTransition
+        {
+            Property = RenderTransformProperty, Duration = TimeSpan.FromMilliseconds(180)
+        };
+        _chevron.Transitions = [rotation];
+        _chevron.Classes.Add("muted");
         _expand.Click += (_, _) =>
         {
             _expanded = !_expanded;
@@ -66,8 +78,10 @@ internal sealed class ProjectNavigationRow : StackPanel
         };
 
         Grid.SetColumn(_project, 1);
-        var header = new Grid { ColumnDefinitions = new ColumnDefinitions("28,*"), Children = { _expand, _project } };
-        Children.Add(header);
+        var header = new Grid { ColumnDefinitions = new ColumnDefinitions("26,*"), Children = { _expand, _project } };
+        _card.Child = header;
+        _card.Classes.Add("project-row");
+        Children.Add(_card);
         Children.Add(_sessions);
     }
 
@@ -76,21 +90,24 @@ internal sealed class ProjectNavigationRow : StackPanel
     internal void Update(WorkspaceProject project, Func<Guid, ProjectChat?> find, bool selected)
     {
         var hasSessions = project.Sessions.Count > 0;
-        _expand.IsVisible = hasSessions;
+        _expand.Opacity = hasSessions ? 1 : 0;
+        _expand.IsHitTestVisible = hasSessions;
+        var wasVisible = _sessions.IsVisible;
         _sessions.IsVisible = hasSessions && _expanded;
-        _chevron.Data = _expanded ? ExpandedIcon : CollapsedIcon;
+        _chevron.RenderTransform = Avalonia.Media.Transformation.TransformOperations.Parse(_expanded ? "rotate(90deg)" : "rotate(0deg)");
         var expansion = UiText.Format(_expanded ? "CollapseProject" : "ExpandProject", project.Name);
         ToolTip.SetTip(_expand, expansion);
         AutomationProperties.SetName(_expand, expansion);
         _title.Text = project.Name;
-        _project.Classes.Set("selected", selected);
+        _card.Classes.Set("selected", selected);
         AutomationProperties.SetName(_project, project.Name);
         AutomationProperties.SetItemStatus(_project, selected ? UiText.Get("CurrentProject") : string.Empty);
         var chat = project.SelectedSession is { } active ? find(active) : null;
         var running = project.Sessions.Any(session => find(session.Id)?.IsRunning == true);
         _remove.IsEnabled = !running;
-        var status = chat?.Status ?? ProjectStatus.Idle;
-        SetStatus(_status, status);
+        var status = running ? ProjectStatus.Running : chat?.Status ?? ProjectStatus.Idle;
+        _status.Text = UiText.Get("Status" + status);
+        SetStatus(_dot, status);
 
         var saved = project.Sessions.FirstOrDefault(session => session.Id == project.SelectedSession);
         var mode = chat?.Session.NextMode ?? saved?.NextMode ?? saved?.Mode ?? project.DraftMode;
@@ -112,6 +129,12 @@ internal sealed class ProjectNavigationRow : StackPanel
         {
             RenderSessions(project.Sessions);
         }
+
+        if (!wasVisible)
+        {
+            Motion.EnterFromAbove(_sessions);
+        }
+
         for (var index = 0; index < project.Sessions.Count; index++)
         {
             var id = project.Sessions[index].Id;
@@ -120,9 +143,19 @@ internal sealed class ProjectNavigationRow : StackPanel
             row.Button.Classes.Set("selected", current);
             var sessionStatus = find(id)?.Status ?? ProjectStatus.Idle;
             SetStatus(row.Status, sessionStatus);
-            var itemStatus = current ? $"{UiText.Get("CurrentSession")} · {row.Status.Text}" : row.Status.Text;
+            var statusText = UiText.Get("Status" + sessionStatus);
+            var itemStatus = current ? $"{UiText.Get("CurrentSession")} · {statusText}" : statusText;
             AutomationProperties.SetItemStatus(row.Button, itemStatus);
         }
+    }
+
+    private static void SetStatus(Border dot, ProjectStatus status)
+    {
+        dot.Classes.Set("success", false);
+        dot.Classes.Set("info", status == ProjectStatus.Running);
+        dot.Classes.Set("pulse", status == ProjectStatus.Running);
+        dot.Classes.Set("warning", status is ProjectStatus.NeedsInput or ProjectStatus.Stalled or ProjectStatus.RateLimited);
+        dot.Classes.Set("danger", status == ProjectStatus.Error);
     }
 
     private void RenderSessions(IReadOnlyList<SavedSession> sessions)
@@ -135,26 +168,19 @@ internal sealed class ProjectNavigationRow : StackPanel
             var session = sessions[index];
             var label = CommandPaletteIndex.SessionLabel(session);
             var title = new TextBlock { Text = label, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
-            var status = new TextBlock { FontSize = Typography.Caption, VerticalAlignment = VerticalAlignment.Center };
-            Grid.SetColumn(status, 1);
-            var content = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 6, Children = { title, status } };
-            var button = new Button { Content = content, Padding = new Thickness(8, 3) };
+            var status = new Border();
+            status.Classes.Add("status-dot");
+            Grid.SetColumn(title, 1);
+            var content = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 8, Children = { status, title } };
+            var button = new Button { Content = content };
             button.Classes.Add("quiet");
             button.Classes.Add("navigation");
+            button.Classes.Add("session-row");
             button.Click += (_, _) => SessionRequested?.Invoke(session.Id);
             ToolTip.SetTip(button, label);
             AutomationProperties.SetName(button, label);
             _buttons.Add(session.Id, (button, status));
             _sessions.Children.Add(button);
         }
-    }
-
-    private static void SetStatus(TextBlock text, ProjectStatus status)
-    {
-        text.Text = UiText.Get("Status" + status);
-        text.Classes.Set("muted", status is ProjectStatus.Idle or ProjectStatus.None);
-        text.Classes.Set("info", status == ProjectStatus.Running);
-        text.Classes.Set("warning", status is ProjectStatus.NeedsInput or ProjectStatus.Stalled or ProjectStatus.RateLimited);
-        text.Classes.Set("danger", status == ProjectStatus.Error);
     }
 }
