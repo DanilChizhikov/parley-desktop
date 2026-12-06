@@ -84,7 +84,7 @@
   <Style Selector="TextBox.composer-input">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />
-    <Setter Property="FontSize" Value="14" />
+    <Setter Property="FontSize" Value="13" />
   </Style>
   <Style Selector="TextBox.composer-input /template/ Border#PART_BorderElement">
     <Setter Property="Background" Value="Transparent" />
@@ -206,6 +206,24 @@
     <Setter Property="Padding" Value="0" />
     <Setter Property="HorizontalContentAlignment" Value="Center" />
   </Style>
+  <Style Selector="Button.icon.compact">
+    <Setter Property="MinHeight" Value="24" />
+    <Setter Property="Width" Value="24" />
+    <Setter Property="Height" Value="24" />
+  </Style>
+  <Style Selector="ui|UsageLimitRing">
+    <Setter Property="Width" Value="16" />
+    <Setter Property="Height" Value="16" />
+    <Setter Property="Background" Value="{DynamicResource ParleyBorderBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource ParleyTextBrush}" />
+    <Setter Property="IsHitTestVisible" Value="False" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <DoubleTransition Property="SessionFraction" Duration="0:0:0.16" />
+        <DoubleTransition Property="WeeklyFraction" Duration="0:0:0.16" />
+      </Transitions>
+    </Setter>
+  </Style>
   <Style Selector="ui|LineIcon">
     <Setter Property="Width" Value="16" />
     <Setter Property="Height" Value="16" />
@@ -292,6 +310,9 @@
     <Setter Property="PlaceholderForeground" Value="{DynamicResource ParleyMutedBrush}" />
     <Setter Property="SelectionBrush" Value="{DynamicResource ParleySelectedBrush}" />
     <Setter Property="SelectionForegroundBrush" Value="{DynamicResource ParleyTextBrush}" />
+  </Style>
+  <Style Selector="ProgressBar">
+    <Setter Property="Foreground" Value="{DynamicResource ParleyMutedBrush}" />
   </Style>
   <Style Selector="ListBox, TreeView">
     <Setter Property="Background" Value="Transparent" />

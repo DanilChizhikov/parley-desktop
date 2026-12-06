@@ -12,6 +12,7 @@ public static class IconGeometry
     public static Geometry Attach { get; } = Geometry.Parse("M8,13 L14.5,6.5 A2.5,2.5 0 0 1 18,10 L9.5,18.5 A4,4 0 0 1 4,13 L12,5");
     public static Geometry Send { get; } = Geometry.Parse("M12,19 V5 M6,11 L12,5 L18,11");
     public static Geometry Stop { get; } = Geometry.Parse("M8,6 H16 Q18,6 18,8 V16 Q18,18 16,18 H8 Q6,18 6,16 V8 Q6,6 8,6 Z");
+    public static Geometry Skip { get; } = Geometry.Parse("M6,5 L15,12 L6,19 Z M18,5 V19");
     public static Geometry ForceStop { get; } = Geometry.Parse("M8,3 H16 L21,8 V16 L16,21 H8 L3,16 V8 Z M9,9 L15,15 M15,9 L9,15");
     public static Geometry Folder { get; } = Geometry.Parse("M3,7 Q3,5 5,5 H10 L12,7 H19 Q21,7 21,9 V17 Q21,19 19,19 H5 Q3,19 3,17 Z");
     public static Geometry Chat { get; } = Geometry.Parse("M6,4 H18 Q21,4 21,7 V15 Q21,18 18,18 H10 L4,21 V17 Q3,16 3,14 V7 Q3,4 6,4 Z M7,9 H17 M7,13 H14");
@@ -23,4 +24,5 @@ public static class IconGeometry
     public static Geometry Check { get; } = Geometry.Parse("M5,12 L10,17 L19,7");
     public static Geometry ChevronRight { get; } = Geometry.Parse("M9,6 L15,12 L9,18");
     public static Geometry ChevronDown { get; } = Geometry.Parse("M6,9 L12,15 L18,9");
+    public static Geometry Usage { get; } = Geometry.Parse("M6,19 V13 M12,19 V5 M18,19 V9");
 }

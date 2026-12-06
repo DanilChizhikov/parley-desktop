@@ -439,8 +439,7 @@ public sealed partial class MainWindow
 
             if (Chat is { } chat && chat.Session.Profile.SameAccount(profile))
             {
-                chat.Transcript.Usage.Limits = await _backend.ReadLimitsAsync(profile, cwd, timeout.Token);
-                RenderChatDetails(chat, force: true);
+                await RefreshPlanLimitsAsync(chat, timeout.Token);
             }
         }
         catch (Exception error) when (error is IOException or HttpRequestException or AgentBackendException or

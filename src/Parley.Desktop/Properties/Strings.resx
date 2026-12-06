@@ -272,7 +272,11 @@
   <data name="RemovePreparedContext" xml:space="preserve"><value>Remove attached context</value></data>
   <data name="ContextRemaining" xml:space="preserve"><value>{0:N0}% context left · {1:N0} / {2:N0}</value></data>
   <data name="ContextUsed" xml:space="preserve"><value>{0:N0} of {1:N0} context tokens used</value></data>
-  <data name="LimitRemaining" xml:space="preserve"><value>Usage · {0:N0}% left</value></data>
+  <data name="ContextUnavailable" xml:space="preserve"><value>Context · —</value></data>
+  <data name="LimitRemaining" xml:space="preserve"><value>{0} · {1:N0}% left</value></data>
+  <data name="LimitResetHours" xml:space="preserve"><value>{0}h {1}m</value></data>
+  <data name="LimitResetMinutes" xml:space="preserve"><value>{0}m</value></data>
+  <data name="LimitWithReset" xml:space="preserve"><value>{0} · Resets in {1} ({2:g})</value></data>
   <data name="RefreshLimits" xml:space="preserve"><value>Refresh plan limits</value></data>
   <data name="CopyMessage" xml:space="preserve"><value>Copy message</value></data>
   <data name="SendContextThroughMessage" xml:space="preserve"><value>Send context through this message</value></data>

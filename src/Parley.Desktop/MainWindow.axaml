@@ -141,7 +141,7 @@
                         <Button Grid.Column="1" x:Name="SaveManualModelButton" Classes="primary" />
                         <Button Grid.Column="2" x:Name="CloseManualModelButton" Classes="quiet" />
                       </Grid>
-                      <Grid Grid.Row="4" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="4">
+                      <Grid Grid.Row="4" ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="4">
                         <WrapPanel ItemSpacing="4" LineSpacing="4">
                           <Button x:Name="AttachButton" Classes="quiet icon">
                             <ui:LineIcon Data="{x:Static ui:IconGeometry.Attach}" />
@@ -150,30 +150,35 @@
                           <ComboBox x:Name="ModelPicker" MaxWidth="162" />
                           <ComboBox x:Name="EffortPicker" MaxWidth="126" />
                           <ComboBox x:Name="ModePicker" MaxWidth="145" />
-                          <Button x:Name="ComposerOptionsButton" Classes="quiet icon">
-                            <ui:LineIcon Data="{x:Static ui:IconGeometry.More}" />
-                            <Button.Flyout>
-                              <MenuFlyout>
-                                <MenuItem x:Name="RefreshModelsItem" />
-                                <MenuItem x:Name="ManualModelItem" />
-                                <MenuItem x:Name="ComposerSettingsItem" />
-                              </MenuFlyout>
-                            </Button.Flyout>
-                          </Button>
                         </WrapPanel>
-                        <Button Grid.Column="3" x:Name="SendButton" Classes="primary icon" VerticalAlignment="Bottom">
+                        <Button Grid.Column="1" x:Name="ComposerOptionsButton" Classes="quiet icon" VerticalAlignment="Bottom">
+                          <ui:LineIcon Data="{x:Static ui:IconGeometry.More}" />
+                          <Button.Flyout>
+                            <MenuFlyout>
+                              <MenuItem x:Name="RefreshModelsItem" />
+                              <MenuItem x:Name="ManualModelItem" />
+                              <MenuItem x:Name="ComposerSettingsItem" />
+                            </MenuFlyout>
+                          </Button.Flyout>
+                        </Button>
+                        <Button Grid.Column="4" x:Name="SendButton" Classes="primary icon" VerticalAlignment="Bottom">
                           <ui:LineIcon Data="{x:Static ui:IconGeometry.Send}" />
                         </Button>
-                        <Button Grid.Column="1" x:Name="CancelTurnButton" Classes="quiet icon" VerticalAlignment="Bottom">
+                        <Button Grid.Column="2" x:Name="CancelTurnButton" Classes="quiet icon" VerticalAlignment="Bottom">
                           <ui:LineIcon Data="{x:Static ui:IconGeometry.Stop}" />
                         </Button>
-                        <Button Grid.Column="2" x:Name="ForceStopButton" Classes="quiet danger icon" VerticalAlignment="Bottom">
+                        <Button Grid.Column="3" x:Name="ForceStopButton" Classes="quiet danger icon" VerticalAlignment="Bottom">
                           <ui:LineIcon Data="{x:Static ui:IconGeometry.ForceStop}" />
                         </Button>
                       </Grid>
                       <Grid Grid.Row="5" x:Name="UsageStatusBar" ColumnDefinitions="*,Auto" IsVisible="False" Margin="6,0,0,0">
                         <TextBlock x:Name="ContextStatusLabel" Classes="caption" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                        <Button Grid.Column="1" x:Name="UsageStatusButton" Classes="quiet" Padding="5,1" MinHeight="23" FontSize="11" />
+                        <Button Grid.Column="1" x:Name="UsageStatusButton" Classes="quiet icon compact">
+                          <Grid>
+                            <ui:LineIcon x:Name="UsageStatusIcon" Data="{x:Static ui:IconGeometry.Usage}" />
+                            <ui:UsageLimitRing x:Name="UsageLimits" IsVisible="False" />
+                          </Grid>
+                        </Button>
                       </Grid>
                     </Grid>
                   </Border>

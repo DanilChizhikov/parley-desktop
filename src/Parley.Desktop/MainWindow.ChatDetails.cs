@@ -262,7 +262,7 @@ public sealed partial class MainWindow
         save.IsEnabled = false;
         arguments.TextChanged += (_, _) =>
             save.IsEnabled = chat.IsWritable && AutoSkillInvocation(name, arguments.Text) != invocation;
-        var queue = AutoSkillAction(queued ? IconGeometry.Stop : IconGeometry.Reload,
+        var queue = AutoSkillAction(queued ? IconGeometry.Skip : IconGeometry.Reload,
             UiText.Get(queued ? "SkipAutoSkill" : "ResumeAutoSkill"), () =>
                 RunAsync(() => ChangeChatOptionsAsync(chat, session => queued
                     ? AutoSkillQueue.Skip(session, name) : AutoSkillQueue.Enqueue(session, invocation))));
@@ -374,14 +374,11 @@ public sealed partial class MainWindow
             AddLimit("WeeklyLimit", limits.Weekly);
         }
 
-        if (Chat is { } chat && ComposerProfile.Kind is BackendKind.Claude or BackendKind.Codex)
+        if (Chat is { } chat && chat.Session.Profile.Kind is BackendKind.Claude or BackendKind.Codex)
         {
             controls.Add(DetailButton("RefreshLimits", () => RunAsync(async () =>
             {
-                var fetched = await _backend.ReadLimitsAsync(ComposerProfile, chat.WorkingDirectory, _lifetime.Token);
-                usage.Limits = fetched;
-                RenderUsageStatus(usage);
-                RenderChatDetails(chat, force: true);
+                await RefreshPlanLimitsAsync(chat, _lifetime.Token);
             })));
         }
 
@@ -414,14 +411,46 @@ public sealed partial class MainWindow
         }
         else
         {
-            ContextStatusLabel.Text = null;
+            ContextStatusLabel.Text = UiText.Get("ContextUnavailable");
             ToolTip.SetTip(ContextStatusLabel, null);
         }
 
-        var sessionLimit = usage.Limits is { Unavailable: false } limits ? limits.Session : null;
-        UsageStatusButton.Content = sessionLimit is null ? UiText.Get("DetailsUsage") :
-            UiText.Format("LimitRemaining", Math.Clamp(100 - sessionLimit.UsedPercent, 0, 100));
-        AutomationProperties.SetName(UsageStatusButton, UiText.Get("DetailsUsage"));
+        var limits = usage.Limits is { Unavailable: false } available ? available : null;
+        var session = limits?.Session;
+        var weekly = limits?.Weekly;
+        UsageLimits.IsVisible = session is not null || weekly is not null;
+        UsageStatusIcon.IsVisible = !UsageLimits.IsVisible;
+        var now = DateTimeOffset.Now;
+        UsageLimits.SessionFraction = LimitRemaining(session, now) / 100d;
+        UsageLimits.WeeklyFraction = LimitRemaining(weekly, now) / 100d;
+        var description = UiText.Get("DetailsUsage");
+        if (session is not null)
+        {
+            description += "\n" + LimitDescription("SessionLimit", session, now);
+        }
+        if (weekly is not null)
+        {
+            description += "\n" + LimitDescription("WeeklyLimit", weekly, now);
+        }
+
+        LineIcon.Label(UsageStatusButton, description);
+    }
+
+    private async Task RefreshPlanLimitsAsync(ProjectChat chat, CancellationToken token)
+    {
+        var profile = chat.Session.Profile;
+        var limits = await _backend.ReadLimitsAsync(profile, chat.WorkingDirectory, token);
+        if (!chat.Session.Profile.SameAccount(profile))
+        {
+            return;
+        }
+
+        chat.Transcript.Usage.Limits = limits;
+        if (Chat == chat)
+        {
+            RenderUsageStatus(chat.Transcript.Usage);
+            RenderChatDetails(chat, force: true);
+        }
     }
 
     private void AddLimit(string name, PlanLimitWindow? limit)
@@ -431,13 +460,41 @@ public sealed partial class MainWindow
             return;
         }
 
-        var reset = limit.ResetsAt?.ToLocalTime().ToString("g");
-        var progress = new ProgressBar { Value = Math.Clamp(100 - limit.UsedPercent, 0, 100) };
-        var value = $"{UiText.Get(name)} · {progress.Value:N0}%";
+        var now = DateTimeOffset.Now;
+        var value = LimitDescription(name, limit, now);
+        var progress = new ProgressBar { Value = LimitRemaining(limit, now) };
         AutomationProperties.SetName(progress, value);
-        var label = DetailLabel(reset is null ? value : value + " · " + reset);
+        var label = DetailLabel(value);
         ChatDetailsContent.Children.Add(label);
         ChatDetailsContent.Children.Add(progress);
+    }
+
+    private static string LimitDescription(string name, PlanLimitWindow limit, DateTimeOffset now)
+    {
+        var label = UiText.Get(name);
+        var remaining = LimitRemaining(limit, now);
+        var value = string.Format(CultureInfo.CurrentCulture, UiText.Get("LimitRemaining"), label, remaining);
+        if (limit.ResetsAt is not { } reset || reset <= now)
+        {
+            return value;
+        }
+
+        var interval = reset - now;
+        var duration = interval.TotalHours >= 1
+            ? string.Format(CultureInfo.CurrentCulture, UiText.Get("LimitResetHours"), (int)interval.TotalHours, interval.Minutes)
+            : UiText.Format("LimitResetMinutes", Math.Max(1, (int)Math.Ceiling(interval.TotalMinutes)));
+        return string.Format(CultureInfo.CurrentCulture, UiText.Get("LimitWithReset"), value, duration, reset.ToLocalTime());
+    }
+
+    private static double LimitRemaining(PlanLimitWindow? limit, DateTimeOffset now)
+    {
+        if (limit is null)
+        {
+            return 0d;
+        }
+
+        return limit.ResetsAt <= now ? 100d : double.IsFinite(limit.UsedPercent)
+            ? Math.Clamp(100d - limit.UsedPercent, 0d, 100d) : 0d;
     }
 
     private async Task ExportUsageAsync(ChatUsage usage)
