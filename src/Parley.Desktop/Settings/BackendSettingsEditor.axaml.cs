@@ -27,6 +27,7 @@ internal sealed partial class BackendSettingsEditor : UserControl
     private readonly string _workingDirectory;
     private readonly ClaudeConnectionEditor _claudeConnection;
     private bool _saving;
+    private bool _temperatureChanged;
 
     internal event Func<BackendProfile, Task>? Saved;
 
@@ -43,8 +44,36 @@ internal sealed partial class BackendSettingsEditor : UserControl
         _claudeConnection = new ClaudeConnectionEditor(profile.ClaudeConnection);
         ClaudeConnectionHost.Content = _claudeConnection;
         ProfileName.Text = profile.Name;
-        ProfileName.PlaceholderText = UiText.Get("ProfileName");
+        ProfileName.PlaceholderText = BackendName(profile.Kind == BackendKind.None ? BackendKind.Claude : profile.Kind);
+        ProfileNameLabel.Text = UiText.Get("ProfileName");
         BackendLabel.Text = UiText.Get("BackendLabel");
+        ExecutableLabel.Text = UiText.Get("ExecutablePath");
+        ClaudeAuthLabel.Text = UiText.Get("ClaudeAuthLabel");
+        AdvancedOptions.Header = UiText.Get("AdvancedOptions");
+        ConfigDirectoryLabel.Text = UiText.Get("ConfigDirectory");
+        ExtraArgumentsLabel.Text = UiText.Get("ExtraArguments");
+        ExtraArgumentsHint.Text = UiText.Get("ExtraArgumentsHint");
+        ExtraArgumentsInput.Text = profile.ExtraArguments;
+        ExtraArgumentsInput.PlaceholderText = "--add-dir ../shared --debug";
+        ApiPresetLabel.Text = UiText.Get("ApiPreset");
+        EndpointLabel.Text = UiText.Get("ApiEndpoint");
+        ModelLabel.Text = UiText.Get("ModelLabel");
+        ContextWindowLabel.Text = UiText.Get("ContextWindow");
+        MaxTokensLabel.Text = UiText.Get("MaxOutputTokens");
+        MaxCallsLabel.Text = UiText.Get("MaxModelCalls");
+        MaxTokensInput.Text = profile.MaxOutputTokens?.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        MaxTokensInput.PlaceholderText = UiText.Get("DefaultValue");
+        MaxCallsInput.Text = profile.MaxModelCalls?.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        MaxCallsInput.PlaceholderText = UiText.Get("DefaultValue");
+        TemperatureLabel.Text = UiText.Get("Temperature");
+        TemperatureInput.Value = profile.Temperature ?? 0.7;
+        TemperatureValue.Text = profile.Temperature is null ? UiText.Get("DefaultValue") : TemperatureInput.Value.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+        TemperatureInput.ValueChanged += (_, _) =>
+        {
+            _temperatureChanged = true;
+            TemperatureValue.Text = TemperatureInput.Value.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+        };
+        ApplyHint.Text = UiText.Get("ProfileApplyHint");
         BackendPicker.ItemsSource = Kinds.Select(BackendName).ToArray();
         BackendPicker.SelectedIndex = Array.IndexOf(Kinds, profile.Kind);
         BackendPicker.IsEnabled = profile.Kind == BackendKind.None;
@@ -54,22 +83,22 @@ internal sealed partial class BackendSettingsEditor : UserControl
         }
 
         Executable.Text = profile.Executable;
-        Executable.PlaceholderText = UiText.Get("ExecutablePath");
+        Executable.PlaceholderText = UiText.Get("DetectedAutomatically");
         ConfigDirectoryInput.Text = profile.ConfigDirectory;
         ConfigDirectoryInput.PlaceholderText = UiText.Get("ConfigDirectory");
         ClaudeAuthPicker.ItemsSource = ClaudeMethods.Select(method => UiText.Get("ClaudeAuth" + method)).ToArray();
         ClaudeAuthPicker.SelectedIndex = Math.Max(0, Array.IndexOf(ClaudeMethods, profile.ClaudeAuthentication));
         EndpointInput.Text = profile.Endpoint ?? LocalPresets[0].Url;
-        EndpointInput.PlaceholderText = UiText.Get("ApiEndpoint");
+        EndpointInput.PlaceholderText = "http://localhost:1234/v1";
         ModelInput.Text = profile.Model;
         ModelInput.PlaceholderText = UiText.Get("OptionalModel");
         ContextWindowInput.Text = profile.ContextWindow.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        ContextWindowInput.PlaceholderText = UiText.Get("ContextWindow");
+        ContextWindowInput.PlaceholderText = "8192";
         VisionOption.Content = UiText.Get("VisionOption");
         VisionOption.IsChecked = profile.Vision;
         TextToolCallsOption.Content = UiText.Get("TextToolCallsOption");
         TextToolCallsOption.IsChecked = profile.TextToolCalls;
-        KeyInput.PlaceholderText = UiText.Get("ApiKey");
+        KeyInput.PlaceholderText = UiText.Get("ApiKeyPlaceholder");
         RemoveKey.Content = UiText.Get("RemoveKey");
         SaveButton.Content = UiText.Get("Save");
         BindDiagnostics();
@@ -246,7 +275,8 @@ internal sealed partial class BackendSettingsEditor : UserControl
         var kind = Kinds[BackendPicker.SelectedIndex];
         ApiOptions.IsVisible = kind == BackendKind.OpenAi;
         CliOptions.IsVisible = kind != BackendKind.OpenAi;
-        ClaudeAuthPicker.IsVisible = kind == BackendKind.Claude;
+        ClaudeAuthField.IsVisible = kind == BackendKind.Claude;
+        ExtraArgumentsField.IsVisible = kind == BackendKind.Claude;
         CliHint.Text = UiText.Get(kind == BackendKind.Claude ? "ClaudeLoginHint" : "CodexLoginHint");
         var endpoint = BackendProfile.ParseEndpoint(EndpointInput.Text);
         var auth = ClaudeMethods[ClaudeAuthPicker.SelectedIndex];
@@ -258,16 +288,17 @@ internal sealed partial class BackendSettingsEditor : UserControl
         _claudeConnection.Show(auth);
         var hasReference = kind == BackendKind.OpenAi ? HasReference(endpoint) :
             _profile.Kind == kind && _profile.SecretReference is not null && _profile.ClaudeAuthentication == auth;
-        KeyInput.IsVisible = kind != BackendKind.Claude || auth is ClaudeAuthMethod.ApiKey or ClaudeAuthMethod.OAuthToken;
-        KeyHint.IsVisible = KeyInput.IsVisible;
-        KeyInput.PlaceholderText = UiText.Get(auth == ClaudeAuthMethod.OAuthToken && kind == BackendKind.Claude ? "OAuthToken" : "ApiKey");
-        RemoveKey.IsVisible = KeyInput.IsVisible && hasReference;
+        KeyField.IsVisible = kind != BackendKind.Claude || auth is ClaudeAuthMethod.ApiKey or ClaudeAuthMethod.OAuthToken;
+        KeyLabel.Text = UiText.Get(auth == ClaudeAuthMethod.OAuthToken && kind == BackendKind.Claude ? "OAuthToken" : "ApiKey");
+        RemoveKey.IsVisible = KeyField.IsVisible && hasReference;
         if (!hasReference)
         {
             RemoveKey.IsChecked = false;
         }
 
-        KeyHint.Text = UiText.Get(hasReference ? "KeepKeyHint" : "NewKeyHint");
+        KeyHint.Text = SecretStatus.Describe(hasReference, _profile.SecretHint);
+        KeyStatusIcon.Classes.Set("success", hasReference);
+        KeyStatusIcon.Classes.Set("faint", !hasReference);
     }
 
     private bool HasReference(Uri? endpoint)
@@ -309,10 +340,20 @@ internal sealed partial class BackendSettingsEditor : UserControl
                 return;
             }
 
+            if (!TryReadOptional(MaxTokensInput.Text, (256, 1_000_000), out var maxTokens) ||
+                !TryReadOptional(MaxCallsInput.Text, (1, 500), out var maxCalls))
+            {
+                Error.Text = UiText.Get("InvalidGenerationLimits");
+                Error.IsVisible = true;
+                return;
+            }
+
             profile = profile with
             {
                 Endpoint = EndpointInput.Text?.Trim(), Model = ModelInput.Text, ContextWindow = contextWindow,
-                Vision = VisionOption.IsChecked == true, TextToolCalls = TextToolCallsOption.IsChecked == true
+                Vision = VisionOption.IsChecked == true, TextToolCalls = TextToolCallsOption.IsChecked == true,
+                MaxOutputTokens = maxTokens, MaxModelCalls = maxCalls,
+                Temperature = _temperatureChanged || _profile.Temperature is not null ? Math.Round(TemperatureInput.Value, 2) : null
             };
         }
         else
@@ -327,6 +368,7 @@ internal sealed partial class BackendSettingsEditor : UserControl
 
             profile = profile with
             {
+                ExtraArguments = kind == BackendKind.Claude && !string.IsNullOrWhiteSpace(ExtraArgumentsInput.Text) ? ExtraArgumentsInput.Text.Trim() : null,
                 Executable = executable, ConfigDirectory = string.IsNullOrEmpty(directory) ? null : directory,
                 ClaudeAuthentication = kind == BackendKind.Claude ? ClaudeMethods[ClaudeAuthPicker.SelectedIndex] : default
             };
@@ -336,7 +378,9 @@ internal sealed partial class BackendSettingsEditor : UserControl
         SetInputsEnabled(false);
         var key = KeyInput.Text;
         KeyInput.Text = null;
-        var draft = (profile, key, RemoveKey.IsChecked == true);
+        var removing = RemoveKey.IsChecked == true;
+        profile = profile with { SecretHint = SecretStatus.Hint(key, removing ? null : _profile.SecretHint) };
+        var draft = (profile, key, removing);
         try
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
@@ -363,6 +407,24 @@ internal sealed partial class BackendSettingsEditor : UserControl
             _saving = false;
             SetInputsEnabled(true);
         }
+    }
+
+    private static bool TryReadOptional(string? text, (int Minimum, int Maximum) range, out int? value)
+    {
+        value = null;
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return true;
+        }
+
+        if (!int.TryParse(text, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var parsed) ||
+            parsed < range.Minimum || parsed > range.Maximum)
+        {
+            return false;
+        }
+
+        value = parsed;
+        return true;
     }
 
     private void SetInputsEnabled(bool enabled)
