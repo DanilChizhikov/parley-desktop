@@ -197,6 +197,12 @@ public sealed partial class MainWindow : Window
             _workspace = await _store.UpdateAsync(state => state.Put(project) with { SelectedProject = root }, _lifetime.Token);
             await ReloadRolesAsync();
             RenderWorkspace();
+            if (StartSettings != SettingsCategory.None)
+            {
+                var category = StartSettings;
+                Dispatcher.UIThread.Post(() => OpenSettings(category), DispatcherPriority.Background);
+            }
+
             if (StartDetails != ChatDetailsSection.None)
             {
                 var details = StartDetails;

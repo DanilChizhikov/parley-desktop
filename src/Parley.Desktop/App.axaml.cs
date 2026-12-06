@@ -32,6 +32,13 @@ public sealed partial class App : Application
                     window.StartDetails = section;
                 }
 
+                var settings = Array.IndexOf(arguments, "--settings");
+                if (settings >= 0 && settings + 1 < arguments.Length &&
+                    Enum.TryParse<Settings.SettingsCategory>(arguments[settings + 1], ignoreCase: true, out var category))
+                {
+                    window.StartSettings = category;
+                }
+
                 desktop.MainWindow = window;
             }
             else

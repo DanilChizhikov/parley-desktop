@@ -17,6 +17,10 @@
     <Setter Property="SelectionForegroundBrush" Value="{DynamicResource ParleyTextBrush}" />
     <Setter Property="CaretBrush" Value="{DynamicResource ParleyTextBrush}" />
   </Style>
+  <Style Selector="TextBox[AcceptsReturn=True]">
+    <Setter Property="VerticalContentAlignment" Value="Top" />
+    <Setter Property="Padding" Value="10,8" />
+  </Style>
   <Style Selector="TextBox /template/ Border#PART_BorderElement">
     <Setter Property="Transitions">
       <Transitions>

@@ -11,6 +11,7 @@ public sealed partial class MainWindow
 {
     internal PreviewScenario StartScenario { get; set; }
     internal ChatDetailsSection StartDetails { get; set; }
+    internal Settings.SettingsCategory StartSettings { get; set; }
 
     private void BindPreview()
     {

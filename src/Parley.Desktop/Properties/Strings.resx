@@ -709,4 +709,40 @@
   <data name="SharedInstructionFiles" xml:space="preserve"><value>Extra instruction files</value></data>
   <data name="SharedInstructions" xml:space="preserve"><value>Shared instructions</value></data>
   <data name="SharedSettingsSaved" xml:space="preserve"><value>Shared project settings saved</value></data>
+  <data name="OpenSignInLinks" xml:space="preserve"><value>Open sign-in links automatically</value></data>
+  <data name="BehaviorHeading" xml:space="preserve"><value>Behavior</value></data>
+  <data name="ProjectBehaviorHeading" xml:space="preserve"><value>Chats in this project</value></data>
+  <data name="ProjectInstructionsHint" xml:space="preserve"><value>Only on this computer. They are added to every new message in this project.</value></data>
+  <data name="MaxHops" xml:space="preserve"><value>Maximum delegation depth</value></data>
+  <data name="MaxHopsHint" xml:space="preserve"><value>How many levels of child chats a role may start before delegation stops.</value></data>
+  <data name="PreferencesSaved" xml:space="preserve"><value>Preferences saved</value></data>
+  <data name="ProfileNameLabel" xml:space="preserve"><value>Name</value></data>
+  <data name="ClaudeAuthLabel" xml:space="preserve"><value>Sign-in method</value></data>
+  <data name="AdvancedOptions" xml:space="preserve"><value>Advanced</value></data>
+  <data name="ExtraArguments" xml:space="preserve"><value>Extra CLI arguments</value></data>
+  <data name="ExtraArgumentsHint" xml:space="preserve"><value>Added to every Claude Code launch. Flags Parley manages, like --model or --permission-mode, are ignored.</value></data>
+  <data name="ModelLabel" xml:space="preserve"><value>Model</value></data>
+  <data name="MaxOutputTokens" xml:space="preserve"><value>Max output tokens</value></data>
+  <data name="MaxModelCalls" xml:space="preserve"><value>Max model calls per turn</value></data>
+  <data name="DefaultValue" xml:space="preserve"><value>Default</value></data>
+  <data name="Temperature" xml:space="preserve"><value>Temperature</value></data>
+  <data name="ProfileApplyHint" xml:space="preserve"><value>Changes apply to chats started after saving.</value></data>
+  <data name="ApiKeyPlaceholder" xml:space="preserve"><value>Paste a new key to replace the stored one</value></data>
+  <data name="InvalidGenerationLimits" xml:space="preserve"><value>Max output tokens must be 256–1,000,000 and model calls 1–500.</value></data>
+  <data name="StoreMac" xml:space="preserve"><value>macOS Keychain</value></data>
+  <data name="StoreWindows" xml:space="preserve"><value>Windows Credential Manager</value></data>
+  <data name="StoreLinux" xml:space="preserve"><value>the system secret store</value></data>
+  <data name="SecretNotSet" xml:space="preserve"><value>Not set</value></data>
+  <data name="SecretStored" xml:space="preserve"><value>Stored in {0}</value></data>
+  <data name="SecretStoredHint" xml:space="preserve"><value>Stored in {0} (…{1})</value></data>
+  <data name="SecretPlaceholder" xml:space="preserve"><value>Stored securely after saving</value></data>
+  <data name="GatewayPresetOllama" xml:space="preserve"><value>Preset: Ollama</value></data>
+  <data name="GatewayPresetLmStudio" xml:space="preserve"><value>Preset: LM Studio</value></data>
+  <data name="ProfilesHeading" xml:space="preserve"><value>Profiles</value></data>
+  <data name="ProfilesHint" xml:space="preserve"><value>Secrets are stored in the system keychain, never in project files.</value></data>
+  <data name="ProfileSaved" xml:space="preserve"><value>Saved profile “{0}”</value></data>
+  <data name="RemoveProfileConfirmation" xml:space="preserve"><value>Delete the profile “{0}” and its stored secrets?</value></data>
+  <data name="ActiveProfile" xml:space="preserve"><value>Active</value></data>
+  <data name="ActiveProfileHint" xml:space="preserve"><value>Used by the current chat composer</value></data>
+  <data name="DetectedAutomatically" xml:space="preserve"><value>Empty = detect automatically</value></data>
 </root>
