@@ -30,7 +30,7 @@
     <GridSplitter Grid.Row="2" Grid.Column="1" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext"
                   Background="Transparent" />
     <Border Grid.Row="2" Grid.Column="2" Classes="surface" ClipToBounds="True" Margin="0,0,8,8">
-      <Grid Margin="5">
+      <Grid Margin="{StaticResource ParleyGutter}">
         <TextBlock x:Name="PreviewMessage" Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center"
                    Margin="14" TextWrapping="Wrap" TextAlignment="Center" />
         <edit:TextEditor x:Name="Editor" IsReadOnly="True" ShowLineNumbers="True" IsVisible="False"

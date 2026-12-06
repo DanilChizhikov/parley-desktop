@@ -483,15 +483,46 @@
     <Setter Property="BorderBrush" Value="{DynamicResource ParleyFocusBrush}" />
   </Style>
   <Style Selector="RadioButton.theme-option">
-    <Setter Property="Padding" Value="6" />
+    <Setter Property="Padding" Value="{StaticResource ParleyCardPadding}" />
     <Setter Property="CornerRadius" Value="{StaticResource ParleyRadiusLarge}" />
     <Setter Property="Background" Value="{DynamicResource ParleySurfaceBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource ParleyBorderBrush}" />
     <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Name="RootBorder" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}"
+                Padding="{TemplateBinding Padding}">
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+            <Panel Width="16" Height="16" VerticalAlignment="Top" Margin="0,10,0,0">
+              <Ellipse Name="OptionRing" Stroke="{DynamicResource ParleyMutedBrush}" StrokeThickness="1.5" Fill="Transparent" />
+              <Ellipse Name="OptionDot" Width="6" Height="6" Fill="{DynamicResource ParleyAccentTextBrush}" Opacity="0" />
+            </Panel>
+            <ContentPresenter Grid.Column="1" Name="PART_ContentPresenter" Content="{TemplateBinding Content}"
+                              ContentTemplate="{TemplateBinding ContentTemplate}"
+                              HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                              VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+          </Grid>
+        </Border>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="RadioButton.theme-option:pointerover">
+    <Setter Property="BorderBrush" Value="{DynamicResource ParleyMutedBrush}" />
   </Style>
   <Style Selector="RadioButton.theme-option:checked">
     <Setter Property="Background" Value="{DynamicResource ParleySubtleBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource ParleyAccentBrush}" />
+  </Style>
+  <Style Selector="RadioButton.theme-option:checked /template/ Ellipse#OptionRing">
+    <Setter Property="Stroke" Value="{DynamicResource ParleyAccentBrush}" />
+    <Setter Property="Fill" Value="{DynamicResource ParleyAccentBrush}" />
+  </Style>
+  <Style Selector="RadioButton.theme-option:checked /template/ Ellipse#OptionDot">
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+  <Style Selector="RadioButton.theme-option:focus-visible">
+    <Setter Property="BorderBrush" Value="{DynamicResource ParleyFocusBrush}" />
   </Style>
   <Style Selector="ContentControl.theme-swatch">
     <Setter Property="Template">
