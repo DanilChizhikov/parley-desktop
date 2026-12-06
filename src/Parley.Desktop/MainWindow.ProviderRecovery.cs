@@ -31,19 +31,19 @@ public sealed partial class MainWindow
         Interaction.Children.Add(header);
         Interaction.Children.Add(message);
         var buttons = Parley.Desktop.Chat.Cards.RequestCardParts.Actions();
-        var dismiss = new Button { Content = UiText.Get("DismissProviderRecovery"), IsEnabled = !_working, Classes = { "quiet" } };
+        var dismiss = new Button { Content = UiText.Get("DismissProviderRecovery"), IsEnabled = !_busyVisible, Classes = { "quiet" } };
         dismiss.Click += (_, _) =>
         {
             _dismissedProviderErrors[chat.Session.Id] = transcript.ErrorRevision;
             RenderInteraction(chat);
         };
         buttons.Children.Add(dismiss);
-        var settings = new Button { Content = UiText.Get("ConfigureProvider"), IsEnabled = !_working };
+        var settings = new Button { Content = UiText.Get("ConfigureProvider"), IsEnabled = !_busyVisible };
         settings.Click += (_, _) => OpenSettings(SettingsCategory.Providers);
         buttons.Children.Add(settings);
         if (profile.Kind is BackendKind.Claude or BackendKind.Codex)
         {
-            var status = new Button { Content = UiText.Get("CheckStatus"), IsEnabled = !_working };
+            var status = new Button { Content = UiText.Get("CheckStatus"), IsEnabled = !_busyVisible };
             status.Click += (_, _) => RunAsync(async () =>
             {
                 await RunAccountActionAsync(chat, profile, ProviderAccountAction.Status);
@@ -54,7 +54,7 @@ public sealed partial class MainWindow
 
         if (CanSignIn(profile, code))
         {
-            var signIn = new Button { Content = UiText.Get("AccountLogin"), IsEnabled = !_working, Classes = { "primary" } };
+            var signIn = new Button { Content = UiText.Get("AccountLogin"), IsEnabled = !_busyVisible, Classes = { "primary" } };
             signIn.Click += (_, _) => RunAsync(() => RunAccountActionAsync(chat, profile, ProviderAccountAction.Login));
             buttons.Children.Add(signIn);
         }

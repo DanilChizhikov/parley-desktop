@@ -24,7 +24,7 @@ public sealed partial class MainWindow
     {
         var applied = chat is null ? null : PresetMatching(chat.Session.Options);
         PresetQuickLabel.Text = applied ?? UiText.Get("PresetShort");
-        PresetQuickButton.IsEnabled = chat is not null && !_working;
+        PresetQuickButton.IsEnabled = chat is not null && !_busyVisible;
     }
 
     private void RenderPresetMenu(MenuFlyout menu)

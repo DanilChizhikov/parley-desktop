@@ -254,7 +254,7 @@ public sealed partial class MainWindow
         SkillsQuickLabel.Text = skills.Count == 0 ? UiText.Get("SkillsShort") : $"{UiText.Get("SkillsShort")} {enabledSkills}";
         McpQuickButton.IsEnabled = chat is not null;
         SkillsQuickButton.IsEnabled = chat is not null;
-        SendContextButton.IsEnabled = chat is not null && !_working;
+        SendContextButton.IsEnabled = chat is not null && !_busyVisible;
         RenderPresetLabel(chat);
     }
 

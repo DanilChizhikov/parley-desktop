@@ -13,6 +13,8 @@ public sealed partial class MainWindow
 {
     private readonly Dictionary<Guid, DelegationRun> _delegationRuns = [];
 
+    private string? _shownDelegationBar;
+
     private async Task<DelegationReply?> RunDelegationsAsync(ProjectChat parent, IReadOnlyList<ChatDelegation> requests,
         CancellationToken token)
     {
@@ -188,6 +190,13 @@ public sealed partial class MainWindow
     private void RenderDelegationBar(ProjectChat? chat)
     {
         DelegationBarButton.IsVisible = false;
+        var state = chat is null ? null : DelegationBarState(chat);
+        if (state is not null && state == _shownDelegationBar)
+        {
+            return;
+        }
+
+        _shownDelegationBar = state;
         ChatBannerHost.Children.Clear();
         if (chat is null)
         {
@@ -213,6 +222,25 @@ public sealed partial class MainWindow
         }
     }
 
+    private string DelegationBarState(ProjectChat chat)
+    {
+        var project = Project;
+        var shared = project is null ? null : SharedSettings(project.Root);
+        var trust = project is null ? string.Empty
+            : $"{shared?.Fingerprint}:{project.TrustedSettingsFingerprint}:{project.DismissedSettingsFingerprint}";
+        var parentId = chat.Session.ParentChat;
+        var parent = parentId is { } id ? project?.Sessions.FirstOrDefault(session => session.Id == id) : null;
+        var parentLabel = parent is null ? string.Empty : CommandPaletteIndex.SessionLabel(parent);
+        var parentRunning = parentId is { } runningId && _chats.Find(runningId)?.IsRunning == true;
+        var hasContext = parentId is not null && chat.Transcript.Context() is not null;
+        var snapshot = ReadDelegations(chat);
+        var rows = snapshot is null ? string.Empty : string.Join(',', snapshot.Rows.Select(row => $"{row.Title}:{row.Role}"));
+        var runs = string.Join(',', _delegationRuns.Select(run => $"{run.Key}:{run.Value.Steps.Count}"));
+        var delegations = DelegationDetailsState(chat);
+        return string.Join('|', chat.Session.Id, _busyVisible, chat.IsRunning, trust, parentId, parentLabel, parentRunning,
+            hasContext, rows, runs, delegations);
+    }
+
     private Control? LineageBar(ProjectChat chat)
     {
         if (chat.Session.ParentChat is not { } parentId || Project is not { } project)
@@ -222,14 +250,14 @@ public sealed partial class MainWindow
 
         var parent = project.Sessions.FirstOrDefault(session => session.Id == parentId);
         var label = parent is null ? UiText.Get("ParentChatClosed") : UiText.Format("FromParentChat", CommandPaletteIndex.SessionLabel(parent));
-        var back = new Button { Content = BannerContent(Appearance.IconGeometry.Back, label), IsEnabled = parent is not null && !_working };
+        var back = new Button { Content = BannerContent(Appearance.IconGeometry.Back, label), IsEnabled = parent is not null && !_busyVisible };
         back.Classes.Add("quiet");
         back.Classes.Add("small");
         back.Click += (_, _) => RunAsync(() => SelectSessionAsync(chat.Root, parentId));
         var send = new Button { Content = BannerContent(Appearance.IconGeometry.CornerDownLeft, UiText.Get("SendResultBack")) };
         send.Classes.Add("small");
         var parentChat = _chats.Find(parentId);
-        send.IsEnabled = !_working && parent is not null && !chat.IsRunning && parentChat?.IsRunning != true &&
+        send.IsEnabled = !_busyVisible && parent is not null && !chat.IsRunning && parentChat?.IsRunning != true &&
             chat.Transcript.Context() is not null && !_delegationRuns.ContainsKey(parentId);
         ToolTip.SetTip(send, UiText.Get(chat.IsRunning || parentChat?.IsRunning == true ? "SendResultBusy" : "SendResultBackHint"));
         send.Click += (_, _) => RunAsync(() => ShowContextHandoffAsync(chat, parent: parentId));
@@ -295,7 +323,7 @@ public sealed partial class MainWindow
     private Button ChainNode((string Title, string? Status) label, Guid? target, bool current)
     {
         var text = label.Status is null ? label.Title : $"{label.Title} · {label.Status}";
-        var node = new Button { Content = text, IsEnabled = target is not null && !_working };
+        var node = new Button { Content = text, IsEnabled = target is not null && !_busyVisible };
         node.Classes.Add("pill");
         node.Classes.Add("chain-node");
         node.Classes.Set("selected", current);

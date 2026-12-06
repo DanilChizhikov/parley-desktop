@@ -274,7 +274,7 @@ public sealed partial class MainWindow
         ModePicker.Classes.Set("plan", ComposerMode == PermissionMode.Plan);
         ModePicker.Classes.Set("auto", ComposerMode is PermissionMode.AcceptEdits or PermissionMode.Auto);
         ModePicker.Classes.Set("bypass", ComposerMode is PermissionMode.BypassPermissions or PermissionMode.DontAsk);
-        var editable = !_working && project is not null && !IsOpeningChat && chat?.CanCompose != false;
+        var editable = !_busyVisible && project is not null && !IsOpeningChat && chat?.CanCompose != false;
         ProviderPicker.IsEnabled = editable;
         ModelPicker.IsEnabled = editable;
         EffortPicker.IsEnabled = editable;

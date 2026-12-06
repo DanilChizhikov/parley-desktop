@@ -979,7 +979,7 @@ public sealed partial class MainWindow
     private void AddDetailAction(Avalonia.Media.Geometry icon, string label, Action action, bool enabled = true)
     {
         var button = LineIcon.CompactButton(icon, label);
-        button.IsEnabled = enabled && !_working;
+        button.IsEnabled = enabled && !_busyVisible;
         button.Click += (_, _) => action();
         DetailsActions.Children.Add(button);
     }

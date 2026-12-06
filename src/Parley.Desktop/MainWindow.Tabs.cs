@@ -25,8 +25,13 @@ public sealed partial class MainWindow
 
     private void RenderSessionTabs(WorkspaceProject? project)
     {
-        if (ReferenceEquals(project?.Sessions, _shownTabs) && project?.SelectedSession == _selectedTab)
+        if (ReferenceEquals(project?.Sessions, _shownTabs))
         {
+            if (project?.SelectedSession != _selectedTab)
+            {
+                SelectSessionTab(project?.SelectedSession);
+            }
+
             return;
         }
 
@@ -52,6 +57,27 @@ public sealed partial class MainWindow
         }
 
         SessionTabsScroll.IsVisible = SessionTabs.Children.Count > 0;
+    }
+
+    private void SelectSessionTab(Guid? selected)
+    {
+        _selectedTab = selected;
+        foreach (var (id, entry) in _sessionTabs)
+        {
+            entry.Tab.Classes.Set("selected", id == selected);
+        }
+
+        if (selected is not { } current)
+        {
+            return;
+        }
+
+        _unreadTabs.Remove(current);
+        UpdateTabStatus(current);
+        if (_sessionTabs.TryGetValue(current, out var tab))
+        {
+            Avalonia.Threading.Dispatcher.UIThread.Post(() => tab.Tab.BringIntoView());
+        }
     }
 
     private void AddSessionTab(WorkspaceProject project, SavedSession session)
@@ -203,6 +229,7 @@ public sealed partial class MainWindow
 
     private async Task CloseOtherSessionsAsync(WorkspaceProject project, Guid keep)
     {
+        project = _workspace.Find(project.Root) ?? project;
         var others = project.Sessions.Where(session => session.IsOpen && session.Id != keep).ToArray();
         if (others.Length == 0 || project.SelectedSession != keep && !await FilePane.CloseForWorkspaceChangeAsync(this))
         {
@@ -242,6 +269,7 @@ public sealed partial class MainWindow
 
     private async Task CloseSessionAsync(WorkspaceProject project, Guid id)
     {
+        project = _workspace.Find(project.Root) ?? project;
         if (project.SelectedSession == id && !await FilePane.CloseForWorkspaceChangeAsync(this))
         {
             return;

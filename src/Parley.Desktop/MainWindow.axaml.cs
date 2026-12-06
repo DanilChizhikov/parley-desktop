@@ -29,6 +29,7 @@ public sealed partial class MainWindow : Window
     private static readonly PermissionMode[] WorktreeModes = [.. Modes, PermissionMode.BypassPermissions];
     private static readonly PermissionMode[] ClaudeModes = [.. Modes, PermissionMode.Auto];
     private static readonly PermissionMode[] ClaudeWorktreeModes = [.. ClaudeModes, PermissionMode.BypassPermissions];
+    private static readonly TimeSpan BusyRevealDelay = TimeSpan.FromMilliseconds(250);
 
     private readonly CancellationTokenSource _lifetime = new();
     private readonly ProjectChatCache _chats = new();
@@ -61,6 +62,8 @@ public sealed partial class MainWindow : Window
     private bool _transcriptRenderQueued;
     private bool _restartAfterUpdate;
     private bool _working;
+    private bool _busyVisible;
+    private int _busyGeneration;
     private bool _rendering;
     private bool _closing;
     private bool _closed;
@@ -901,7 +904,7 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        _working = true;
+        BeginWork();
         try
         {
             RenderChat();
@@ -912,7 +915,7 @@ public sealed partial class MainWindow : Window
         }
         finally
         {
-            _working = false;
+            EndWork();
             if (!_closing)
             {
                 RenderChat();
@@ -927,7 +930,7 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        _working = true;
+        BeginWork();
         WorkspaceError.IsVisible = false;
         RenderChat();
         try
@@ -954,12 +957,33 @@ public sealed partial class MainWindow : Window
         }
         finally
         {
-            _working = false;
+            EndWork();
             if (!_closing)
             {
                 RenderWorkspace();
             }
         }
+    }
+
+    private void BeginWork()
+    {
+        _working = true;
+        var generation = ++_busyGeneration;
+        DispatcherTimer.RunOnce(() =>
+        {
+            if (_working && !_closing && generation == _busyGeneration)
+            {
+                _busyVisible = true;
+                RenderWorkspace();
+            }
+        }, BusyRevealDelay);
+    }
+
+    private void EndWork()
+    {
+        _working = false;
+        _busyVisible = false;
+        _busyGeneration++;
     }
 
     private void RenderWorkspace()
@@ -1002,7 +1026,7 @@ public sealed partial class MainWindow : Window
             ProjectRows.Children.RemoveAt(index);
         }
 
-        ProjectRows.IsEnabled = !_working;
+        ProjectRows.IsEnabled = !_busyVisible;
         RenderChat();
     }
 
@@ -1077,18 +1101,18 @@ public sealed partial class MainWindow : Window
                 : chat?.WorkingDirectory ?? project?.Root;
             var visibleRoot = IsOpeningChat ? null : fileRoot;
             FilePane.SetRoot(visibleRoot, project?.Name);
-            FilePane.IsEnabled = !_working && !IsOpeningChat;
-            AddProjectButton.IsEnabled = !_working;
-            EmptyWorkspaceAction.IsEnabled = !_working;
-            PaletteButton.IsEnabled = !_working;
-            PreferencesButton.IsEnabled = !_working;
+            FilePane.IsEnabled = !_busyVisible && !IsOpeningChat;
+            AddProjectButton.IsEnabled = !_busyVisible;
+            EmptyWorkspaceAction.IsEnabled = !_busyVisible;
+            PaletteButton.IsEnabled = !_busyVisible;
+            PreferencesButton.IsEnabled = !_busyVisible;
             UpdateRestartAvailability();
-            ProjectRows.IsEnabled = !_working;
-            ProjectActionsButton.IsEnabled = !_working;
-            HistoryButton.IsEnabled = !_working;
-            PreviewScenariosButton.IsEnabled = !_working && !IsOpeningChat && chat?.CanSend != false;
-            ConfigurationButton.IsEnabled = !_working;
-            SettingsButton.IsEnabled = !_working;
+            ProjectRows.IsEnabled = !_busyVisible;
+            ProjectActionsButton.IsEnabled = !_busyVisible;
+            HistoryButton.IsEnabled = !_busyVisible;
+            PreviewScenariosButton.IsEnabled = !_busyVisible && !IsOpeningChat && chat?.CanSend != false;
+            ConfigurationButton.IsEnabled = !_busyVisible;
+            SettingsButton.IsEnabled = !_busyVisible;
             UpdateNewChatActions();
             EmptyChat.Text = UiText.Get(IsOpeningChat ? "LoadingChat" : "ChatLanding");
             RenderSessionTabs(project);
@@ -1118,7 +1142,7 @@ public sealed partial class MainWindow : Window
 
     private void UpdateNewChatActions()
     {
-        var canCreate = !_working && !IsOpeningChat && Project is not null;
+        var canCreate = !_busyVisible && !IsOpeningChat && Project is not null;
         NewChatButton.IsVisible = Project is not null;
         NewChatButton.IsEnabled = canCreate;
         NewRoleButton.IsVisible = NewChatButton.IsVisible;
@@ -1127,15 +1151,15 @@ public sealed partial class MainWindow : Window
 
     private void UpdateChatControls(ProjectChat chat)
     {
-        var editable = !_working && chat.CanSend && !chat.IsRunning;
+        var editable = !_busyVisible && chat.CanSend && !chat.IsRunning;
         WorktreeStatus.Text = chat.WorktreeAvailable
             ? UiText.Format("WorktreeActive", chat.WorkingDirectory)
             : UiText.Get(chat.HasWorktree ? "WorktreeUnavailable" : "MainWorkingTree");
         ToolTip.SetTip(WorktreeStatus, chat.WorkingDirectory);
         OpenWorktreeButton.IsVisible = chat.WorktreeAvailable;
-        OpenWorktreeButton.IsEnabled = !_working;
+        OpenWorktreeButton.IsEnabled = !_busyVisible;
         ReviewWorktreeButton.IsVisible = chat.WorktreeAvailable;
-        ReviewWorktreeButton.IsEnabled = !_working && !chat.IsRunning;
+        ReviewWorktreeButton.IsEnabled = !_busyVisible && !chat.IsRunning;
         RemoveWorktreeButton.IsVisible = chat.WorktreeAvailable;
         RemoveWorktreeButton.IsEnabled = editable;
         AutoMergeOptions.IsVisible = chat.WorktreeAvailable;
@@ -1189,12 +1213,12 @@ public sealed partial class MainWindow : Window
         message.Classes.Add("warning");
         Interaction.Children.Add(message);
         var actions = new WrapPanel { ItemSpacing = 6, LineSpacing = 6 };
-        var reconnect = new Button { Content = UiText.Get("Reconnect"), IsEnabled = !_working };
+        var reconnect = new Button { Content = UiText.Get("Reconnect"), IsEnabled = !_busyVisible };
         reconnect.Click += (_, _) => RunAsync(() => chat.ReconnectAsync(_lifetime.Token));
         actions.Children.Add(reconnect);
         if (chat.CanTakeOver)
         {
-            var takeover = new Button { Content = UiText.Get("Takeover"), IsEnabled = !_working };
+            var takeover = new Button { Content = UiText.Get("Takeover"), IsEnabled = !_busyVisible };
             takeover.Click += (_, _) => RunAsync(() => chat.TakeoverAsync(_lifetime.Token));
             actions.Children.Add(takeover);
         }
