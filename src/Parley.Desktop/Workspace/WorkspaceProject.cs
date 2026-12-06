@@ -9,6 +9,7 @@ internal sealed record WorkspaceProject(string Root, BackendProfile Profile)
     public Parley.Core.PermissionMode DraftMode { get; init; } = Parley.Core.PermissionMode.Manual;
     public string? Draft { get; init; }
     public string? Instructions { get; init; }
+    public IReadOnlyList<ToolAllowRule> AllowRules { get; init; } = [];
 
     public string Name
     {

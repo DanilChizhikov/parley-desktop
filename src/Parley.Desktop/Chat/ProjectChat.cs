@@ -10,7 +10,6 @@ namespace Parley.Desktop.Chat;
 
 internal sealed class ProjectChat : IAsyncDisposable
 {
-    private const int MaxDelegationHops = 4;
 
     private static readonly TurnExecutionOptions Execution = new()
     {
@@ -70,6 +69,8 @@ internal sealed class ProjectChat : IAsyncDisposable
     internal Func<PermissionMode, Task>? PersistApprovedMode { get; set; }
     internal Action<ChatSubmission>? RestoreDraft { get; set; }
     internal Func<string?>? ReadProjectInstructions { get; set; }
+    internal Func<IReadOnlyList<ToolAllowRule>>? ReadAllowRules { get; set; }
+    internal Func<int>? ReadMaxDelegationHops { get; set; }
     internal Func<ProjectChat, IReadOnlyList<ChatDelegation>, CancellationToken, Task<DelegationReply?>>? RunDelegations { get; set; }
 
     internal ValueTask EnsureWritableAsync(CancellationToken token) => _access.EnsureWritableAsync(token);
@@ -662,7 +663,7 @@ internal sealed class ProjectChat : IAsyncDisposable
         var policy = new SessionToolPolicy(_access, registry, tools) { UseLegacyPermissionModes = legacyMode };
         if (_agent is null)
         {
-            var host = new ChatHost(PublishAsync, UpdateApprovalAsync, AutomaticallyApproveHandoff);
+            var host = new ChatHost(PublishAsync, UpdateApprovalAsync, AutomaticallyApprove);
             var backend = _backend(Session.Profile);
             _agent = new AgentSession(backend, host, _access.CreateBinding());
         }
@@ -727,7 +728,19 @@ internal sealed class ProjectChat : IAsyncDisposable
     }
 
     private bool CanDelegate(IReadOnlyList<string> targets) =>
-        targets.Count > 0 && Session.DelegationDepth < MaxDelegationHops && Session.Mode != PermissionMode.Plan;
+        targets.Count > 0 && Session.DelegationDepth < (ReadMaxDelegationHops?.Invoke() ?? 4) && Session.Mode != PermissionMode.Plan;
+
+    private bool AutomaticallyApprove(ToolCall call)
+    {
+        if (AutomaticallyApproveHandoff(call))
+        {
+            return true;
+        }
+
+        var rules = ReadAllowRules?.Invoke() ?? [];
+        var arguments = (call.Name, (string?)call.ArgumentsJson);
+        return Session.Mode != PermissionMode.Plan && ToolAllowRuleMatcher.Matches(rules, arguments, WorkingDirectory);
+    }
 
     private bool AutomaticallyApproveHandoff(ToolCall call)
     {

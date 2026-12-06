@@ -10,6 +10,9 @@ internal sealed record WorkspacePreferences
     public PermissionMode DefaultPermission { get; init; } = PermissionMode.Manual;
     public DesktopTheme Theme { get; init; } = DesktopTheme.System;
     public string? RoleDirectory { get; init; }
+    public int MaxDelegationHops { get; init; } = 4;
+    public bool OpenSignInLinks { get; init; } = true;
+    public double SidePanelWidth { get; init; } = 320;
 
     internal bool AllowsAutoMerge(AutoMergeMode mode) =>
         mode == AutoMergeMode.On || mode == AutoMergeMode.None && AutoMerge;
