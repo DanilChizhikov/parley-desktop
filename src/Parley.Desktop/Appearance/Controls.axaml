@@ -6,4 +6,5 @@
   <StyleInclude Source="avares://Parley.Desktop/Appearance/Styles/Overlays.axaml" />
   <StyleInclude Source="avares://Parley.Desktop/Appearance/Styles/Surfaces.axaml" />
   <StyleInclude Source="avares://Parley.Desktop/Appearance/Styles/Shell.axaml" />
+  <StyleInclude Source="avares://Parley.Desktop/Appearance/Styles/Chat.axaml" />
 </Styles>

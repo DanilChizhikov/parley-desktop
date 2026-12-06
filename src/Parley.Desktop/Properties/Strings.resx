@@ -554,4 +554,29 @@
   <data name="PresetApplied" xml:space="preserve"><value>Preset “{0}” applied</value></data>
   <data name="UpdatePresetConfirmation" xml:space="preserve"><value>Replace the preset “{0}” with this chat's skills, MCP servers and auto-run skills?</value></data>
   <data name="DeletePresetConfirmation" xml:space="preserve"><value>Delete the preset “{0}”? Chats that used it keep their settings.</value></data>
+  <data name="ToolMoreCharacters" xml:space="preserve"><value>… ({0} more characters)</value></data>
+  <data name="ToolNoOutput" xml:space="preserve"><value>(no output)</value></data>
+  <data name="ToolRunning" xml:space="preserve"><value>Running…</value></data>
+  <data name="ToolPreparing" xml:space="preserve"><value>Preparing…</value></data>
+  <data name="ToolItems" xml:space="preserve"><value>{0} items</value></data>
+  <data name="ToolQuestions" xml:space="preserve"><value>{0} question(s)</value></data>
+  <data name="ToolPlanReady" xml:space="preserve"><value>Plan ready for review</value></data>
+  <data name="ToolPlanEnter" xml:space="preserve"><value>Switch to plan mode</value></data>
+  <data name="ToolSearchIn" xml:space="preserve"><value>{0} in {1}</value></data>
+  <data name="ToolMoreFiles" xml:space="preserve"><value>+{0} more</value></data>
+  <data name="ToolStatusRunning" xml:space="preserve"><value>Running</value></data>
+  <data name="ToolStatusDone" xml:space="preserve"><value>Done</value></data>
+  <data name="ToolStatusFailed" xml:space="preserve"><value>Failed</value></data>
+  <data name="ToolStatusStopped" xml:space="preserve"><value>Stopped before it finished</value></data>
+  <data name="ToolStatusNone" xml:space="preserve"><value>Pending</value></data>
+  <data name="AgentPrompt" xml:space="preserve"><value>Prompt</value></data>
+  <data name="AgentResult" xml:space="preserve"><value>Result</value></data>
+  <data name="AgentActivity" xml:space="preserve"><value>Activity</value></data>
+  <data name="CodeError" xml:space="preserve"><value>Error</value></data>
+  <data name="Copied" xml:space="preserve"><value>Copied</value></data>
+  <data name="DiffNoChanges" xml:space="preserve"><value>No changes</value></data>
+  <data name="DiffTruncated" xml:space="preserve"><value>… diff truncated</value></data>
+  <data name="ThinkingFor" xml:space="preserve"><value>Thinking… {0}</value></data>
+  <data name="ThoughtFor" xml:space="preserve"><value>Thought for {0}</value></data>
+  <data name="ForkThroughMessage" xml:space="preserve"><value>Fork or send to another tab</value></data>
 </root>

@@ -144,22 +144,22 @@
   <Style Selector="Border.badge.plan > TextBlock">
     <Setter Property="Foreground" Value="{DynamicResource ParleyPlanBrush}" />
   </Style>
-  <Style Selector="Border.notice">
+  <Style Selector=":is(Border).notice">
     <Setter Property="BorderThickness" Value="2,0,0,0" />
     <Setter Property="CornerRadius" Value="0,6,6,0" />
     <Setter Property="Padding" Value="12,8" />
     <Setter Property="BorderBrush" Value="{DynamicResource ParleyInfoBrush}" />
     <Setter Property="Background" Value="{DynamicResource ParleyInfoTintBrush}" />
   </Style>
-  <Style Selector="Border.notice.warning">
+  <Style Selector=":is(Border).notice.warning">
     <Setter Property="BorderBrush" Value="{DynamicResource ParleyWarningBrush}" />
     <Setter Property="Background" Value="{DynamicResource ParleyWarningTintBrush}" />
   </Style>
-  <Style Selector="Border.notice.danger">
+  <Style Selector=":is(Border).notice.danger">
     <Setter Property="BorderBrush" Value="{DynamicResource ParleyDangerBrush}" />
     <Setter Property="Background" Value="{DynamicResource ParleyDangerTintBrush}" />
   </Style>
-  <Style Selector="Border.notice.plan">
+  <Style Selector=":is(Border).notice.plan">
     <Setter Property="BorderBrush" Value="{DynamicResource ParleyPlanBrush}" />
     <Setter Property="Background" Value="{DynamicResource ParleyPlanTintBrush}" />
   </Style>

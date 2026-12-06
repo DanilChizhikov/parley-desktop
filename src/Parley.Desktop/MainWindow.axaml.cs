@@ -1213,13 +1213,16 @@ public sealed partial class MainWindow : Window
 
         var limit = Math.Min(lines.Count, _shownLines + 128);
         var chat = Chat;
-        Action<ChatLine>? handoff = chat is null ? null : cutoff => RunAsync(() => ShowContextHandoffAsync(chat, cutoff));
-        Action<ChatFileLink>? file = chat is null ? null : link => RunAsync(() => OpenChatFileAsync(chat, link));
+        var context = TranscriptContextFor(chat);
         for (var index = _shownLines; index < limit; index++)
         {
             var line = lines[index];
-            var view = new ChatMessageView(line, handoff, file);
+            var view = new ChatMessageView(line, context);
             Messages.Children.Add(view);
+            if (!switched && _shownLines > 0)
+            {
+                Motion.EnterFromBelow(view);
+            }
         }
 
         _shownLines = limit;
@@ -1240,6 +1243,20 @@ public sealed partial class MainWindow : Window
                 }
             }, DispatcherPriority.Background);
         }
+    }
+
+    private Chat.Blocks.TranscriptContext TranscriptContextFor(ProjectChat? chat)
+    {
+        if (chat is null)
+        {
+            return new Chat.Blocks.TranscriptContext(null);
+        }
+
+        return new Chat.Blocks.TranscriptContext(chat.WorkingDirectory)
+        {
+            Handoff = cutoff => RunAsync(() => ShowContextHandoffAsync(chat, cutoff)),
+            OpenFile = link => RunAsync(() => OpenChatFileAsync(chat, link))
+        };
     }
 
     private bool IsAtTranscriptEnd() =>
