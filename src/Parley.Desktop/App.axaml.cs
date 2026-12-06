@@ -39,6 +39,13 @@ public sealed partial class App : Application
                     window.StartSettings = category;
                 }
 
+                var theme = Array.IndexOf(arguments, "--theme");
+                if (theme >= 0 && theme + 1 < arguments.Length &&
+                    Enum.TryParse<Workspace.DesktopTheme>(arguments[theme + 1], ignoreCase: true, out var selected))
+                {
+                    Settings.DesktopThemes.Apply(selected);
+                }
+
                 desktop.MainWindow = window;
             }
             else
