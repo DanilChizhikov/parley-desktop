@@ -5,7 +5,13 @@
   <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
   <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
   <data name="AppTitle" xml:space="preserve"><value>Parley Desktop</value></data>
-  <data name="Workspace" xml:space="preserve"><value>Workspace</value></data>
+  <data name="AppName" xml:space="preserve"><value>Parley</value></data>
+  <data name="Projects" xml:space="preserve"><value>Projects</value></data>
+  <data name="ProjectActions" xml:space="preserve"><value>Project actions</value></data>
+  <data name="ExpandProject" xml:space="preserve"><value>Show chats for {0}</value></data>
+  <data name="CollapseProject" xml:space="preserve"><value>Hide chats for {0}</value></data>
+  <data name="CurrentProject" xml:space="preserve"><value>Current project</value></data>
+  <data name="CurrentSession" xml:space="preserve"><value>Current chat</value></data>
   <data name="AddProject" xml:space="preserve"><value>Add folder</value></data>
   <data name="BackendSettings" xml:space="preserve"><value>Backend settings</value></data>
   <data name="NewChat" xml:space="preserve"><value>New chat</value></data>
@@ -15,7 +21,6 @@
   <data name="Prompt" xml:space="preserve"><value>Message this project</value></data>
   <data name="ModeHelp" xml:space="preserve"><value>Shift+Tab cycles permission modes. Bypass permissions requires a verified session worktree.</value></data>
   <data name="Permissions" xml:space="preserve"><value>Permission mode</value></data>
-  <data name="Conversations" xml:space="preserve"><value>Saved chats</value></data>
   <data name="ChooseProject" xml:space="preserve"><value>Choose a project folder</value></data>
   <data name="EmptyWorkspace" xml:space="preserve"><value>Add a folder to start working with Parley.</value></data>
   <data name="EmptyProject" xml:space="preserve"><value>Start a chat in this project.</value></data>
@@ -109,6 +114,8 @@
   <data name="worktree_git_timeout" xml:space="preserve"><value>Git did not finish the worktree operation in time.</value></data>
   <data name="ChatTab" xml:space="preserve"><value>Chat</value></data>
   <data name="FilesTab" xml:space="preserve"><value>Files</value></data>
+  <data name="FileTree" xml:space="preserve"><value>Project files</value></data>
+  <data name="FileEditor" xml:space="preserve"><value>File editor</value></data>
   <data name="OpenExternal" xml:space="preserve"><value>Open externally</value></data>
   <data name="OpenExternalFailed" xml:space="preserve"><value>The file could not be opened in an external application.</value></data>
   <data name="FileBrowserEmpty" xml:space="preserve"><value>Select a file to preview it.</value></data>
@@ -153,6 +160,7 @@
   <data name="AutoMergeOn" xml:space="preserve"><value>On for this session</value></data>
   <data name="AutoMergeOff" xml:space="preserve"><value>Off for this session</value></data>
   <data name="CommandPalette" xml:space="preserve"><value>Command palette</value></data>
+  <data name="SearchWorkspace" xml:space="preserve"><value>Search</value></data>
   <data name="PaletteShortcut" xml:space="preserve"><value>Ctrl+K</value></data>
   <data name="PaletteShortcutMac" xml:space="preserve"><value>⌘K</value></data>
   <data name="SwitchProject" xml:space="preserve"><value>Switch project</value></data>
@@ -163,7 +171,8 @@
   <data name="PaletteOpen" xml:space="preserve"><value>Open</value></data>
   <data name="Preferences" xml:space="preserve"><value>Preferences</value></data>
   <data name="Theme" xml:space="preserve"><value>Theme</value></data>
-  <data name="ThemeSystem" xml:space="preserve"><value>System</value></data>
+  <data name="ThemeLight" xml:space="preserve"><value>Light</value></data>
+  <data name="ThemeDark" xml:space="preserve"><value>Dark</value></data>
   <data name="ThemeDracula" xml:space="preserve"><value>Dracula</value></data>
   <data name="CreateWorktrees" xml:space="preserve"><value>Create worktrees for supported backends</value></data>
   <data name="AutoMergePreference" xml:space="preserve"><value>Enable auto-merge by default</value></data>

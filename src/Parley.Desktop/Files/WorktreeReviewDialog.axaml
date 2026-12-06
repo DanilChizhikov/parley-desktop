@@ -1,18 +1,22 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="Parley.Desktop.Files.WorktreeReviewDialog"
-        Width="940" Height="620" MinWidth="550" MinHeight="350" WindowStartupLocation="CenterOwner">
-  <Grid RowDefinitions="Auto,*,Auto" Margin="16" RowSpacing="12">
-    <TextBlock x:Name="TargetText" TextWrapping="Wrap" />
-    <Grid Grid.Row="1" ColumnDefinitions="240,*" ColumnSpacing="10">
-      <ListBox x:Name="ChangesList" />
-      <TextBox Grid.Column="1" x:Name="PatchText" FontFamily="monospace" IsReadOnly="True"
+        Classes="dialog" Width="940" Height="620" MinWidth="550" MinHeight="350" WindowStartupLocation="CenterOwner">
+  <Grid RowDefinitions="Auto,*,Auto,Auto" Margin="18" RowSpacing="10">
+    <TextBlock x:Name="TargetText" Classes="heading" TextWrapping="Wrap" />
+    <Grid Grid.Row="1" ColumnDefinitions="200,*" ColumnSpacing="8">
+      <Border Classes="inset" Padding="4">
+        <ListBox x:Name="ChangesList" />
+      </Border>
+      <TextBox Grid.Column="1" x:Name="PatchText" FontFamily="Cascadia Code,Consolas,Menlo,monospace" IsReadOnly="True"
+               FontSize="12" Padding="9,7"
                AcceptsReturn="True" ScrollViewer.HorizontalScrollBarVisibility="Auto"
                ScrollViewer.VerticalScrollBarVisibility="Auto" />
     </Grid>
-    <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-      <Button x:Name="CloseButton" IsCancel="True" />
-      <Button x:Name="MergeButton" Classes="accent" />
+    <Border Grid.Row="2" Classes="divider" />
+    <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="6">
+      <Button x:Name="CloseButton" Classes="quiet" IsCancel="True" />
+      <Button x:Name="MergeButton" Classes="primary" />
     </StackPanel>
   </Grid>
 </Window>

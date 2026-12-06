@@ -1,5 +1,4 @@
 using Avalonia.Controls;
-using Avalonia.Layout;
 using Avalonia.Media;
 using Parley.Core;
 using Parley.Desktop.Properties;
@@ -33,10 +32,13 @@ internal sealed class ApprovalPanel : StackPanel
         }
 
         _error = new TextBlock { Text = UiText.Get("AnswerRequired"), IsVisible = false };
+        _error.Classes.Add("danger");
         Children.Add(_error);
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        var actions = new WrapPanel { ItemSpacing = 6, LineSpacing = 6 };
         var deny = new Button { Content = UiText.Get("Deny") };
         var approve = new Button { Content = UiText.Get(questions.Count == 0 ? "Approve" : "Answer") };
+        deny.Classes.Add("quiet");
+        approve.Classes.Add("primary");
         deny.Click += (_, _) => pending.Respond(new ApprovalDecision(false));
         approve.Click += (_, _) => Respond(pending, form);
         actions.Children.Add(deny);

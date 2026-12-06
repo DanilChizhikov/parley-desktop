@@ -2,7 +2,6 @@ using System.Diagnostics;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
-using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
@@ -31,7 +30,7 @@ public sealed partial class MainWindow : Window
     private readonly CancellationTokenSource _lifetime = new();
     private readonly ProjectChatCache _chats = new();
     private readonly Dictionary<Guid, string> _drafts = [];
-    private readonly Dictionary<string, ToggleButton> _rows = new(WorkspacePaths.Comparer);
+    private readonly Dictionary<string, ProjectNavigationRow> _rows = new(WorkspacePaths.Comparer);
     private readonly OperatingSystemSessionFileLocks _locks = new();
     private readonly WorkspaceStore _store;
     private readonly HttpClient _http;
@@ -44,7 +43,8 @@ public sealed partial class MainWindow : Window
     private WorkspaceState _workspace = new();
     private ChatTranscript? _shownTranscript;
     private ProjectChat? _shownChat;
-    private IReadOnlyList<SavedSession>? _shownSessions;
+    private string? _shownProject;
+    private Guid? _shownSession;
     private PermissionMode[]? _shownModes;
     private PendingApproval? _shownApproval;
     private TextBlock? _lastMessage;
@@ -91,16 +91,24 @@ public sealed partial class MainWindow : Window
         Opened += OnOpened;
         Closing += OnClosing;
         AddProjectButton.Click += (_, _) => RunAsync(AddProjectAsync);
+        EmptyWorkspaceAction.Click += (_, _) => RunAsync(AddProjectAsync);
         PaletteButton.Click += (_, _) => RunAsync(() => ShowPaletteAsync(projectsOnly: false));
         ConfigurationButton.Click += (_, _) => RunAsync(ShowConfigurationAsync);
         SettingsButton.Click += (_, _) => RunAsync(EditSettingsAsync);
         PreferencesButton.Click += (_, _) => RunAsync(EditPreferencesAsync);
         UpdateButton.Click += (_, _) => RestartForUpdate();
         NewChatButton.Click += (_, _) => RunAsync(NewSessionAsync);
+        EmptyChatAction.Click += (_, _) => RunAsync(NewSessionAsync);
+        ProjectPane.SelectionChanged += (_, args) =>
+        {
+            if (ReferenceEquals(args.Source, ProjectPane))
+            {
+                UpdateNewChatActions();
+            }
+        };
         OpenWorktreeButton.Click += (_, _) => RunAsync(OpenWorktreeAsync);
         ReviewWorktreeButton.Click += (_, _) => RunAsync(ReviewWorktreeAsync);
         RemoveWorktreeButton.Click += (_, _) => RunAsync(RemoveWorktreeAsync);
-        SessionPicker.SelectionChanged += OnSessionChanged;
         ModePicker.SelectionChanged += OnModeChanged;
         AutoMergePicker.SelectionChanged += OnAutoMergeChanged;
         SendButton.Click += (_, _) => RunAsync(SendAsync);
@@ -113,14 +121,25 @@ public sealed partial class MainWindow : Window
     private void Localize()
     {
         Title = UiText.Get("AppTitle");
-        WorkspaceHeading.Text = UiText.Get("Workspace");
-        AddProjectButton.Content = UiText.Get("AddProject");
-        PaletteButton.Content = UiText.Get("CommandPalette");
-        ToolTip.SetTip(PaletteButton, UiText.Get(OperatingSystem.IsMacOS() ? "PaletteShortcutMac" : "PaletteShortcut"));
-        SettingsButton.Content = UiText.Get("BackendSettings");
+        WorkspaceHeading.Text = UiText.Get("AppName");
+        ProjectsHeading.Text = UiText.Get("Projects");
+        var addProject = UiText.Get("AddProject");
+        EmptyWorkspaceAction.Content = addProject;
+        ToolTip.SetTip(AddProjectButton, addProject);
+        AutomationProperties.SetName(AddProjectButton, addProject);
+        PaletteLabel.Text = UiText.Get("SearchWorkspace");
+        PaletteShortcutLabel.Text = UiText.Get(OperatingSystem.IsMacOS() ? "PaletteShortcutMac" : "PaletteShortcut");
+        AutomationProperties.SetName(PaletteButton, UiText.Get("CommandPalette"));
+        ToolTip.SetTip(PaletteButton, PaletteShortcutLabel.Text);
+        var projectActions = UiText.Get("ProjectActions");
+        ToolTip.SetTip(ProjectActionsButton, projectActions);
+        AutomationProperties.SetName(ProjectActionsButton, projectActions);
+        SettingsButton.Header = UiText.Get("BackendSettings");
         PreferencesButton.Content = UiText.Get("Preferences");
-        ConfigurationButton.Content = UiText.Get("ProjectConfiguration");
-        NewChatButton.Content = UiText.Get("NewChat");
+        ConfigurationButton.Header = UiText.Get("ProjectConfiguration");
+        var newChat = UiText.Get("NewChat");
+        NewChatButton.Content = newChat;
+        EmptyChatAction.Content = newChat;
         ChatTab.Header = UiText.Get("ChatTab");
         FilesTab.Header = UiText.Get("FilesTab");
         EmptyState.Text = UiText.Get("EmptyWorkspace");
@@ -136,7 +155,6 @@ public sealed partial class MainWindow : Window
         ToolTip.SetTip(ModePicker, UiText.Get("ModeHelp"));
         AutomationProperties.SetName(ModePicker, UiText.Get("Permissions"));
         AutomationProperties.SetName(AutoMergePicker, AutoMergeLabel.Text);
-        AutomationProperties.SetName(SessionPicker, UiText.Get("Conversations"));
         AutomationProperties.SetName(PromptInput, UiText.Get("Prompt"));
     }
 
@@ -504,28 +522,6 @@ public sealed partial class MainWindow : Window
         _workspace = updated with { SelectedProject = selected };
     }
 
-    private void OnSessionChanged(object? sender, SelectionChangedEventArgs args)
-    {
-        if (_working || _rendering || Project is not { } project || Chat is { IsRunning: true })
-        {
-            return;
-        }
-
-        var index = SessionPicker.SelectedIndex;
-        if (index < 0 || index >= project.Sessions.Count)
-        {
-            return;
-        }
-
-        var id = project.Sessions[index].Id;
-        if (id == project.SelectedSession)
-        {
-            return;
-        }
-
-        RunAsync(() => SelectSessionAsync(project.Root, id));
-    }
-
     private async Task SelectSessionAsync(string root, Guid id)
     {
         var active = _chats.Find(root);
@@ -870,62 +866,69 @@ public sealed partial class MainWindow : Window
 
     private void RenderWorkspace()
     {
-        ProjectRows.Children.Clear();
-        _rows.Clear();
+        var selected = Project;
+        var selectionChanged = !WorkspacePaths.Equal(_shownProject, selected?.Root) || _shownSession != selected?.SelectedSession;
+        _shownProject = selected?.Root;
+        _shownSession = selected?.SelectedSession;
         for (var index = 0; index < _workspace.Projects.Count; index++)
         {
             var project = _workspace.Projects[index];
-            var row = new ToggleButton
+            var root = project.Root;
+            if (!_rows.TryGetValue(root, out var row))
             {
-                HorizontalAlignment = HorizontalAlignment.Stretch,
-                HorizontalContentAlignment = HorizontalAlignment.Left,
-                IsChecked = WorkspacePaths.Equal(project.Root, _workspace.SelectedProject)
-            };
-            var remove = new MenuItem
+                row = CreateProjectRow(root);
+                _rows.Add(root, row);
+                ProjectRows.Children.Insert(index, row);
+            }
+            else
             {
-                Header = UiText.Get("RemoveProject"),
-                IsEnabled = _chats.Find(project.Root) is not { IsRunning: true }
-            };
-            remove.Click += (_, _) => RunAsync(() => RemoveProjectAsync(project.Root));
-            row.ContextMenu = new ContextMenu { Items = { remove } };
-            row.Click += (_, _) => RunAsync(() => SelectProjectAsync(project.Root));
-            ToolTip.SetTip(row, project.Root);
-            ProjectRows.Children.Add(row);
-            _rows.Add(project.Root, row);
+                var position = ProjectRows.Children.IndexOf(row);
+                if (position != index)
+                {
+                    ProjectRows.Children.Move(position, index);
+                }
+            }
+
+            if (selectionChanged && WorkspacePaths.Equal(root, selected?.Root))
+            {
+                row.Expand();
+            }
+
             RenderRow(project, row);
+        }
+
+        for (var index = ProjectRows.Children.Count - 1; index >= _workspace.Projects.Count; index--)
+        {
+            var row = (ProjectNavigationRow)ProjectRows.Children[index];
+            _rows.Remove(row.Root);
+            ProjectRows.Children.RemoveAt(index);
         }
 
         ProjectRows.IsEnabled = !_working;
         RenderChat();
     }
 
-    private void RenderRow(WorkspaceProject project, ToggleButton row)
+    private ProjectNavigationRow CreateProjectRow(string root)
+    {
+        var row = new ProjectNavigationRow(root);
+        row.ProjectRequested += () => RunAsync(() => SelectProjectAsync(root));
+        row.RemoveRequested += () => RunAsync(() => RemoveProjectAsync(root));
+        row.SessionRequested += id => RunAsync(() => SelectSessionAsync(root, id));
+        row.ExpansionChanged += () =>
+        {
+            if (_workspace.Find(root) is { } project)
+            {
+                RenderRow(project, row);
+            }
+        };
+        return row;
+    }
+
+    private void RenderRow(WorkspaceProject project, ProjectNavigationRow row)
     {
         var chat = _chats.Find(project.Root);
-        if (row.ContextMenu?.Items[0] is MenuItem remove)
-        {
-            remove.IsEnabled = chat is not { IsRunning: true };
-        }
-
-        var status = UiText.Get("Status" + (chat?.Status ?? ProjectStatus.Idle));
-        var saved = project.Sessions.FirstOrDefault(session => session.Id == project.SelectedSession);
-        var mode = chat?.Session.Mode ?? saved?.Mode ?? PermissionMode.Manual;
-        var badge = status + "  ·  " + UiText.Get("Mode" + mode);
-        if (chat is { Configuration.Servers.Count: > 0 })
-        {
-            var connected = chat.McpStatuses.Values.Count(server => server.State == McpServerState.Ready);
-            badge += "  ·  " + UiText.Format("McpBadge", $"{connected}/{chat.Configuration.Servers.Count}");
-        }
-        if (row.Content is not StackPanel panel)
-        {
-            panel = new StackPanel { Spacing = 3 };
-            var name = new TextBlock { Text = project.Name, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
-            panel.Children.Add(name);
-            panel.Children.Add(new TextBlock { FontSize = 11, Opacity = 0.78, TextTrimming = TextTrimming.CharacterEllipsis });
-            row.Content = panel;
-        }
-
-        ((TextBlock)panel.Children[1]).Text = badge;
+        var selected = WorkspacePaths.Equal(project.Root, _workspace.SelectedProject);
+        row.Update(project, chat, selected);
     }
 
     private void OnChatChanged(ProjectChat chat) => OnChatChanged(chat, trim: true);
@@ -960,27 +963,29 @@ public sealed partial class MainWindow : Window
         _rendering = true;
         try
         {
-            ProjectTitle.Text = project?.Name ?? UiText.Get("Workspace");
+            ProjectTitle.Text = project?.Name;
             ProjectLocation.Text = project?.Root;
-            EmptyState.IsVisible = project is null;
-            EmptyChat.IsVisible = chat is null;
+            ToolTip.SetTip(ProjectLocation, project?.Root);
+            ProjectHeader.IsVisible = project is not null;
+            EmptyWorkspacePane.IsVisible = project is null;
+            EmptyChatPane.IsVisible = chat is null;
             ProjectPane.IsVisible = project is not null;
             ChatPane.IsVisible = chat is not null;
             var fileRoot = chat is { HasWorktree: true, WorktreeAvailable: false } ? null
                 : chat?.WorkingDirectory ?? project?.Root;
-            FilePane.SetRoot(IsOpeningChat ? null : fileRoot);
+            var visibleRoot = IsOpeningChat ? null : fileRoot;
+            FilePane.SetRoot(visibleRoot, project?.Name);
             FilePane.IsEnabled = !_working && !IsOpeningChat;
             AddProjectButton.IsEnabled = !_working;
+            EmptyWorkspaceAction.IsEnabled = !_working;
             PaletteButton.IsEnabled = !_working;
             PreferencesButton.IsEnabled = !_working;
             UpdateRestartAvailability();
             ProjectRows.IsEnabled = !_working;
-            SettingsButton.IsVisible = project is not null;
-            ConfigurationButton.IsVisible = project is not null;
+            ProjectActionsButton.IsEnabled = !_working;
             ConfigurationButton.IsEnabled = !_working;
             SettingsButton.IsEnabled = !_working && !IsOpeningChat && chat is not { IsRunning: true };
-            NewChatButton.IsVisible = project is not null;
-            NewChatButton.IsEnabled = !_working && !IsOpeningChat && chat is not ({ IsRunning: true } or { IsWritable: false });
+            UpdateNewChatActions();
             EmptyChat.Text = UiText.Get(IsOpeningChat ? "LoadingChat" : "EmptyProject");
             if (!ReferenceEquals(chat, _shownChat))
             {
@@ -996,12 +1001,13 @@ public sealed partial class MainWindow : Window
             if (project is null || chat is null)
             {
                 Interaction.Children.Clear();
+                InteractionCard.IsVisible = false;
                 _shownApproval = null;
                 RenderTranscript(null);
                 return;
             }
 
-            UpdateChatControls(project, chat);
+            UpdateChatControls(chat);
             RenderTranscript(chat.Transcript);
             RenderInteraction(chat);
         }
@@ -1011,25 +1017,20 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private void UpdateChatControls(WorkspaceProject project, ProjectChat chat)
+    private void UpdateNewChatActions()
     {
-        if (!ReferenceEquals(_shownSessions, project.Sessions))
-        {
-            SessionPicker.ItemsSource = project.Sessions.Select(CommandPaletteIndex.SessionLabel).ToArray();
-            _shownSessions = project.Sessions;
-        }
+        var chat = Chat;
+        var canCreate = !_working && !IsOpeningChat && chat is not ({ IsRunning: true } or { IsWritable: false });
+        EmptyChatAction.IsVisible = !IsOpeningChat;
+        EmptyChatAction.IsEnabled = canCreate;
+        NewChatButton.IsVisible = Project is not null &&
+            (chat is not null || IsOpeningChat || ReferenceEquals(ProjectPane.SelectedItem, FilesTab));
+        NewChatButton.IsEnabled = canCreate;
+    }
 
-        for (var index = 0; index < project.Sessions.Count; index++)
-        {
-            if (project.Sessions[index].Id == chat.Session.Id)
-            {
-                SessionPicker.SelectedIndex = index;
-                break;
-            }
-        }
-
+    private void UpdateChatControls(ProjectChat chat)
+    {
         var editable = !_working && chat.CanSend && !chat.IsRunning;
-        SessionPicker.IsEnabled = !_working && !chat.IsRunning;
         var modes = chat.WorktreeAvailable ? WorktreeModes : Modes;
         if (!ReferenceEquals(modes, _shownModes))
         {
@@ -1055,6 +1056,7 @@ public sealed partial class MainWindow : Window
         RemoveWorktreeButton.IsVisible = chat.WorktreeAvailable;
         RemoveWorktreeButton.IsEnabled = editable;
         AutoMergeOptions.IsVisible = chat.WorktreeAvailable;
+        WorktreeActions.IsVisible = chat.WorktreeAvailable;
         var defaultLabel = UiText.Get(_workspace.Preferences.AutoMerge ? "AutoMergeDefaultOn" : "AutoMergeDefaultOff");
         string[] choices = [defaultLabel, UiText.Get("AutoMergeOn"), UiText.Get("AutoMergeOff")];
         if (AutoMergePicker.ItemsSource is not string[] previousChoices || previousChoices[0] != defaultLabel)
@@ -1070,6 +1072,7 @@ public sealed partial class MainWindow : Window
     {
         if (chat.Approval is { } approval)
         {
+            InteractionCard.IsVisible = true;
             if (!ReferenceEquals(approval, _shownApproval))
             {
                 Interaction.Children.Clear();
@@ -1083,6 +1086,7 @@ public sealed partial class MainWindow : Window
 
         Interaction.Children.Clear();
         _shownApproval = null;
+        InteractionCard.IsVisible = !chat.CanSend;
         if (chat.CanSend)
         {
             return;
@@ -1090,8 +1094,10 @@ public sealed partial class MainWindow : Window
 
         var label = chat.HasWorktree && !chat.WorktreeAvailable ? "WorktreeUnavailable"
             : chat.BlockingLease is null ? "LeaseLost" : "ReadOnly";
-        Interaction.Children.Add(new TextBlock { Text = UiText.Get(label), TextWrapping = TextWrapping.Wrap });
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        var message = new TextBlock { Text = UiText.Get(label), TextWrapping = TextWrapping.Wrap };
+        message.Classes.Add("warning");
+        Interaction.Children.Add(message);
+        var actions = new WrapPanel { ItemSpacing = 6, LineSpacing = 6 };
         var reconnect = new Button { Content = UiText.Get("Reconnect"), IsEnabled = !_working };
         reconnect.Click += (_, _) => RunAsync(() => chat.ReconnectAsync(_lifetime.Token));
         actions.Children.Add(reconnect);
@@ -1132,11 +1138,34 @@ public sealed partial class MainWindow : Window
         for (var index = _shownLines; index < limit; index++)
         {
             var line = lines[index];
-            var card = new StackPanel { Spacing = 5 };
-            var heading = new TextBlock { Text = line.Title, FontWeight = FontWeight.SemiBold };
-            var body = new SelectableTextBlock { Text = line.Content.ToString(), TextWrapping = TextWrapping.Wrap };
-            card.Children.Add(heading);
-            card.Children.Add(body);
+            var heading = new TextBlock { Text = line.Title };
+            heading.Classes.Add("caption");
+            var body = new SelectableTextBlock
+            {
+                Text = line.Content.ToString(),
+                TextWrapping = TextWrapping.Wrap,
+                FontSize = 14,
+                LineHeight = 21,
+            };
+            var message = new StackPanel { Spacing = 4, Children = { heading, body } };
+            var card = new Border { Child = message };
+            switch (line.Label)
+            {
+                case "SpeakerUser":
+                    card.Classes.Add("inset");
+                    card.HorizontalAlignment = HorizontalAlignment.Right;
+                    card.MaxWidth = 608;
+                    break;
+                case "SpeakerNotice":
+                    card.Classes.Add("inset");
+                    heading.Classes.Add("info");
+                    break;
+                case "SpeakerError":
+                    card.Classes.Add("inset");
+                    heading.Classes.Add("danger");
+                    break;
+            }
+
             Messages.Children.Add(card);
             _lastMessage = body;
         }

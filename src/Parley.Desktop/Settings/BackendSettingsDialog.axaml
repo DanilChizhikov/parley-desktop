@@ -1,26 +1,27 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="Parley.Desktop.Settings.BackendSettingsDialog"
-        Width="500" SizeToContent="Height" CanResize="False" WindowStartupLocation="CenterOwner">
-  <StackPanel Margin="26" Spacing="12">
-    <TextBlock x:Name="ProjectPath" TextWrapping="Wrap" FontWeight="SemiBold" />
-    <TextBlock x:Name="BackendLabel" />
+        Classes="dialog" Width="500" SizeToContent="Height" CanResize="False" WindowStartupLocation="CenterOwner">
+  <StackPanel Margin="22" Spacing="10">
+    <TextBlock x:Name="ProjectPath" Classes="path" TextWrapping="Wrap" />
+    <TextBlock x:Name="BackendLabel" Classes="heading" />
     <ComboBox x:Name="BackendPicker" HorizontalAlignment="Stretch" />
     <StackPanel x:Name="CliOptions" Spacing="8">
-      <TextBlock x:Name="CliHint" TextWrapping="Wrap" Opacity="0.8" />
+      <TextBlock x:Name="CliHint" Classes="muted" TextWrapping="Wrap" />
       <TextBox x:Name="Executable" />
     </StackPanel>
     <StackPanel x:Name="ApiOptions" Spacing="8">
       <TextBox x:Name="EndpointInput" />
       <TextBox x:Name="ModelInput" />
       <TextBox x:Name="KeyInput" PasswordChar="●" />
-      <TextBlock x:Name="KeyHint" TextWrapping="Wrap" Opacity="0.8" />
+      <TextBlock x:Name="KeyHint" Classes="muted" TextWrapping="Wrap" />
       <CheckBox x:Name="RemoveKey" />
     </StackPanel>
-    <TextBlock x:Name="Error" TextWrapping="Wrap" IsVisible="False" />
-    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-      <Button x:Name="CancelButton" IsCancel="True" />
-      <Button x:Name="SaveButton" Classes="accent" IsDefault="True" />
+    <TextBlock x:Name="Error" Classes="danger" TextWrapping="Wrap" IsVisible="False" />
+    <Border Classes="divider" Margin="0,4,0,0" />
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="6">
+      <Button x:Name="CancelButton" Classes="quiet" IsCancel="True" />
+      <Button x:Name="SaveButton" Classes="primary" IsDefault="True" />
     </StackPanel>
   </StackPanel>
 </Window>

@@ -29,7 +29,9 @@ See [Desktop releases](docs/releases.md) for installers and update channels.
 2. Select **Claude Code** or **Codex** to use their existing CLI sign-in. If the executable is outside the usual search paths, enter its absolute path. For **OpenAI-compatible API**, enter the endpoint and model ID. HTTPS endpoints accept a key stored in the system keychain. Local HTTP endpoints can run without a key.
 3. Select **New chat**. Use **Shift+Tab** to cycle permissions or **Ctrl/Command+Enter** to send a message.
 
-Projects stay active when you switch folders. Restore a saved chat from the chat selector. For a read-only chat, **Reconnect** refreshes the history and attempts to acquire an available lease. **Take over this chat** explicitly takes ownership from the current writer.
+Projects stay active when you switch folders. Expand a project in the sidebar to reopen one of its saved chats. For a read-only chat, **Reconnect** refreshes the history and attempts to acquire an available lease. **Take over this chat** explicitly takes ownership from the current writer.
+
+Choose **Light**, **Dark**, or **Dracula** in **Preferences**. Parley follows your system appearance until you save a theme choice.
 
 **MCP and skills** shows the configuration resolved from `~/.parley/` and the project's `.parley/`. Put MCP definitions in `mcp.json` and each skill in a `skills/<folder>/SKILL.md` file. Project entries override global entries by name. MCP credentials use keychain references. Allow MCP connections when prompted for the chat. The servers run during turns, so their status returns to disconnected when the turn ends. Start a new Codex chat to register a changed MCP tool set.
 

@@ -1,23 +1,29 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:converters="using:Avalonia.Data.Converters"
         xmlns:workspace="using:Parley.Desktop.Workspace"
         x:Class="Parley.Desktop.Workspace.CommandPaletteDialog"
-        Width="610" Height="440" MinWidth="360" MinHeight="240" WindowStartupLocation="CenterOwner">
+        Classes="dialog" Width="610" Height="440" MinWidth="360" MinHeight="240" WindowStartupLocation="CenterOwner">
   <Grid RowDefinitions="Auto,*,Auto" Margin="16" RowSpacing="10">
     <TextBox x:Name="SearchField" />
-    <Panel Grid.Row="1">
-      <ListBox x:Name="Results" SelectionMode="Single">
-        <ListBox.ItemTemplate>
-          <DataTemplate x:DataType="workspace:CommandPaletteItem">
-            <StackPanel Spacing="2">
-              <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-              <TextBlock Text="{Binding Detail}" Opacity="0.75" TextTrimming="CharacterEllipsis" />
-            </StackPanel>
-          </DataTemplate>
-        </ListBox.ItemTemplate>
-      </ListBox>
-      <TextBlock x:Name="NoResults" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" />
-    </Panel>
-    <Button Grid.Row="2" x:Name="OpenButton" Classes="accent" HorizontalAlignment="Right" />
+    <Border Grid.Row="1" Classes="inset" Padding="4">
+      <Panel>
+        <ListBox x:Name="Results" SelectionMode="Single">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="workspace:CommandPaletteItem">
+              <StackPanel Spacing="2">
+                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding Detail}" Classes="muted" FontSize="12"
+                           TextTrimming="CharacterEllipsis"
+                           IsVisible="{Binding Detail, Converter={x:Static converters:StringConverters.IsNotNullOrEmpty}}" />
+              </StackPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+        <TextBlock x:Name="NoResults" Classes="muted" HorizontalAlignment="Center"
+                   VerticalAlignment="Center" IsHitTestVisible="False" />
+      </Panel>
+    </Border>
+    <Button Grid.Row="2" x:Name="OpenButton" Classes="primary" HorizontalAlignment="Right" />
   </Grid>
 </Window>

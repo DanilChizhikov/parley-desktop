@@ -1,17 +1,51 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:settings="using:Parley.Desktop.Settings"
         x:Class="Parley.Desktop.Settings.PreferencesDialog"
-        Width="430" SizeToContent="Height" WindowStartupLocation="CenterOwner" CanResize="False">
-  <StackPanel Margin="20" Spacing="14">
-    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-      <TextBlock x:Name="ThemeLabel" VerticalAlignment="Center" />
-      <ComboBox Grid.Column="1" x:Name="ThemePicker" MinWidth="155" />
-    </Grid>
-    <CheckBox x:Name="WorktreesOption" />
-    <CheckBox x:Name="AutoMergeOption" />
-    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-      <Button x:Name="CancelButton" IsCancel="True" />
-      <Button x:Name="SaveButton" IsDefault="True" Classes="accent" />
+        Classes="dialog" Width="476" SizeToContent="Height" WindowStartupLocation="CenterOwner" CanResize="False">
+  <StackPanel Margin="22" Spacing="16">
+    <StackPanel Spacing="8">
+      <TextBlock x:Name="ThemeLabel" Classes="heading" />
+      <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8">
+        <RadioButton x:Name="LightOption" Classes="theme-option" GroupName="Themes"
+                     HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+          <StackPanel Spacing="5">
+            <ThemeVariantScope RequestedThemeVariant="Light">
+              <ContentControl Classes="theme-swatch" />
+            </ThemeVariantScope>
+            <TextBlock x:Name="LightLabel" />
+          </StackPanel>
+        </RadioButton>
+        <RadioButton Grid.Column="1" x:Name="DarkOption" Classes="theme-option" GroupName="Themes"
+                     HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+          <StackPanel Spacing="5">
+            <ThemeVariantScope RequestedThemeVariant="Dark">
+              <ContentControl Classes="theme-swatch" />
+            </ThemeVariantScope>
+            <TextBlock x:Name="DarkLabel" />
+          </StackPanel>
+        </RadioButton>
+        <RadioButton Grid.Column="2" x:Name="DraculaOption" Classes="theme-option" GroupName="Themes"
+                     HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+          <StackPanel Spacing="5">
+            <ThemeVariantScope RequestedThemeVariant="{x:Static settings:DesktopThemes.Dracula}">
+              <ContentControl Classes="theme-swatch" />
+            </ThemeVariantScope>
+            <TextBlock x:Name="DraculaLabel" />
+          </StackPanel>
+        </RadioButton>
+      </Grid>
+    </StackPanel>
+    <Border Classes="inset" Padding="12,6">
+      <StackPanel>
+        <CheckBox x:Name="WorktreesOption" />
+        <CheckBox x:Name="AutoMergeOption" />
+      </StackPanel>
+    </Border>
+    <Border Classes="divider" />
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="6">
+      <Button x:Name="CancelButton" IsCancel="True" Classes="quiet" />
+      <Button x:Name="SaveButton" IsDefault="True" Classes="primary" />
     </StackPanel>
   </StackPanel>
 </Window>

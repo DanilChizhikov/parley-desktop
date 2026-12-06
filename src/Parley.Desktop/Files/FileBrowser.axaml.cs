@@ -1,3 +1,4 @@
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -36,6 +37,8 @@ public sealed partial class FileBrowser : UserControl, IDisposable
     public FileBrowser()
     {
         InitializeComponent();
+        AutomationProperties.SetName(FileTree, UiText.Get("FileTree"));
+        AutomationProperties.SetName(Editor, UiText.Get("FileEditor"));
         OpenExternalButton.Content = UiText.Get("OpenExternal");
         ReloadFileButton.Content = UiText.Get("ReloadFile");
         SaveFileButton.Content = UiText.Get("Save");
@@ -73,7 +76,7 @@ public sealed partial class FileBrowser : UserControl, IDisposable
         _highlighting?.Dispose();
     }
 
-    internal void SetRoot(string? root)
+    internal void SetRoot(string? root, string? projectName)
     {
         if (WorkspacePaths.Equal(_files?.Root, root) || IsDirty)
         {
@@ -89,7 +92,7 @@ public sealed partial class FileBrowser : UserControl, IDisposable
         FileTree.Items.Clear();
         if (root is not null)
         {
-            var name = Path.GetFileName(root);
+            var name = projectName ?? Path.GetFileName(root);
             var entry = new ProjectFileEntry(name.Length == 0 ? root : name, string.Empty, true);
             FileTree.Items.Add(CreateItem(entry));
         }

@@ -22,27 +22,37 @@ internal sealed class ConfigurationDialog : Window
         MinWidth = 400;
         MinHeight = 320;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        Classes.Add("dialog");
+        _error.Classes.Add("danger");
 
         var content = new StackPanel { Spacing = 10, Margin = new Thickness(20) };
         content.Children.Add(CreateFolder("ProjectConfigurationFolder", project));
         content.Children.Add(CreateFolder("GlobalConfigurationFolder", global));
         content.Children.Add(_error);
         content.Children.Add(Heading("McpServers"));
-        content.Children.Add(_servers);
+        content.Children.Add(Section(_servers));
         content.Children.Add(Heading("Skills"));
         if (configuration.Skills.Skills.Count == 0)
         {
-            content.Children.Add(Text(UiText.Get("NoSkills")));
+            var empty = Text(UiText.Get("NoSkills"));
+            empty.Classes.Add("muted");
+            content.Children.Add(empty);
         }
 
-        foreach (var skill in configuration.Skills.Skills)
+        var skills = configuration.Skills.Skills;
+        for (var i = 0; i < skills.Count; i++)
         {
+            var skill = skills[i];
             content.Children.Add(Text($"{skill.Name} · {skill.Description}"));
         }
 
-        foreach (var diagnostic in configuration.Skills.Diagnostics)
+        var diagnostics = configuration.Skills.Diagnostics;
+        for (var i = 0; i < diagnostics.Count; i++)
         {
-            content.Children.Add(Text(UiText.Format("SkillDiagnostic", diagnostic.Path)));
+            var diagnostic = diagnostics[i];
+            var warning = Text(UiText.Format("SkillDiagnostic", diagnostic.Path));
+            warning.Classes.Add("warning");
+            content.Children.Add(warning);
         }
 
         Content = new ScrollViewer { Content = content };
@@ -53,7 +63,9 @@ internal sealed class ConfigurationDialog : Window
         _servers.Children.Clear();
         if (_configuration.McpError is not null)
         {
-            _servers.Children.Add(Text(UiText.Get("McpConfigurationInvalid")));
+            var error = Text(UiText.Get("McpConfigurationInvalid"));
+            error.Classes.Add("danger");
+            _servers.Children.Add(error);
         }
         else if (_configuration.Servers.Count == 0)
         {
@@ -65,9 +77,13 @@ internal sealed class ConfigurationDialog : Window
         {
             var name = names[i];
             var status = statuses?.GetValueOrDefault(name);
-            var label = UiText.Get("McpStatus" + (status?.State ?? McpServerState.None));
+            var state = status?.State ?? McpServerState.None;
+            var label = UiText.Get("McpStatus" + state);
             var detail = status?.Code is { } code ? $" ({code})" : string.Empty;
-            _servers.Children.Add(Text($"{name} · {label}{detail}"));
+            var item = Text($"{name} · {label}{detail}");
+            item.Classes.Set("success", state == McpServerState.Ready);
+            item.Classes.Set("danger", state == McpServerState.Failed);
+            _servers.Children.Add(item);
         }
     }
 
@@ -89,11 +105,25 @@ internal sealed class ConfigurationDialog : Window
             _error.Text = UiText.Get("OpenFolderFailed");
         };
         var location = Text(path);
-        var panel = new StackPanel { Spacing = 4, Children = { Heading(title), location, button } };
-        return panel;
+        location.Classes.Add("path");
+        var heading = Heading(title);
+        var panel = new StackPanel { Spacing = 6, Children = { heading, location, button } };
+        return Section(panel);
     }
 
-    private static TextBlock Heading(string key) => new() { Text = UiText.Get(key), FontWeight = FontWeight.SemiBold };
+    private static Border Section(Control content)
+    {
+        var border = new Border { Child = content };
+        border.Classes.Add("inset");
+        return border;
+    }
+
+    private static TextBlock Heading(string key)
+    {
+        var heading = Text(UiText.Get(key));
+        heading.Classes.Add("heading");
+        return heading;
+    }
 
     private static TextBlock Text(string value) => new() { Text = value, TextWrapping = TextWrapping.Wrap };
 }

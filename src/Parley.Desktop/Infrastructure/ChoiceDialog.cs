@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Parley.Desktop.Properties;
 
 namespace Parley.Desktop.Infrastructure;
 
@@ -16,13 +17,18 @@ internal static class ChoiceDialog
             CanResize = false,
             WindowStartupLocation = WindowStartupLocation.CenterOwner
         };
+        dialog.Classes.Add("dialog");
         var buttons = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, ItemSpacing = 8 };
         var body = new TextBlock { Text = text.Body, TextWrapping = TextWrapping.Wrap };
-        dialog.Content = new StackPanel { Spacing = 18, Margin = new Avalonia.Thickness(20), Children = { body, buttons } };
+        var divider = new Border();
+        divider.Classes.Add("divider");
+        dialog.Content = new StackPanel { Spacing = 14, Margin = new Avalonia.Thickness(22), Children = { body, divider, buttons } };
+        var cancel = UiText.Get("CancelAction");
         for (var i = 0; i < options.Length; i++)
         {
             var choice = i;
             var button = new Button { Content = options[i], IsCancel = i == options.Length - 1 };
+            button.Classes.Set("quiet", options[i] == cancel);
             button.Click += (_, _) => dialog.Close((int?)choice);
             buttons.Children.Add(button);
         }
