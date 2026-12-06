@@ -1,12 +1,113 @@
 using Parley.Core;
+using Parley.Desktop.Workspace;
 
 namespace Parley.Desktop.Chat;
 
-internal sealed class PreviewBackend : IAgentBackend
+internal sealed class PreviewBackend(BackendKind kind) : IAgentBackend
 {
+    internal static string Command(PreviewScenario scenario) => "/preview " + scenario.ToString().ToLowerInvariant();
+
     public async Task RunTurnAsync(TurnRequest request, IAgentSink sink, CancellationToken cancellationToken)
     {
-        BackendEvent[] events =
+        var scenario = ReadScenario(request.Prompt);
+        if (scenario is PreviewScenario.Permission or PreviewScenario.Question or PreviewScenario.Plan)
+        {
+            await ReviewAsync(scenario, sink, cancellationToken);
+            return;
+        }
+
+        if (scenario == PreviewScenario.LongTurn)
+        {
+            var progressEvents = LongTurnEvents().ToArray();
+            await PlayAsync(progressEvents, sink, cancellationToken);
+            return;
+        }
+
+        if (scenario == PreviewScenario.SignIn)
+        {
+            var code = kind switch
+            {
+                BackendKind.Claude => "claude_auth_required",
+                BackendKind.OpenAi => "openai_authentication",
+                _ => "codex_auth_required",
+            };
+            throw new AgentBackendException(code, "The preview provider requires authentication.");
+        }
+
+        if (scenario == PreviewScenario.Failure)
+        {
+            throw new AgentBackendException("preview_backend_exited", "The preview backend exited unexpectedly.");
+        }
+
+        var events = Events(scenario);
+        await PlayAsync(events, sink, cancellationToken);
+    }
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
+    private static PreviewScenario ReadScenario(string prompt)
+    {
+        var firstLine = prompt.AsSpan();
+        var boundary = firstLine.IndexOf('\n');
+        if (boundary >= 0)
+        {
+            firstLine = firstLine[..boundary];
+        }
+
+        const string prefix = "/preview ";
+        return firstLine.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) &&
+            Enum.TryParse<PreviewScenario>(firstLine[prefix.Length..].Trim(), ignoreCase: true, out var scenario)
+            ? scenario : PreviewScenario.Showcase;
+    }
+
+    private static BackendEvent[] Events(PreviewScenario scenario) => scenario switch
+    {
+        PreviewScenario.Markdown =>
+        [
+            new TextDelta("## Project status\n\n- [x] Read `README.md:3`\n- [ ] Run the build\n\n"),
+            new TextDelta("| Check | Result |\n| --- | --- |\n| README | Present |\n| Build | Pending |\n\n"),
+            new TextDelta("> Review the project before making changes.\n\n```csharp\nvar result = \"Ready\";\n```"),
+        ],
+        PreviewScenario.Reasoning =>
+        [
+            new ReasoningDelta("Reviewing the workspace and available files. "),
+            new ReasoningDelta("The README identifies the next step."),
+            new TextDelta("The project is ready for review."),
+        ],
+        PreviewScenario.Tools =>
+        [
+            new ToolStarted(new ToolCall("preview-read", "read_file", """{"path":"README.md"}""")),
+            new ToolCompleted("preview-read", "The README describes the workspace.", false),
+            new ToolStarted(new ToolCall("preview-search", "search", """{"query":"build"}""")),
+            new ToolCompleted("preview-search", "No matching text was found.", true),
+            new TextDelta("Read `README.md:3` and checked for build instructions."),
+        ],
+        PreviewScenario.Edits =>
+        [
+            new ToolStarted(new ToolCall("preview-edit", "edit", """{"path":"README.md"}""")),
+            new ToolCompleted("preview-edit", "--- a/README.md\n+++ b/README.md\n@@ -1 +1 @@\n-Pending review\n+Ready for review", false),
+            new TextDelta("```diff\n- Pending review\n+ Ready for review\n```"),
+        ],
+        PreviewScenario.Todos =>
+        [
+            new ToolStarted(new ToolCall("preview-todos", "TodoWrite", """{"todos":[{"content":"Read the README","status":"completed"},{"content":"Review project files","status":"in_progress"},{"content":"Share the summary","status":"pending"}]}""")),
+            new ToolCompleted("preview-todos", "Updated 3 items.", false),
+            new TurnProgress("Reviewing project files", 0.5),
+            new TextDelta("The work remains listed in Chat details."),
+        ],
+        PreviewScenario.Notices =>
+        [
+            new BackendNotice("preview_notice", "Workspace files were indexed."),
+            new BackendNotice("preview_notice", "The preview backend is using sample data."),
+            new TextDelta("Review the notices in the chat transcript."),
+        ],
+        PreviewScenario.ContextFull =>
+        [
+            new ContextUsageReported(7850, 8192),
+            new PlanLimitsReported(new PlanLimitWindow(92, DateTimeOffset.UtcNow.AddHours(1)), new PlanLimitWindow(81, DateTimeOffset.UtcNow.AddDays(3))),
+            new TextDelta("This scenario puts the context and usage indicators close to their limits."),
+        ],
+        _ =>
         [
             new ReasoningDelta("Reviewing the workspace and available files."),
             new ToolStarted(new ToolCall("preview", "read_file", """{"path":"README.md"}""")),
@@ -15,14 +116,51 @@ internal sealed class PreviewBackend : IAgentBackend
             new TextDelta("```diff\n- Pending review\n+ Working tree ready\n```"),
             new TextDelta("\n\n```csharp\nvar result = \"Ready\";\n```"),
             new UsageReported(619, 214),
-            new ContextUsageReported(833, 8192)
-        ];
-        for (var index = 0; index < events.Length; index++)
+            new ContextUsageReported(833, 8192),
+        ],
+    };
+
+    private static async Task ReviewAsync(PreviewScenario scenario, IAgentSink sink, CancellationToken token)
+    {
+        var call = scenario switch
         {
-            await Task.Delay(120, cancellationToken);
-            await sink.PublishAsync(events[index], cancellationToken);
+            PreviewScenario.Permission => new ToolCall("preview-permission", "edit", """{"path":"README.md","patch":"@@ -1 +1 @@\n-Pending review\n+Ready for review"}"""),
+            PreviewScenario.Question => new ToolCall("preview-question", "AskUserQuestion", """
+                {"questions":[
+                  {"id":"layout","question":"Which layout should the example use?","options":[
+                    {"label":"Compact","description":"Fit more work in the sidebar.","preview":"### Compact\nA single row per project."},
+                    {"label":"Spacious","description":"Give each project more space."}]},
+                  {"id":"details","question":"Which details should appear?","multiSelect":true,"options":[
+                    {"label":"Files"},{"label":"Usage"},{"label":"Tasks"}]}
+                ]}
+                """),
+            _ => new ToolCall("preview-plan", "ExitPlanMode", """{"plan":"## Review the workspace\n\n1. Read the README.\n2. Inspect the project files.\n3. Share a summary."}""") { IsPlanReview = true },
+        };
+        await sink.PublishAsync(new ToolStarted(call), token);
+        var decision = await sink.RequestApprovalAsync(call, token);
+        var outcome = decision.Allowed ? "The request was approved." : "The request was declined.";
+        await sink.PublishAsync(new ToolCompleted(call.Id, outcome, false), token);
+        await sink.PublishAsync(new TextDelta(outcome), token);
+    }
+
+    private static async Task PlayAsync(IReadOnlyList<BackendEvent> events, IAgentSink sink, CancellationToken token)
+    {
+        for (var index = 0; index < events.Count; index++)
+        {
+            await Task.Delay(120, token);
+            await sink.PublishAsync(events[index], token);
         }
     }
 
-    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    private static IEnumerable<BackendEvent> LongTurnEvents()
+    {
+        yield return new ToolStarted(new ToolCall("preview-long", "read_file", """{"path":"README.md"}"""));
+        for (var i = 1; i <= 80; i++)
+        {
+            yield return new TurnProgress("Reviewing project files", i / 80d);
+        }
+
+        yield return new ToolCompleted("preview-long", "Workspace review complete.", false);
+        yield return new TextDelta("The workspace review is complete.");
+    }
 }

@@ -42,6 +42,7 @@
           <TextBlock x:Name="ProjectLocation" Classes="path" TextTrimming="CharacterEllipsis" />
         </StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+          <Button x:Name="PreviewScenariosButton" Classes="quiet" IsVisible="False" />
           <Button x:Name="NewChatButton" Classes="quiet icon">
             <ui:LineIcon Data="{x:Static ui:IconGeometry.Add}" />
           </Button>

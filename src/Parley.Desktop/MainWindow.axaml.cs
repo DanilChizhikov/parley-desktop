@@ -110,6 +110,7 @@ public sealed partial class MainWindow : Window
         BindSettings();
         BindComposer();
         BindChatDetails();
+        BindPreview();
         ProjectPane.SelectionChanged += (_, args) =>
         {
             if (ReferenceEquals(args.Source, ProjectPane))
@@ -735,9 +736,11 @@ public sealed partial class MainWindow : Window
         await _merge.ApplyAsync(chat.Root, request, _lifetime.Token);
     }
 
-    private async Task SendAsync()
+    private Task SendAsync() => SendAsync(null);
+
+    private async Task SendAsync(string? previewPrompt)
     {
-        var text = PromptInput.Text ?? string.Empty;
+        var text = previewPrompt ?? PromptInput.Text ?? string.Empty;
         if (Project is not { } project || IsOpeningChat || Chat is { CanSend: false } ||
             string.IsNullOrWhiteSpace(text) && ComposerAttachments.Count == 0)
         {
@@ -752,7 +755,7 @@ public sealed partial class MainWindow : Window
         }
 
         var profile = ComposerProfile;
-        if (profile.Kind == BackendKind.OpenAi && BackendProfile.ParseEndpoint(profile.Endpoint) is null)
+        if (_previewDirectory is null && profile.Kind == BackendKind.OpenAi && BackendProfile.ParseEndpoint(profile.Endpoint) is null)
         {
             WorkspaceError.Text = UiText.Get("OpenAiConfigure");
             WorkspaceError.IsVisible = true;
@@ -760,14 +763,14 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        if (profile.Kind == BackendKind.OpenAi && string.IsNullOrWhiteSpace(profile.Model))
+        if (_previewDirectory is null && profile.Kind == BackendKind.OpenAi && string.IsNullOrWhiteSpace(profile.Model))
         {
             await EditModelAsync();
             return;
         }
 
         var scope = ComposerScope;
-        var attachments = ComposerAttachments.ToArray();
+        var attachments = previewPrompt is null ? ComposerAttachments.ToArray() : [];
         if (attachments.Any(attachment => attachment.Image is not null) && profile.Kind == BackendKind.OpenAi && !profile.Vision)
         {
             WorkspaceError.Text = UiText.Get("AttachmentUnsupported");
@@ -776,14 +779,19 @@ public sealed partial class MainWindow : Window
         }
 
         var mode = ComposerMode;
-        var chat = Chat ?? await OpenDraftAsync(project, (profile, mode, text));
+        var draft = previewPrompt is null ? text : PromptInput.Text ?? string.Empty;
+        var chat = Chat ?? await OpenDraftAsync(project, (profile, mode, draft));
         if (scope != ComposerScope && _attachments.Remove(scope, out var draftAttachments))
         {
             _attachments[ComposerScope] = draftAttachments;
             RenderAttachments();
         }
 
-        if (!chat.IsRunning && chat.NeedsMcpConsent(mode))
+        if (_previewDirectory is not null)
+        {
+            chat.SetMcpConsent(false);
+        }
+        else if (!chat.IsRunning && chat.NeedsMcpConsent(mode))
         {
             var names = string.Join(", ", chat.Configuration.Servers);
             var message = UiText.Format("AllowMcpMessage", names);
@@ -830,13 +838,16 @@ public sealed partial class MainWindow : Window
                 RenderChatDetails(chat, force: true);
             }
 
-            _attachments.Remove(scope);
-            _attachments.Remove(ComposerScope);
-            PromptInput.Text = null;
-            chat.Draft = null;
-            _emptyDrafts[project.Root] = null;
-            _drafts[chat.Session.Id] = string.Empty;
-            ScheduleDraftSave();
+            if (previewPrompt is null)
+            {
+                _attachments.Remove(scope);
+                _attachments.Remove(ComposerScope);
+                PromptInput.Text = null;
+                chat.Draft = null;
+                _emptyDrafts[project.Root] = null;
+                _drafts[chat.Session.Id] = string.Empty;
+                ScheduleDraftSave();
+            }
         }
     }
 
@@ -1033,6 +1044,7 @@ public sealed partial class MainWindow : Window
             ProjectRows.IsEnabled = !_working;
             ProjectActionsButton.IsEnabled = !_working;
             HistoryButton.IsEnabled = !_working;
+            PreviewScenariosButton.IsEnabled = !_working && !IsOpeningChat && chat?.CanSend != false;
             ConfigurationButton.IsEnabled = !_working;
             SettingsButton.IsEnabled = !_working;
             UpdateNewChatActions();
@@ -1115,6 +1127,7 @@ public sealed partial class MainWindow : Window
         InteractionCard.IsVisible = !chat.CanSend;
         if (chat.CanSend)
         {
+            RenderProviderRecovery(chat);
             return;
         }
 

@@ -1,0 +1,65 @@
+using Avalonia.Controls;
+using Avalonia.Threading;
+using Parley.Desktop.Chat;
+using Parley.Desktop.Properties;
+
+namespace Parley.Desktop;
+
+public sealed partial class MainWindow
+{
+    private void BindPreview()
+    {
+        if (_previewDirectory is null)
+        {
+            return;
+        }
+
+        Title = UiText.Get("PreviewWindowTitle");
+        WorkspaceHeading.Text = Title;
+        PreviewScenariosButton.Content = UiText.Get("PreviewScenarios");
+        PreviewScenariosButton.IsVisible = true;
+        var menu = new MenuFlyout();
+        var scenarios = Enum.GetValues<PreviewScenario>();
+        for (var index = 1; index < scenarios.Length; index++)
+        {
+            var scenario = scenarios[index];
+            var item = new MenuItem { Header = UiText.Get("Preview" + scenario) };
+            item.Click += (_, _) => RunAsync(() => LaunchPreviewScenarioAsync(scenario));
+            menu.Items.Add(item);
+        }
+
+        PreviewScenariosButton.Flyout = menu;
+    }
+
+    private async Task LaunchPreviewScenarioAsync(PreviewScenario scenario)
+    {
+        if (_previewDirectory is null)
+        {
+            return;
+        }
+
+        ProjectPane.SelectedItem = ChatTab;
+        var command = PreviewBackend.Command(scenario);
+        await SendAsync(command);
+        if (scenario is PreviewScenario.Todos or PreviewScenario.LongTurn)
+        {
+            var details = scenario == PreviewScenario.Todos ? ChatDetailsSection.Todos : ChatDetailsSection.Tasks;
+            DetailsSectionPicker.SelectedIndex = Array.IndexOf(DetailsSections, details);
+            SetChatDetailsOpen(true);
+        }
+    }
+
+    private void ShowPreview()
+    {
+        if (_previewDirectory is not null)
+        {
+            CloseSettings();
+            Dispatcher.UIThread.Post(() => PreviewScenariosButton.Flyout?.ShowAt(PreviewScenariosButton));
+            return;
+        }
+
+        var directory = Directory.CreateTempSubdirectory("parley-preview-");
+        var preview = new MainWindow(directory.FullName, preview: true) { WindowStartupLocation = WindowStartupLocation.CenterOwner };
+        preview.Show(this);
+    }
+}

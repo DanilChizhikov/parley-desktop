@@ -363,6 +363,25 @@
   <data name="ChildChat" xml:space="preserve"><value>Child chat</value></data>
   <data name="ParentChat" xml:space="preserve"><value>Parent chat</value></data>
   <data name="PreviewChat" xml:space="preserve"><value>Preview chat UI</value></data>
+  <data name="PreviewWindowTitle" xml:space="preserve"><value>Parley Preview</value></data>
+  <data name="PreviewScenarios" xml:space="preserve"><value>Scenarios</value></data>
+  <data name="PreviewShowcase" xml:space="preserve"><value>Chat overview</value></data>
+  <data name="PreviewMarkdown" xml:space="preserve"><value>Markdown and code</value></data>
+  <data name="PreviewReasoning" xml:space="preserve"><value>Streaming reasoning</value></data>
+  <data name="PreviewTools" xml:space="preserve"><value>Tool results</value></data>
+  <data name="PreviewEdits" xml:space="preserve"><value>File edits and diffs</value></data>
+  <data name="PreviewPermission" xml:space="preserve"><value>Permission request</value></data>
+  <data name="PreviewQuestion" xml:space="preserve"><value>Question with choices</value></data>
+  <data name="PreviewPlan" xml:space="preserve"><value>Plan review</value></data>
+  <data name="PreviewTodos" xml:space="preserve"><value>Todo list and progress</value></data>
+  <data name="PreviewNotices" xml:space="preserve"><value>Conversation notices</value></data>
+  <data name="PreviewSignIn" xml:space="preserve"><value>Sign-in required</value></data>
+  <data name="PreviewFailure" xml:space="preserve"><value>Backend failure</value></data>
+  <data name="PreviewBackendExited" xml:space="preserve"><value>The preview backend exited unexpectedly.</value></data>
+  <data name="ProviderRecoveryTitle" xml:space="preserve"><value>Provider needs attention</value></data>
+  <data name="DismissProviderRecovery" xml:space="preserve"><value>Dismiss</value></data>
+  <data name="PreviewLongTurn" xml:space="preserve"><value>Long request</value></data>
+  <data name="PreviewContextFull" xml:space="preserve"><value>Context and usage limits</value></data>
   <data name="MoreOptions" xml:space="preserve"><value>More options</value></data>
   <data name="Commands" xml:space="preserve"><value>Commands</value></data>
   <data name="ClearContext" xml:space="preserve"><value>Clear conversation context</value></data>

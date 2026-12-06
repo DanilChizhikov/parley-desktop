@@ -447,22 +447,4 @@ public sealed partial class MainWindow
         SettingsContent.Content = content;
     }
 
-    private void ShowPreview()
-    {
-        var demo = new ChatTranscript();
-        var turn = Guid.NewGuid();
-        demo.BeginTurn(turn, "Show the project status and summarize the changes.");
-        demo.Publish(new BackendEventReceived(turn, new ReasoningDelta("Checking the project layout.")));
-        demo.Publish(new BackendEventReceived(turn, new ToolStarted(new ToolCall("preview", "read_file", "{\"path\":\"README.md\"}"))));
-        demo.Publish(new BackendEventReceived(turn, new ToolCompleted("preview", "The README describes the workspace.", false)));
-        demo.Publish(new BackendEventReceived(turn, new TextDelta("## Project status\n\n- [x] Read the README\n- [ ] Run the build\n\n```diff\n+ Working tree ready\n```")));
-        var content = new StackPanel { Spacing = 12 };
-        for (var index = 0; index < demo.Lines.Count; index++)
-        {
-            content.Children.Add(new ChatMessageView(demo.Lines[index]));
-        }
-
-        SettingsSectionHeading.Text = UiText.Get("PreviewChat");
-        SettingsContent.Content = content;
-    }
 }

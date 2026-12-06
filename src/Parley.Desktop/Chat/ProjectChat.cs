@@ -409,19 +409,19 @@ internal sealed class ProjectChat : IAsyncDisposable
         {
             _ownershipLost = true;
             _status = ProjectStatus.Error;
-            Transcript.Add("SpeakerError", UiText.Get("LeaseLost"));
+            Transcript.RecordError("desktop_chat_ownership_lost");
         }
         catch (AgentBackendException error)
         {
             _ownershipLost |= error.Code == "desktop_chat_ownership_lost";
             _status = ProjectStatus.Error;
-            Transcript.Add("SpeakerError", ChatTranscript.ErrorMessage(error.Code));
+            Transcript.RecordError(error.Code);
             RestoreDraft?.Invoke(submission);
         }
         catch (Exception)
         {
             _status = ProjectStatus.Error;
-            Transcript.Add("SpeakerError", UiText.Get("TurnFailed"));
+            Transcript.RecordError(null);
             RestoreDraft?.Invoke(submission);
             try
             {

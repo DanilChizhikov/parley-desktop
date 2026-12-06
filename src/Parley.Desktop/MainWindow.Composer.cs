@@ -746,7 +746,8 @@ public sealed partial class MainWindow
 
     private void RecoverComposerDraft(ProjectChat chat, ChatSubmission submission)
     {
-        if (_closing || !string.IsNullOrWhiteSpace(chat.Draft))
+        if (_closing || !string.IsNullOrWhiteSpace(chat.Draft) || _previewDirectory is not null &&
+            submission.Prompt.StartsWith("/preview ", StringComparison.OrdinalIgnoreCase))
         {
             return;
         }

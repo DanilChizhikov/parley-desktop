@@ -28,6 +28,8 @@ internal sealed class ChatTranscript
     internal long HistoryPosition { get; private set; }
     internal ChatUsage Usage => _usage;
     internal TurnProgress? Progress { get; private set; }
+    internal string? LastErrorCode { get; private set; }
+    internal int ErrorRevision { get; private set; }
     internal string? LatestPlan { get; private set; }
     internal IReadOnlyList<string> Todos { get; private set; } = [];
     internal bool HasIncompleteTurn { get; private set; }
@@ -90,7 +92,7 @@ internal sealed class ChatTranscript
                 _usage.Add(record.TurnId, record.InputTokens ?? 0, record.OutputTokens ?? 0);
                 break;
             case "error":
-                Add("SpeakerError", ErrorMessage(record.Code));
+                RecordError(record.Code);
                 break;
             case "backend_session_started":
                 NoteBackendSession(record.TurnId, record.BackendSessionId);
@@ -205,6 +207,7 @@ internal sealed class ChatTranscript
         _reply.Clear();
         _turnReasoning.Clear();
         Progress = null;
+        LastErrorCode = null;
         HasIncompleteTurn = true;
         if (trackModel)
         {
@@ -286,7 +289,7 @@ internal sealed class ChatTranscript
                 Finish(message.TurnId, finished.Status == TurnStatus.Completed);
                 if (finished.Status is TurnStatus.Failed or TurnStatus.RateLimited or TurnStatus.TimedOut)
                 {
-                    Add("SpeakerError", ErrorMessage(finished.ErrorCode));
+                    RecordError(finished.ErrorCode);
                 }
                 break;
         }
@@ -304,6 +307,14 @@ internal sealed class ChatTranscript
         _lines.Add(line);
         _response = null;
         _thinking = null;
+    }
+
+    internal void RecordError(string? code)
+    {
+        LastErrorCode = code;
+        ErrorRevision++;
+        var message = ErrorMessage(code);
+        Add("SpeakerError", message);
     }
 
     private void RecordApproval(Guid turn, string? call, ApprovalOutcome outcome)
@@ -354,7 +365,8 @@ internal sealed class ChatTranscript
         "codex_cli_not_found" => UiText.Get("CodexCliMissing"),
         "claude_auth_required" => UiText.Get("ClaudeNeedsLogin"),
         "codex_auth_required" => UiText.Get("CodexNeedsLogin"),
-        "openai_secret_unavailable" => UiText.Get("OpenAiCredentialsMissing"),
+        "openai_secret_unavailable" or "openai_authentication" => UiText.Get("OpenAiCredentialsMissing"),
+        "preview_backend_exited" => UiText.Get("PreviewBackendExited"),
         "worktree_unavailable" => UiText.Get("WorktreeUnavailable"),
         "worktree_busy" => UiText.Get("WorktreeBusy"),
         "desktop_chat_ownership_lost" => UiText.Get("LeaseLost"),

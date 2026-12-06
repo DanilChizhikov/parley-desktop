@@ -13,7 +13,7 @@ internal sealed class BackendFactory(IProcessRunner processes, HttpClient http, 
     {
         if (preview)
         {
-            return new PreviewBackend();
+            return new PreviewBackend(profile.Kind);
         }
 
         return profile.Kind switch
