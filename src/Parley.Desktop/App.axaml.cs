@@ -57,6 +57,7 @@ public sealed partial class App : Application
             }
         }
 
+        Shell.MacDockIcon.Apply();
         base.OnFrameworkInitializationCompleted();
     }
 }
