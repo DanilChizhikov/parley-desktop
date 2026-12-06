@@ -16,7 +16,7 @@ internal sealed class ClaudeConnectionEditor : StackPanel
     internal ClaudeConnectionEditor(ClaudeAuthProfile? initial)
     {
         _initial = initial ?? new ClaudeAuthProfile();
-        Spacing = 6;
+        Spacing = 12;
     }
 
     internal void Show(ClaudeAuthMethod method)
@@ -38,9 +38,10 @@ internal sealed class ClaudeConnectionEditor : StackPanel
                 AddField("LoginEmail", _initial.LoginEmail);
                 break;
             case ClaudeAuthMethod.Gateway:
-                AddField("GatewayUrl", _initial.BaseUrl);
+                var gateway = AddField("GatewayUrl", _initial.BaseUrl);
                 AddSecret("authToken", "GatewayToken");
                 AddSecret("customHeaders", "GatewayHeaders");
+                AddGatewayPresets(gateway);
                 break;
             case ClaudeAuthMethod.ApiKeyHelper:
                 AddField("ApiKeyHelper", _initial.ApiKeyHelper);
@@ -135,20 +136,51 @@ internal sealed class ClaudeConnectionEditor : StackPanel
         Refresh();
     }
 
+    private void AddGatewayPresets(TextBox gateway)
+    {
+        (string Label, string Url)[] presets = [("GatewayPresetOllama", "http://localhost:11434"), ("GatewayPresetLmStudio", "http://localhost:1234")];
+        var row = new WrapPanel { ItemSpacing = 6, LineSpacing = 6 };
+        for (var index = 0; index < presets.Length; index++)
+        {
+            var preset = presets[index];
+            var button = new Button { Content = UiText.Get(preset.Label) };
+            button.Classes.Add("small");
+            button.Click += (_, _) => gateway.Text = preset.Url;
+            row.Children.Add(button);
+        }
+
+        Children.Add(row);
+    }
+
     private TextBox AddField(string key, string? value)
     {
         var input = new TextBox { Text = value, PlaceholderText = UiText.Get(key) };
         _fields.Add(key, input);
-        Children.Add(input);
+        Children.Add(Labeled(key, input));
         return input;
     }
 
     private TextBox AddSecret(string key, string label)
     {
-        var input = new TextBox { PlaceholderText = UiText.Get(label), PasswordChar = '●' };
+        var input = new TextBox { PlaceholderText = UiText.Get("SecretPlaceholder"), PasswordChar = '●' };
         _secrets.Add(key, input);
-        Children.Add(input);
+        Children.Add(Labeled(label, input));
         return input;
+    }
+
+    private static StackPanel Labeled(string label, TextBox input)
+    {
+        var title = new TextBlock { Text = UiText.Get(label) };
+        title.Classes.Add("label");
+        var field = new StackPanel { Spacing = 4, Children = { title, input } };
+        input.PropertyChanged += (_, args) =>
+        {
+            if (args.Property == IsVisibleProperty)
+            {
+                field.IsVisible = input.IsVisible;
+            }
+        };
+        return field;
     }
 
     private string? Value(string key) => _fields.GetValueOrDefault(key)?.Text?.Trim() is { Length: > 0 } value ? value : null;
