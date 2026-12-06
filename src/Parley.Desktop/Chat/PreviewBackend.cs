@@ -11,7 +11,7 @@ internal sealed class PreviewBackend : IAgentBackend
             new ReasoningDelta("Reviewing the workspace and available files."),
             new ToolStarted(new ToolCall("preview", "read_file", """{"path":"README.md"}""")),
             new ToolCompleted("preview", "The README describes the workspace.", false),
-            new TextDelta("## Project status\n\n- [x] Read the README\n- [ ] Run the build\n\n"),
+            new TextDelta("## Project status\n\n- [x] Read `README.md:3`\n- [ ] Run the build\n\n"),
             new TextDelta("```diff\n- Pending review\n+ Working tree ready\n```"),
             new TextDelta("\n\n```csharp\nvar result = \"Ready\";\n```"),
             new UsageReported(619, 214),

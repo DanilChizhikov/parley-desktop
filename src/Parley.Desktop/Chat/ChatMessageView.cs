@@ -12,13 +12,17 @@ internal sealed class ChatMessageView : Border
     private readonly ChatLine _line;
     private readonly TextBlock _title;
     private readonly ContentControl _body = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch };
+    private readonly WrapPanel _attachments = new() { ItemSpacing = 6, LineSpacing = 6, IsVisible = false };
+    private readonly Action<ChatFileLink>? _openFile;
+    private IReadOnlyList<AttachmentPreview>? _shownAttachments;
     private int _length = -1;
     private bool _failed;
     private ApprovalOutcome? _decision;
 
-    internal ChatMessageView(ChatLine line, Action<ChatLine>? handoff = null)
+    internal ChatMessageView(ChatLine line, Action<ChatLine>? handoff = null, Action<ChatFileLink>? openFile = null)
     {
         _line = line;
+        _openFile = openFile;
         _title = new TextBlock { Text = line.Title, FontWeight = FontWeight.SemiBold };
         _title.Classes.Add("caption");
         Classes.Set("chat-reasoning", line.Label == "SpeakerThinking");
@@ -31,7 +35,7 @@ internal sealed class ChatMessageView : Border
         }
         else
         {
-            Child = new StackPanel { Spacing = 5, Children = { _title, _body } };
+            Child = new StackPanel { Spacing = 5, Children = { _title, _attachments, _body } };
         }
 
         if (line.Label is "SpeakerUser" or "SpeakerParley")
@@ -69,6 +73,7 @@ internal sealed class ChatMessageView : Border
 
     internal void Refresh()
     {
+        RenderAttachments();
         var length = _line.Content.Length;
         if (length == _length && _failed == _line.Failed && _decision == _line.Decision)
         {
@@ -83,9 +88,43 @@ internal sealed class ChatMessageView : Border
         var text = _line.Content.ToString();
         _body.Content = _line.Label switch
         {
-            "SpeakerParley" or "SpeakerThinking" => ChatMarkdown.Render(text),
+            "SpeakerParley" or "SpeakerThinking" => ChatMarkdown.Render(text, _openFile),
             "SpeakerTool" when text.Contains("\n@@ ", StringComparison.Ordinal) => ChatMarkdown.RenderCode(text, true),
             _ => ChatMarkdown.Plain(text)
         };
+        _body.IsVisible = length > 0;
+    }
+
+    private void RenderAttachments()
+    {
+        var items = _line.Attachments;
+        if (ReferenceEquals(_shownAttachments, items))
+        {
+            return;
+        }
+
+        _shownAttachments = items;
+        _attachments.IsVisible = items.Count > 0;
+        _attachments.Children.Clear();
+        for (var index = 0; index < items.Count; index++)
+        {
+            if (items[index] is not { Name.Length: > 0 } attachment)
+            {
+                continue;
+            }
+
+            var content = new StackPanel { Spacing = 4 };
+            if (attachment.CreateImage(128) is { } image)
+            {
+                content.Children.Add(image);
+            }
+
+            var name = new TextBlock { Text = attachment.Name, MaxWidth = 150, TextTrimming = TextTrimming.CharacterEllipsis };
+            name.Classes.Add("caption");
+            content.Children.Add(name);
+            var frame = new Border { Child = content, Padding = new Avalonia.Thickness(6) };
+            frame.Classes.Add("inset");
+            _attachments.Children.Add(frame);
+        }
     }
 }

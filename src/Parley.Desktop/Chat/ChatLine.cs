@@ -12,5 +12,6 @@ internal sealed class ChatLine(string label)
     internal Guid TurnId { get; init; }
     internal bool Failed { get; set; }
     internal ApprovalOutcome? Decision { get; set; }
+    internal IReadOnlyList<AttachmentPreview> Attachments { get; set; } = [];
     internal string Title => Heading ?? UiText.Get(Label);
 }

@@ -19,18 +19,18 @@ internal static class ChatMarkdown
     private static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder()
         .DisableHtml().UsePipeTables().UseTaskLists().Build();
 
-    internal static Control Render(string markdown)
+    internal static Control Render(string markdown, Action<ChatFileLink>? openFile = null)
     {
         var document = Markdown.Parse(markdown, Pipeline);
         var panel = new StackPanel { Spacing = 8 };
-        AddBlocks(document, panel);
+        AddBlocks(document, panel, openFile);
         return panel;
     }
 
     internal static SelectableTextBlock Plain(string? text = null) =>
         new() { Text = text, TextWrapping = TextWrapping.Wrap, FontSize = 13, LineHeight = 20 };
 
-    private static void AddBlocks(ContainerBlock blocks, StackPanel panel)
+    private static void AddBlocks(ContainerBlock blocks, StackPanel panel, Action<ChatFileLink>? openFile)
     {
         for (var index = 0; index < blocks.Count; index++)
         {
@@ -44,14 +44,14 @@ internal static class ChatMarkdown
                     panel.Children.Add(RenderCode(source, diff, language));
                     break;
                 case Table table:
-                    panel.Children.Add(RenderTable(table));
+                    panel.Children.Add(RenderTable(table, openFile));
                     break;
                 case ListBlock list:
-                    RenderList(list, panel);
+                    RenderList(list, panel, openFile);
                     break;
                 case QuoteBlock quote:
                     var quoted = new StackPanel { Spacing = 6, Margin = new Thickness(8, 0) };
-                    AddBlocks(quote, quoted);
+                    AddBlocks(quote, quoted, openFile);
                     var card = new Border { Child = quoted };
                     card.Classes.Add("inset");
                     panel.Children.Add(card);
@@ -69,11 +69,11 @@ internal static class ChatMarkdown
                         text.FontWeight = FontWeight.SemiBold;
                     }
 
-                    AddInlines(content, text.Inlines!);
+                    AddInlines(content, text.Inlines!, openFile);
                     panel.Children.Add(text);
                     break;
                 case ContainerBlock nested:
-                    AddBlocks(nested, panel);
+                    AddBlocks(nested, panel, openFile);
                     break;
             }
         }
@@ -136,7 +136,7 @@ internal static class ChatMarkdown
         return card;
     }
 
-    private static Control RenderTable(Table table)
+    private static Control RenderTable(Table table, Action<ChatFileLink>? openFile)
     {
         var grid = new Grid { ColumnSpacing = 12, RowSpacing = 5 };
         for (var index = 0; index < table.ColumnDefinitions.Count; index++)
@@ -152,7 +152,7 @@ internal static class ChatMarkdown
             {
                 var cell = (TableCell)row[column];
                 var view = new StackPanel { Spacing = 4 };
-                AddBlocks(cell, view);
+                AddBlocks(cell, view, openFile);
                 Grid.SetColumn(view, column);
                 Grid.SetRow(view, rowIndex);
                 grid.Children.Add(view);
@@ -164,7 +164,7 @@ internal static class ChatMarkdown
         return result;
     }
 
-    private static void RenderList(ListBlock list, StackPanel panel)
+    private static void RenderList(ListBlock list, StackPanel panel, Action<ChatFileLink>? openFile)
     {
         _ = int.TryParse(list.OrderedStart, out var start);
         for (var index = 0; index < list.Count; index++)
@@ -176,14 +176,14 @@ internal static class ChatMarkdown
 
             var marker = new TextBlock { Text = list.IsOrdered ? $"{start + index}." : "•" };
             var content = new StackPanel { Spacing = 4 };
-            AddBlocks(item, content);
+            AddBlocks(item, content, openFile);
             Grid.SetColumn(content, 1);
             var row = new Grid { ColumnDefinitions = new ColumnDefinitions("23,*"), Children = { marker, content } };
             panel.Children.Add(row);
         }
     }
 
-    private static void AddInlines(ContainerInline container, InlineCollection target)
+    private static void AddInlines(ContainerInline container, InlineCollection target, Action<ChatFileLink>? openFile)
     {
         for (var inline = container.FirstChild; inline is not null; inline = inline.NextSibling)
         {
@@ -191,6 +191,9 @@ internal static class ChatMarkdown
             {
                 case LiteralInline literal:
                     target.Add(new Run(literal.Content.ToString()));
+                    break;
+                case CodeInline code when openFile is not null && ChatFileLink.Parse(code.Content) is { Line: > 0 } codePath:
+                    target.Add(FileLink(codePath, code.Content, openFile));
                     break;
                 case CodeInline code:
                     var codeRun = new Run(code.Content) { FontFamily = FontFamily.Parse("monospace") };
@@ -207,7 +210,7 @@ internal static class ChatMarkdown
                     break;
                 case EmphasisInline emphasis:
                     Span span = emphasis.DelimiterCount >= 2 ? new Bold() : new Italic();
-                    AddInlines(emphasis, span.Inlines);
+                    AddInlines(emphasis, span.Inlines, openFile);
                     target.Add(span);
                     break;
                 case LinkInline link when !link.IsImage && Uri.TryCreate(link.Url, UriKind.Absolute, out var uri) &&
@@ -216,11 +219,22 @@ internal static class ChatMarkdown
                     var button = new HyperlinkButton { Content = label.Length == 0 ? uri.AbsoluteUri : label, NavigateUri = uri };
                     target.Add(new InlineUIContainer { Child = button });
                     break;
+                case LinkInline { IsImage: false } link when openFile is not null && ChatFileLink.Parse(link.Url) is { } path:
+                    var title = string.Concat(link.OfType<LiteralInline>().Select(value => value.Content.ToString()));
+                    target.Add(FileLink(path, title.Length == 0 ? path.Path : title, openFile));
+                    break;
                 case ContainerInline nested:
-                    AddInlines(nested, target);
+                    AddInlines(nested, target, openFile);
                     break;
             }
         }
+    }
+
+    private static InlineUIContainer FileLink(ChatFileLink link, string label, Action<ChatFileLink> open)
+    {
+        var button = new HyperlinkButton { Content = label, Padding = new Thickness(0), FontSize = 13 };
+        button.Click += (_, _) => open(link);
+        return new InlineUIContainer { Child = button };
     }
 
 }

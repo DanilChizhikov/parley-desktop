@@ -8,6 +8,7 @@ using Avalonia.Threading;
 using AvaloniaEdit;
 using AvaloniaEdit.TextMate;
 using Parley.Desktop.Appearance;
+using Parley.Desktop.Chat;
 using Parley.Desktop.Properties;
 using Parley.Desktop.Infrastructure;
 using Parley.Desktop.Settings;
@@ -110,6 +111,54 @@ public sealed partial class FileBrowser : UserControl, IDisposable
         try
         {
             return await CloseIfAllowedAsync(owner);
+        }
+        finally
+        {
+            SetFileAction(false);
+        }
+    }
+
+    internal async Task<bool> OpenReferenceAsync(ChatFileLink reference, Window owner)
+    {
+        if (_fileAction || _files is not { } files || _rootLifetime is not { } lifetime)
+        {
+            return false;
+        }
+
+        var path = reference.Path;
+        if (Path.IsPathFullyQualified(path))
+        {
+            path = Path.GetRelativePath(files.Root, path);
+        }
+
+        var resolved = files.Resolve(path, directory: false);
+        var entry = new ProjectFileEntry(Path.GetFileName(resolved), path, false);
+        SetFileAction(true);
+        try
+        {
+            if (!await ConfirmChangesAsync(owner) || !ReferenceEquals(_files, files) || !ReferenceEquals(_rootLifetime, lifetime))
+            {
+                return false;
+            }
+
+            _selectedItem = null;
+            RestoreSelectedItem(null);
+            await OpenPreviewAsync(entry, files, lifetime);
+            if (_preview is { State: FilePreviewState.Text } && reference.Line > 0)
+            {
+                var line = Math.Min(reference.Line, Editor.Document.LineCount);
+                Editor.CaretOffset = Editor.Document.GetLineByNumber(line).Offset;
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (ReferenceEquals(_selected, entry))
+                    {
+                        Editor.ScrollToLine(line);
+                        Editor.Focus();
+                    }
+                });
+            }
+
+            return true;
         }
         finally
         {

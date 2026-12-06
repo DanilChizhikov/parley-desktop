@@ -24,10 +24,12 @@ public sealed partial class MainWindow
     private readonly Dictionary<(string Root, Guid? Session), List<ChatAttachment>> _attachments = [];
     private readonly Dictionary<(BackendKind Kind, Guid Id, string? Endpoint), BackendModelCatalog> _modelCatalogs = [];
     private readonly List<ChatAttachment> _noAttachments = [];
+    private IReadOnlyList<ChatAttachment> _shownAttachments = [];
     private IReadOnlyList<BackendProfile> _shownProfiles = [];
     private BackendModel[] _shownModels = [];
     private string?[] _shownEfforts = [];
     private (string Root, Guid? Session) _shownComposer;
+    private (string Root, Guid? Session) _shownAttachmentScope;
     private CancellationTokenSource? _suggestionsCancellation;
     private CancellationTokenSource? _draftSaveCancellation;
     private Task _draftSave = Task.CompletedTask;
@@ -654,10 +656,11 @@ public sealed partial class MainWindow
                 else
                 {
                     var image = new TurnImage(mime, input);
-                    attachments.Add(new ChatAttachment(name, null, image));
+                    var thumbnail = await Task.Run(() => AttachmentPreview.Encode(input), _lifetime.Token);
+                    attachments.Add(new ChatAttachment(name, null, image) { Thumbnail = thumbnail });
                 }
             }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException or DecoderFallbackException)
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
             {
                 WorkspaceError.Text = UiText.Get("AttachmentReadFailed");
                 WorkspaceError.IsVisible = true;
@@ -669,6 +672,13 @@ public sealed partial class MainWindow
     {
         var scope = ComposerScope;
         var attachments = ComposerAttachments;
+        if (_shownAttachmentScope == scope && _shownAttachments.SequenceEqual(attachments))
+        {
+            return;
+        }
+
+        _shownAttachments = attachments.ToArray();
+        _shownAttachmentScope = scope;
         AttachmentList.Children.Clear();
         AttachmentList.IsVisible = attachments.Count > 0;
         for (var index = 0; index < attachments.Count; index++)
@@ -676,7 +686,16 @@ public sealed partial class MainWindow
             var attachment = attachments[index];
             var text = new TextBlock { Text = attachment.Name, MaxWidth = 180, TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis };
             var icon = new LineIcon { Data = IconGeometry.Close, Width = 12, Height = 12 };
-            var content = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 5, Children = { text, icon } };
+            var content = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 5 };
+            var preview = new AttachmentPreview(attachment.Name, attachment.Thumbnail);
+            if (preview.CreateImage(22) is { } image)
+            {
+                content.Children.Add(image);
+            }
+
+            text.VerticalAlignment = VerticalAlignment.Center;
+            content.Children.Add(text);
+            content.Children.Add(icon);
             var button = new Button { Content = content };
             LineIcon.Label(button, UiText.Format("RemoveAttachment", attachment.Name));
             button.Click += (_, _) =>

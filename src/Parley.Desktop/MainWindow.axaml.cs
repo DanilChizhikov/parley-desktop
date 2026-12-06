@@ -174,6 +174,8 @@ public sealed partial class MainWindow : Window
         if (_previewDirectory is { } preview)
         {
             var folder = Directory.CreateDirectory(Path.Combine(preview, "Example project"));
+            var readme = Path.Combine(folder.FullName, "README.md");
+            await File.WriteAllTextAsync(readme, "# Example project\n\nReview the project before making changes.\n", _lifetime.Token);
             var root = WorkspacePaths.Normalize(folder.FullName);
             var profile = new BackendProfile(BackendKind.Codex);
             var project = new WorkspaceProject(root, profile);
@@ -1158,7 +1160,7 @@ public sealed partial class MainWindow : Window
             ((ChatMessageView)Messages.Children[_shownLines - 1]).Refresh();
         }
 
-        var updates = transcript.ReadUpdatedTools();
+        var updates = transcript.ReadUpdatedRows();
         for (var index = 0; index < updates.Count; index++)
         {
             if (updates[index] < _shownLines - 1)
@@ -1169,10 +1171,12 @@ public sealed partial class MainWindow : Window
 
         var limit = Math.Min(lines.Count, _shownLines + 128);
         var chat = Chat;
+        Action<ChatLine>? handoff = chat is null ? null : cutoff => RunAsync(() => ShowContextHandoffAsync(chat, cutoff));
+        Action<ChatFileLink>? file = chat is null ? null : link => RunAsync(() => OpenChatFileAsync(chat, link));
         for (var index = _shownLines; index < limit; index++)
         {
             var line = lines[index];
-            var view = new ChatMessageView(line, chat is null ? null : cutoff => RunAsync(() => ShowContextHandoffAsync(chat, cutoff)));
+            var view = new ChatMessageView(line, handoff, file);
             Messages.Children.Add(view);
         }
 
@@ -1193,6 +1197,27 @@ public sealed partial class MainWindow : Window
                     RenderTranscript(Chat?.Transcript);
                 }
             }, DispatcherPriority.Background);
+        }
+    }
+
+    private async Task OpenChatFileAsync(ProjectChat source, ChatFileLink link)
+    {
+        if (!ReferenceEquals(source, Chat))
+        {
+            return;
+        }
+
+        try
+        {
+            if (await FilePane.OpenReferenceAsync(link, this))
+            {
+                ProjectPane.SelectedItem = FilesTab;
+            }
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            WorkspaceError.Text = UiText.Get("FileReadFailed");
+            WorkspaceError.IsVisible = true;
         }
     }
 

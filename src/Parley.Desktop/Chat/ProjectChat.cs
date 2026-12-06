@@ -33,6 +33,7 @@ internal sealed class ProjectChat : IAsyncDisposable
     private int _mcpRevision;
     private int _loadedRuntimes;
     private string? _displayPrompt;
+    private IReadOnlyList<AttachmentPreview> _displayAttachments = [];
     private bool _disposing;
     private PermissionMode? _approvedMode;
     private bool _interruptionShown;
@@ -551,6 +552,7 @@ internal sealed class ProjectChat : IAsyncDisposable
         var images = submission.Attachments.Select(attachment => attachment.Image).OfType<TurnImage>().ToArray();
         var request = new TurnRequest(prompt, context, Session.Mode) { ToolPolicy = policy, Execution = Execution, Images = images };
         _displayPrompt = submission.Prompt;
+        _displayAttachments = submission.Attachments.Select(file => new AttachmentPreview(file.Name, file.Thumbnail)).ToArray();
         Transcript.ModelLabel = Session.Profile.Model ?? Session.Profile.DisplayName;
         var finished = await _agent.RunTurnAsync(request, token);
         await _access.EnsureWritableAsync(token);
@@ -661,6 +663,8 @@ internal sealed class ProjectChat : IAsyncDisposable
             if (message is TurnStarted started)
             {
                 Transcript.BeginTurn(started.TurnId, _displayPrompt);
+                Transcript.SetAttachments(started.TurnId, _displayAttachments);
+                _displayAttachments = [];
             }
 
             Transcript.Publish(message);

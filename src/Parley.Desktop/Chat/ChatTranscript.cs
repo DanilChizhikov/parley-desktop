@@ -17,8 +17,9 @@ internal sealed class ChatTranscript
     private readonly System.Text.StringBuilder _reply = new();
     private readonly System.Text.StringBuilder _turnReasoning = new();
     private readonly Dictionary<(Guid Turn, string Id), ChatLine> _tools = [];
-    private readonly HashSet<int> _updatedTools = [];
+    private readonly HashSet<int> _updatedRows = [];
     private readonly Dictionary<ChatLine, int> _toolRows = [];
+    private readonly Dictionary<Guid, int> _userRows = [];
     private ChatLine? _thinking;
     private readonly ChatUsage _usage = new();
 
@@ -32,10 +33,10 @@ internal sealed class ChatTranscript
     internal bool HasIncompleteTurn { get; private set; }
     internal string ModelLabel { get; set; } = string.Empty;
 
-    internal IReadOnlyList<int> ReadUpdatedTools()
+    internal IReadOnlyList<int> ReadUpdatedRows()
     {
-        var result = _updatedTools.ToArray();
-        _updatedTools.Clear();
+        var result = _updatedRows.ToArray();
+        _updatedRows.Clear();
         return result;
     }
 
@@ -63,6 +64,10 @@ internal sealed class ChatTranscript
                 else if (record.Code == "desktop_usage" && record.Text is { } saved)
                 {
                     RestoreUsage(record.TurnId, saved);
+                }
+                else if (record.Code == "desktop_attachments" && record.Text is { } attachments)
+                {
+                    RestoreAttachments(record.TurnId, attachments);
                 }
                 else
                 {
@@ -126,6 +131,12 @@ internal sealed class ChatTranscript
         {
             var detail = JsonSerializer.Serialize(usage);
             result.Add(new SessionRecord("notice", turn) { Code = "desktop_usage", Text = detail });
+        }
+
+        if (_userRows.TryGetValue(turn, out var row) && _lines[row].Attachments is { Count: > 0 } files)
+        {
+            var attachments = JsonSerializer.Serialize(files);
+            result.Add(new SessionRecord("notice", turn) { Code = "desktop_attachments", Text = attachments });
         }
 
         return result;
@@ -199,7 +210,32 @@ internal sealed class ChatTranscript
         {
             _usage.SetModel(turn, ModelLabel);
         }
-        Add("SpeakerUser", prompt);
+        if (prompt is not null)
+        {
+            _userRows[turn] = _lines.Count;
+            var line = new ChatLine("SpeakerUser") { TurnId = turn };
+            line.Content.Append(prompt);
+            _lines.Add(line);
+            _response = _thinking = null;
+        }
+    }
+
+    internal void SetAttachments(Guid turn, IReadOnlyList<AttachmentPreview> attachments)
+    {
+        if (attachments.Count == 0)
+        {
+            return;
+        }
+
+        if (!_userRows.TryGetValue(turn, out var row))
+        {
+            row = _lines.Count;
+            _userRows[turn] = row;
+            _lines.Add(new ChatLine("SpeakerUser") { TurnId = turn });
+        }
+
+        _lines[row].Attachments = attachments;
+        _updatedRows.Add(row);
     }
 
     internal void Publish(SessionEvent message)
@@ -275,7 +311,7 @@ internal sealed class ChatTranscript
         if (call is not null && _tools.TryGetValue((turn, call), out var line))
         {
             line.Decision = outcome;
-            _updatedTools.Add(_toolRows[line]);
+            _updatedRows.Add(_toolRows[line]);
         }
     }
 
@@ -286,6 +322,25 @@ internal sealed class ChatTranscript
             if (JsonSerializer.Deserialize<ChatTokenTurn>(payload) is { } turn && turn.Id == id)
             {
                 _usage.Restore(turn);
+            }
+        }
+        catch (JsonException)
+        {
+        }
+    }
+
+    private void RestoreAttachments(Guid id, string payload)
+    {
+        if (payload.Length > 350_000)
+        {
+            return;
+        }
+
+        try
+        {
+            if (JsonSerializer.Deserialize<AttachmentPreview[]>(payload) is { Length: > 0 and <= 8 } files)
+            {
+                SetAttachments(id, files);
             }
         }
         catch (JsonException)
@@ -394,7 +449,7 @@ internal sealed class ChatTranscript
         }
 
         line.Content.Append(update.Text);
-        _updatedTools.Add(_toolRows[line]);
+        _updatedRows.Add(_toolRows[line]);
         if (update.Finished && !failed && line.Heading is "Plan" && LatestPlan is null)
         {
             LatestPlan = update.Text;
