@@ -1,0 +1,184 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="using:Parley.Desktop.Appearance">
+  <Style Selector="Button, ToggleButton, RepeatButton">
+    <Setter Property="MinHeight" Value="{StaticResource ParleyControlHeight}" />
+    <Setter Property="Padding" Value="10,4" />
+    <Setter Property="CornerRadius" Value="{StaticResource ParleyRadius}" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="FontSize" Value="{StaticResource ParleyTextBody}" />
+    <Setter Property="Background" Value="{DynamicResource ParleySurfaceBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource ParleyTextBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ParleyInputBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Button /template/ ContentPresenter#PART_ContentPresenter, ToggleButton /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Transitions">
+      <Transitions>
+        <BrushTransition Property="Background" Duration="0:0:0.15" />
+        <BrushTransition Property="BorderBrush" Duration="0:0:0.15" />
+        <BrushTransition Property="Foreground" Duration="0:0:0.15" />
+      </Transitions>
+    </Setter>
+  </Style>
+  <Style Selector="Button:pointerover /template/ ContentPresenter#PART_ContentPresenter, ToggleButton:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource ParleyHoverBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ParleyInputBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource ParleyTextBrush}" />
+  </Style>
+  <Style Selector="Button:pressed /template/ ContentPresenter#PART_ContentPresenter, ToggleButton:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource ParleyPressedBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource ParleyTextBrush}" />
+  </Style>
+  <Style Selector="Button:pressed, ToggleButton:pressed">
+    <Setter Property="RenderTransform" Value="none" />
+  </Style>
+  <Style Selector="Button:disabled /template/ ContentPresenter#PART_ContentPresenter, ToggleButton:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{Binding $parent[ContentControl].Background}" />
+    <Setter Property="BorderBrush" Value="{Binding $parent[ContentControl].BorderBrush}" />
+    <Setter Property="Foreground" Value="{Binding $parent[ContentControl].Foreground}" />
+  </Style>
+  <Style Selector="Button:disabled, ToggleButton:disabled">
+    <Setter Property="Opacity" Value="0.45" />
+  </Style>
+  <Style Selector="Button:focus-visible /template/ ContentPresenter#PART_ContentPresenter, ToggleButton:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="BorderBrush" Value="{DynamicResource ParleyFocusBrush}" />
+  </Style>
+  <Style Selector="ToggleButton:checked /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource ParleySelectedBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource ParleyTextBrush}" />
+  </Style>
+
+  <Style Selector="Button.quiet, ToggleButton.quiet">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+  </Style>
+  <Style Selector="Button.quiet:pointerover /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.quiet:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource ParleyHoverBrush}" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+  </Style>
+  <Style Selector="Button.quiet:pressed /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.quiet:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource ParleyPressedBrush}" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+  </Style>
+  <Style Selector="Button.subtle, ToggleButton.subtle">
+    <Setter Property="Foreground" Value="{DynamicResource ParleyMutedBrush}" />
+  </Style>
+  <Style Selector="Button.subtle ui|LineIcon, ToggleButton.subtle ui|LineIcon">
+    <Setter Property="Opacity" Value="0.85" />
+  </Style>
+  <Style Selector="Button.subtle:pointerover ui|LineIcon, ToggleButton.subtle:pointerover ui|LineIcon">
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+  <Style Selector="Button.quiet.selected, ToggleButton.quiet:checked">
+    <Setter Property="Background" Value="{DynamicResource ParleySelectedBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource ParleyTextBrush}" />
+  </Style>
+  <Style Selector="Button.quiet.selected:pointerover /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.quiet:checked /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource ParleySelectedBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource ParleyTextBrush}" />
+  </Style>
+
+  <Style Selector="Button.primary">
+    <Setter Property="Background" Value="{DynamicResource ParleyAccentBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ParleyAccentBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource ParleyAccentTextBrush}" />
+  </Style>
+  <Style Selector="Button.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.primary:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource ParleyAccentHoverBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ParleyAccentHoverBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource ParleyAccentTextBrush}" />
+  </Style>
+  <Style Selector="Button.danger">
+    <Setter Property="Foreground" Value="{DynamicResource ParleyDangerBrush}" />
+  </Style>
+  <Style Selector="Button.danger:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.danger:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource ParleyDangerTintBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource ParleyDangerBrush}" />
+  </Style>
+  <Style Selector="Button.destructive">
+    <Setter Property="Background" Value="{DynamicResource ParleyDangerBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ParleyDangerBrush}" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+  </Style>
+  <Style Selector="Button.destructive:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.destructive:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource ParleyDangerBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ParleyDangerBrush}" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+    <Setter Property="Opacity" Value="0.9" />
+  </Style>
+
+  <Style Selector="Button.icon, ToggleButton.icon">
+    <Setter Property="Width" Value="28" />
+    <Setter Property="Height" Value="28" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.icon.compact, ToggleButton.icon.compact">
+    <Setter Property="Width" Value="24" />
+    <Setter Property="Height" Value="24" />
+    <Setter Property="CornerRadius" Value="{StaticResource ParleyRadiusSmall}" />
+  </Style>
+  <Style Selector="Button.icon.compact ui|LineIcon, ToggleButton.icon.compact ui|LineIcon">
+    <Setter Property="Width" Value="14" />
+    <Setter Property="Height" Value="14" />
+  </Style>
+  <Style Selector="Button.icon.round">
+    <Setter Property="Width" Value="32" />
+    <Setter Property="Height" Value="32" />
+    <Setter Property="CornerRadius" Value="16" />
+  </Style>
+  <Style Selector="Button.pill, ToggleButton.pill">
+    <Setter Property="MinHeight" Value="{StaticResource ParleyPillHeight}" />
+    <Setter Property="Height" Value="{StaticResource ParleyPillHeight}" />
+    <Setter Property="Padding" Value="8,0" />
+    <Setter Property="FontSize" Value="{StaticResource ParleyTextSmall}" />
+  </Style>
+  <Style Selector="Button.small, ToggleButton.small">
+    <Setter Property="MinHeight" Value="24" />
+    <Setter Property="Padding" Value="8,2" />
+    <Setter Property="FontSize" Value="{StaticResource ParleyTextSmall}" />
+    <Setter Property="CornerRadius" Value="{StaticResource ParleyRadiusSmall}" />
+  </Style>
+  <Style Selector="Button.navigation">
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="FontWeight" Value="Normal" />
+  </Style>
+  <Style Selector="Button.link">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="Foreground" Value="{DynamicResource ParleyInfoBrush}" />
+  </Style>
+  <Style Selector="Button.link:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource ParleyInfoBrush}" />
+    <Setter Property="TextElement.FontWeight" Value="Medium" />
+  </Style>
+  <Style Selector="Button.with-icon > StackPanel">
+    <Setter Property="Orientation" Value="Horizontal" />
+    <Setter Property="Spacing" Value="6" />
+  </Style>
+  <Style Selector="Button.transcript-jump">
+    <Setter Property="Background" Value="{DynamicResource ParleyPopoverBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ParleyBorderBrush}" />
+    <Setter Property="CornerRadius" Value="16" />
+    <Setter Property="Width" Value="32" />
+    <Setter Property="Height" Value="32" />
+  </Style>
+
+  <Style Selector="HyperlinkButton">
+    <Setter Property="Foreground" Value="{DynamicResource ParleyInfoBrush}" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="HyperlinkButton:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Foreground" Value="{DynamicResource ParleyInfoBrush}" />
+  </Style>
+</Styles>
