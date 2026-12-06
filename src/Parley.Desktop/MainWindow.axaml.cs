@@ -393,6 +393,7 @@ public sealed partial class MainWindow : Window
         await OpenDraftAsync(project, draft, role);
         ProjectPane.SelectedItem = ChatTab;
         Dispatcher.UIThread.Post(() => PromptInput.Focus());
+        _ = EnsureComposerDataAsync();
     }
 
     private void RestoreSelectedChat(ProjectConfiguration? configuration = null)
@@ -439,6 +440,7 @@ public sealed partial class MainWindow : Window
                 if (!_closing)
                 {
                     RenderChat();
+                    _ = EnsureComposerDataAsync();
                 }
             }
 

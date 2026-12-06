@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 using Avalonia;
 using Avalonia.Automation;
@@ -23,6 +24,8 @@ public sealed partial class MainWindow
     private readonly Dictionary<string, string?> _emptyDrafts = new(WorkspacePaths.Comparer);
     private readonly Dictionary<(string Root, Guid? Session), List<ChatAttachment>> _attachments = [];
     private readonly Dictionary<(BackendKind Kind, Guid Id, string? Endpoint), BackendModelCatalog> _modelCatalogs = [];
+    private readonly HashSet<(BackendKind Kind, Guid Id, string? Endpoint)> _modelLoads = [];
+    private readonly PlanLimitsCache _planLimits = new();
     private readonly List<ChatAttachment> _noAttachments = [];
     private IReadOnlyList<ChatAttachment> _shownAttachments = [];
     private IReadOnlyList<BackendProfile> _shownProfiles = [];
@@ -34,6 +37,7 @@ public sealed partial class MainWindow
     private CancellationTokenSource? _draftSaveCancellation;
     private Task _draftSave = Task.CompletedTask;
     private int _highlightedSuggestion = -1;
+    private bool _limitsRefreshing;
 
     private (string Root, Guid? Session) ComposerScope => (Project?.Root ?? string.Empty, Project?.SelectedSession);
     private IReadOnlyList<ChatAttachment> ComposerAttachments =>
@@ -148,20 +152,12 @@ public sealed partial class MainWindow
                 RunAsync(() => SaveComposerSelectionAsync(profile, ComposerMode));
             }
         };
-        ProviderPicker.DropDownClosed += (_, _) =>
-        {
-            var profile = ComposerProfile;
-            if (!_working && !_modelCatalogs.ContainsKey(CatalogKey(profile)))
-            {
-                RunAsync(RefreshModelsAsync);
-            }
-        };
         ModelPicker.DropDownOpened += (_, _) =>
         {
             var profile = ComposerProfile;
-            if (!_working && !_modelCatalogs.ContainsKey(CatalogKey(profile)))
+            if (!_modelCatalogs.ContainsKey(CatalogKey(profile)))
             {
-                _ = ReadComposerModelsAsync(profile);
+                _ = ReadModelsOnceAsync(profile, reportErrors: true);
             }
         };
         PromptInput.TextChanged += (_, _) =>
@@ -320,6 +316,8 @@ public sealed partial class MainWindow
         {
             await UpdateProjectAsync(project.Root, value => value with { DraftProfile = profile, DraftMode = mode });
         }
+
+        _ = EnsureComposerDataAsync();
     }
 
     private async Task SaveApprovedModeAsync(ProjectChat chat, PermissionMode mode)
@@ -430,10 +428,10 @@ public sealed partial class MainWindow
 
     private async Task RefreshModelsAsync()
     {
-        await ReadComposerModelsAsync(ComposerProfile);
+        await ReadComposerModelsAsync(ComposerProfile, reportErrors: true);
     }
 
-    private async Task ReadComposerModelsAsync(BackendProfile profile)
+    private async Task ReadComposerModelsAsync(BackendProfile profile, bool reportErrors)
     {
         if (Project is not { } project)
         {
@@ -452,7 +450,7 @@ public sealed partial class MainWindow
                 RenderChat();
             }
 
-            if (Chat is { } chat && chat.Session.Profile.SameAccount(profile))
+            if (Chat is { } chat && ComposerProfile.SameAccount(profile) && SupportsPlanLimits(profile))
             {
                 await RefreshPlanLimitsAsync(chat, timeout.Token);
             }
@@ -460,7 +458,8 @@ public sealed partial class MainWindow
         catch (Exception error) when (error is IOException or HttpRequestException or AgentBackendException or
             System.Text.Json.JsonException or InvalidOperationException or KeyNotFoundException or OperationCanceledException)
         {
-            if (!_closing && ComposerProfile.SameAccount(profile))
+            Trace.TraceWarning($"Parley Desktop model catalog failed: {error.Message}");
+            if (reportErrors && !_closing && ComposerProfile.SameAccount(profile))
             {
                 WorkspaceError.Text = UiText.Get("ModelCatalogUnavailable");
                 WorkspaceError.IsVisible = true;
@@ -469,6 +468,69 @@ public sealed partial class MainWindow
     }
 
     private static (BackendKind, Guid, string?) CatalogKey(BackendProfile profile) => (profile.Kind, profile.Id, profile.Endpoint);
+
+    private static bool SupportsPlanLimits(BackendProfile profile) => profile.Kind is BackendKind.Claude or BackendKind.Codex;
+
+    private async Task EnsureComposerDataAsync()
+    {
+        if (_closing || Project is null)
+        {
+            return;
+        }
+
+        var profile = ComposerProfile;
+        var chat = Chat;
+        if (chat is not null && chat.Transcript.Usage.Limits is null && _planLimits.Find(profile) is { } cached)
+        {
+            chat.Transcript.Usage.Limits = cached;
+            RenderUsageStatus(chat.Transcript.Usage);
+        }
+
+        if (!_modelCatalogs.ContainsKey(CatalogKey(profile)))
+        {
+            await ReadModelsOnceAsync(profile, reportErrors: false);
+            return;
+        }
+
+        if (chat is null || _limitsRefreshing || !SupportsPlanLimits(profile) || _planLimits.IsFresh(profile, DateTimeOffset.UtcNow))
+        {
+            return;
+        }
+
+        _limitsRefreshing = true;
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(12));
+        try
+        {
+            await RefreshPlanLimitsAsync(chat, timeout.Token);
+        }
+        catch (Exception error)
+        {
+            Trace.TraceWarning($"Parley Desktop limits refresh failed: {error.Message}");
+        }
+        finally
+        {
+            _limitsRefreshing = false;
+        }
+    }
+
+    private async Task ReadModelsOnceAsync(BackendProfile profile, bool reportErrors)
+    {
+        var key = CatalogKey(profile);
+        if (!_modelLoads.Add(key))
+        {
+            return;
+        }
+
+        try
+        {
+            await ReadComposerModelsAsync(profile, reportErrors);
+        }
+        finally
+        {
+            _modelLoads.Remove(key);
+        }
+    }
 
     private Task EditModelAsync()
     {

@@ -707,9 +707,11 @@ public sealed partial class MainWindow
 
     private async Task RefreshPlanLimitsAsync(ProjectChat chat, CancellationToken token)
     {
-        var profile = chat.Session.Profile;
+        var profile = chat.Session.NextProfile ?? chat.Session.Profile;
         var limits = await _backend.ReadLimitsAsync(profile, chat.WorkingDirectory, token);
-        if (!chat.Session.Profile.SameAccount(profile))
+        _planLimits.Remember(profile, limits, DateTimeOffset.UtcNow);
+        var current = chat.Session.NextProfile ?? chat.Session.Profile;
+        if (!current.SameAccount(profile))
         {
             return;
         }
