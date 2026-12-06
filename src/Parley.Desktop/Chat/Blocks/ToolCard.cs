@@ -25,6 +25,7 @@ internal sealed class ToolCard : Border, ITranscriptBlock
     private readonly ToggleButton _header = new();
 
     private bool _expanded;
+    private bool _toggled;
     private int _revision = -1;
     private int _bodyRevision = -1;
     private ToolRunStatus _shownStatus;
@@ -36,7 +37,7 @@ internal sealed class ToolCard : Border, ITranscriptBlock
         _call = line.Tool!;
         _context = context;
         _kind = ToolClassifier.Classify(_call.Name);
-        _expanded = ToolClassifier.ExpandedByDefault(_kind, _call.Status == ToolRunStatus.Failed);
+        _expanded = _call.Status != ToolRunStatus.Running && ToolClassifier.ExpandedByDefault(_kind, _call.Status == ToolRunStatus.Failed);
         _name.Text = ToolClassifier.DisplayName(_call.Name);
         _summary.Classes.Add("muted");
         _summary.Classes.Add("small");
@@ -71,7 +72,8 @@ internal sealed class ToolCard : Border, ITranscriptBlock
             return;
         }
 
-        if (statusChanged && _call.Status == ToolRunStatus.Failed && !_expanded)
+        if (statusChanged && !_toggled && _shownStatus == ToolRunStatus.Running &&
+            ToolClassifier.ExpandedByDefault(_kind, _call.Status == ToolRunStatus.Failed))
         {
             _expanded = true;
         }
@@ -94,6 +96,7 @@ internal sealed class ToolCard : Border, ITranscriptBlock
     private void Toggle()
     {
         _expanded = !_expanded;
+        _toggled = true;
         RenderBody();
         if (_expanded)
         {

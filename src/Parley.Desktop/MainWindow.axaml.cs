@@ -481,6 +481,8 @@ public sealed partial class MainWindow : Window
             chat.RestoreDraft = submission => RecoverComposerDraft(chat, submission);
             chat.ReadProjectInstructions = () => _workspace.Find(root)?.Instructions;
             chat.RunDelegations = RunDelegationsAsync;
+            chat.ReadAllowRules = () => _workspace.Find(root)?.AllowRules ?? [];
+            chat.ReadMaxDelegationHops = () => Math.Clamp(_workspace.Preferences.MaxDelegationHops, 1, 12);
             return chat;
         }
         catch
@@ -1142,15 +1144,21 @@ public sealed partial class MainWindow : Window
             if (!ReferenceEquals(approval, _shownApproval))
             {
                 Interaction.Children.Clear();
-                var panel = new ApprovalPanel(approval, chat.WorktreeAvailable);
-                Interaction.Children.Add(panel);
+                var context = RequestContextFor(chat);
+                var (card, tone) = Parley.Desktop.Chat.Cards.RequestCards.Create(approval, context);
+                Interaction.Children.Add(card);
+                InteractionCard.Classes.Set("attention", tone == "attention");
+                InteractionCard.Classes.Set("plan", tone == "plan");
                 _shownApproval = approval;
+                Motion.EnterFromBelow(InteractionCard);
             }
 
             return;
         }
 
         Interaction.Children.Clear();
+        InteractionCard.Classes.Set("attention", false);
+        InteractionCard.Classes.Set("plan", false);
         _shownApproval = null;
         InteractionCard.IsVisible = !chat.CanSend;
         if (chat.CanSend)
@@ -1176,6 +1184,25 @@ public sealed partial class MainWindow : Window
         }
 
         Interaction.Children.Add(actions);
+    }
+
+    private Parley.Desktop.Chat.Cards.RequestCardContext RequestContextFor(ProjectChat chat)
+    {
+        var root = chat.Root;
+        return new Parley.Desktop.Chat.Cards.RequestCardContext(chat.WorkingDirectory, chat.WorktreeAvailable)
+        {
+            AlwaysAllow = rule => UpdateProjectAsync(root, project => project with
+            {
+                AllowRules = project.AllowRules.Contains(rule) ? project.AllowRules : [.. project.AllowRules, rule]
+            }),
+            ConfirmBypass = async () =>
+            {
+                var title = UiText.Get("ModeBypassPermissions");
+                var message = UiText.Get("BypassPermissionsConfirmation");
+                return await ChoiceDialog.ShowDangerAsync(this, (title, message), UiText.Get("Approve"), UiText.Get("CancelAction")) == 0;
+            },
+            OpenFile = link => RunAsync(() => OpenChatFileAsync(chat, link))
+        };
     }
 
     private void RenderTranscript(ChatTranscript? transcript)
@@ -1245,14 +1272,14 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private Chat.Blocks.TranscriptContext TranscriptContextFor(ProjectChat? chat)
+    private Parley.Desktop.Chat.Blocks.TranscriptContext TranscriptContextFor(ProjectChat? chat)
     {
         if (chat is null)
         {
-            return new Chat.Blocks.TranscriptContext(null);
+            return new Parley.Desktop.Chat.Blocks.TranscriptContext(null);
         }
 
-        return new Chat.Blocks.TranscriptContext(chat.WorkingDirectory)
+        return new Parley.Desktop.Chat.Blocks.TranscriptContext(chat.WorkingDirectory)
         {
             Handoff = cutoff => RunAsync(() => ShowContextHandoffAsync(chat, cutoff)),
             OpenFile = link => RunAsync(() => OpenChatFileAsync(chat, link))

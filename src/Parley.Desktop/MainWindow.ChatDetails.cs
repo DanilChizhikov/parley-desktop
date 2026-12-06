@@ -47,7 +47,7 @@ public sealed partial class MainWindow
         CloseDetailsButton.Click += (_, _) => SetChatDetailsOpen(false);
         UsageStatusButton.Click += (_, _) => ShowDetails(ChatDetailsSection.Usage);
         ChatDetailsSearch.TextChanged += (_, _) => RenderChatDetails(Chat, force: true);
-        SizeChanged += (_, args) => InteractionScroll.MaxHeight = Math.Clamp(args.NewSize.Height * 0.36, 160, 380);
+        SizeChanged += (_, args) => InteractionScroll.MaxHeight = Math.Clamp(args.NewSize.Height * 0.55, 220, 620);
     }
 
     private void ShowDetails(ChatDetailsSection section)
