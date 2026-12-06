@@ -486,7 +486,7 @@ public sealed partial class MainWindow
 
     private void ShowUpdates()
     {
-        var button = new Button { Content = UpdateButton.Content };
+        var button = new Button { Content = UpdateButtonLabel.Text };
         button.Click += (_, _) => RestartForUpdate();
         var status = new TextBlock { Text = UiText.Get("UpdatesCurrent") };
         button.IsVisible = _preparedUpdate is not null;

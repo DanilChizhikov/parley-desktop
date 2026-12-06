@@ -5,4 +5,5 @@
   <StyleInclude Source="avares://Parley.Desktop/Appearance/Styles/Inputs.axaml" />
   <StyleInclude Source="avares://Parley.Desktop/Appearance/Styles/Overlays.axaml" />
   <StyleInclude Source="avares://Parley.Desktop/Appearance/Styles/Surfaces.axaml" />
+  <StyleInclude Source="avares://Parley.Desktop/Appearance/Styles/Shell.axaml" />
 </Styles>

@@ -97,8 +97,8 @@ public sealed partial class MainWindow
         ManualModelItem.Click += (_, _) => RunAsync(EditModelAsync);
         AttachButton.Click += (_, _) => RunAsync(PickAttachmentsAsync);
         ManualModelInput.PlaceholderText = UiText.Get("ChooseModel");
-        SaveManualModelButton.Content = UiText.Get("Save");
-        CloseManualModelButton.Content = UiText.Get("CancelAction");
+        LineIcon.Label(SaveManualModelButton, UiText.Get("Save"));
+        LineIcon.Label(CloseManualModelButton, UiText.Get("CancelAction"));
         CloseManualModelButton.Click += (_, _) => CloseManualModel();
         SaveManualModelButton.Click += (_, _) => RunAsync(SaveManualModelAsync);
         ManualModelInput.KeyDown += (_, args) =>

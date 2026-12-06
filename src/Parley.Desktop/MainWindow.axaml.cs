@@ -117,11 +117,8 @@ public sealed partial class MainWindow : Window
         BindSettings();
         BindComposer();
         BindChatDetails();
-        DelegationBarButton.Click += (_, _) =>
-        {
-            DetailsSectionPicker.SelectedIndex = Array.IndexOf(DetailsSections, ChatDetailsSection.Agents);
-            SetChatDetailsOpen(true);
-        };
+        DelegationBarButton.Click += (_, _) => ShowDetails(ChatDetailsSection.Agents);
+        BindShell();
         BindPreview();
         ProjectPane.SelectionChanged += (_, args) =>
         {
@@ -157,7 +154,7 @@ public sealed partial class MainWindow : Window
         var projectActions = UiText.Get("ProjectActions");
         LineIcon.Label(ProjectActionsButton, projectActions);
         SettingsButton.Header = UiText.Get("BackendSettings");
-        PreferencesButton.Content = UiText.Get("Preferences");
+        PreferencesLabel.Text = UiText.Get("Preferences");
         ConfigurationButton.Header = UiText.Get("ProjectConfiguration");
         var newChat = UiText.Get("NewChat");
         LineIcon.Label(NewChatButton, newChat);
@@ -167,10 +164,10 @@ public sealed partial class MainWindow : Window
         FilesTab.Header = UiText.Get("FilesTab");
         EmptyState.Text = UiText.Get("EmptyWorkspace");
         EmptyChat.Text = UiText.Get("EmptyProject");
-        OpenWorktreeButton.Content = UiText.Get("OpenFolder");
-        ReviewWorktreeButton.Content = UiText.Get("ReviewWorktree");
+        LineIcon.Label(OpenWorktreeButton, UiText.Get("OpenFolder"));
+        LineIcon.Label(ReviewWorktreeButton, UiText.Get("ReviewWorktree"));
         AutoMergeLabel.Text = UiText.Get("AutoMergeLabel");
-        RemoveWorktreeButton.Content = UiText.Get("RemoveWorktree");
+        LineIcon.Label(RemoveWorktreeButton, UiText.Get("RemoveWorktree"));
         LineIcon.Label(SendButton, UiText.Get("Send"));
         LineIcon.Label(JumpToLatestButton, UiText.Get("JumpToLatest"));
         LineIcon.Label(CancelTurnButton, UiText.Get("StopTask"));
@@ -197,6 +194,12 @@ public sealed partial class MainWindow : Window
             _workspace = await _store.UpdateAsync(state => state.Put(project) with { SelectedProject = root }, _lifetime.Token);
             await ReloadRolesAsync();
             RenderWorkspace();
+            if (StartScenario != PreviewScenario.None)
+            {
+                var scenario = StartScenario;
+                Dispatcher.UIThread.Post(() => RunAsync(() => LaunchPreviewScenarioAsync(scenario)), DispatcherPriority.Background);
+            }
+
             return;
         }
 
@@ -220,8 +223,7 @@ public sealed partial class MainWindow : Window
             _preparedUpdate = await Task.Run(() => _updates.DownloadAsync(token), token);
             if (!_closing && _preparedUpdate is { } update)
             {
-                UpdateButton.Content = UiText.Format("RestartForUpdate", update.Version);
-                UpdateButton.IsVisible = true;
+                ShowUpdateAvailable(update.Version.ToString());
                 UpdateRestartAvailability();
                 if (SettingsView.IsVisible && SettingsSectionHeading.Text == UiText.Get("SettingsUpdates"))
                 {
@@ -249,8 +251,12 @@ public sealed partial class MainWindow : Window
         Close();
     }
 
-    private void UpdateRestartAvailability() =>
-        UpdateButton.IsEnabled = UpdateButton.IsVisible && !_working && !_chats.Values.Any(chat => chat.IsRunning);
+    private void UpdateRestartAvailability()
+    {
+        var available = UpdateButton.IsVisible && !_working && !_chats.Values.Any(chat => chat.IsRunning);
+        UpdateButton.IsEnabled = available;
+        RestartToUpdateItem.IsEnabled = available;
+    }
 
     private async Task AddProjectAsync()
     {
@@ -619,7 +625,7 @@ public sealed partial class MainWindow : Window
             CloseSettings();
             args.Handled = true;
         }
-        else if (args.Key == Key.Escape && ChatDetailsLayout.IsPaneOpen && WorkspaceView.IsVisible)
+        else if (args.Key == Key.Escape && SidePanel.IsVisible && WorkspaceView.IsVisible)
         {
             SetChatDetailsOpen(false);
             args.Handled = true;
@@ -1041,13 +1047,14 @@ public sealed partial class MainWindow : Window
         {
             ProjectTitle.Text = project?.Name;
             ProjectLocation.Text = project?.Root;
-            ToolTip.SetTip(ProjectLocation, project?.Root);
+            ToolTip.SetTip(ProjectTitle, project?.Root);
             ProjectHeader.IsVisible = project is not null;
+            ChatHeaderActions.IsVisible = ReferenceEquals(ProjectPane.SelectedItem, ChatTab);
             EmptyWorkspacePane.IsVisible = project is null;
             EmptyChatPane.IsVisible = chat is null || chat.Transcript.Lines.Count == 0 && !chat.IsRunning;
             ProjectPane.IsVisible = project is not null;
             ChatPane.IsVisible = project is not null && !IsOpeningChat;
-            WorktreeBar.IsVisible = chat is not null;
+            WorktreeBar.IsVisible = chat is { HasWorktree: true };
             var fileRoot = chat is { HasWorktree: true, WorktreeAvailable: false } ? null
                 : chat?.WorkingDirectory ?? project?.Root;
             var visibleRoot = IsOpeningChat ? null : fileRoot;
@@ -1067,6 +1074,7 @@ public sealed partial class MainWindow : Window
             UpdateNewChatActions();
             EmptyChat.Text = UiText.Get(IsOpeningChat ? "LoadingChat" : "ChatLanding");
             RenderSessionTabs(project);
+            RenderStatusBar(project, chat);
             RenderComposer(project, chat);
             RenderDelegationBar(chat);
             RenderChatDetails(chat);

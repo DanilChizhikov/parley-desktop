@@ -20,7 +20,7 @@ public sealed partial class MainWindow
     private static readonly ChatDetailsSection[] DetailsSections =
     [
         ChatDetailsSection.Todos, ChatDetailsSection.Plan, ChatDetailsSection.Tasks, ChatDetailsSection.Agents,
-        ChatDetailsSection.Mcp, ChatDetailsSection.Skills, ChatDetailsSection.Usage, ChatDetailsSection.Presets
+        ChatDetailsSection.Mcp, ChatDetailsSection.Skills, ChatDetailsSection.Usage
     ];
 
     private (Guid Id, ChatDetailsSection Section, string State)? _renderedDetails;
@@ -31,44 +31,56 @@ public sealed partial class MainWindow
     {
         LineIcon.Label(ChatDetailsButton, UiText.Get("ChatDetails"));
         LineIcon.Label(CloseDetailsButton, UiText.Get("CloseDetails"));
-        DetailsSectionPicker.ItemsSource = DetailsSections.Select(section => UiText.Get("Details" + section)).ToArray();
-        DetailsSectionPicker.SelectedIndex = 0;
+        DetailsTabs.SetSections(DetailsSections);
+        DetailsTabs.SectionSelected += _ =>
+        {
+            ChatDetailsSearch.Text = null;
+            RenderChatDetails(Chat, force: true);
+            Motion.FadeIn(ChatDetailsContent);
+        };
         ChatDetailsSearch.PlaceholderText = UiText.Get("FilterItems");
         ChatDetailsButton.Click += (_, _) =>
         {
             ProjectPane.SelectedItem = ChatTab;
-            SetChatDetailsOpen(!ChatDetailsLayout.IsPaneOpen);
+            SetChatDetailsOpen(!SidePanel.IsVisible);
         };
         CloseDetailsButton.Click += (_, _) => SetChatDetailsOpen(false);
-        UsageStatusButton.Click += (_, _) =>
-        {
-            DetailsSectionPicker.SelectedIndex = Array.IndexOf(DetailsSections, ChatDetailsSection.Usage);
-            SetChatDetailsOpen(true);
-        };
-        DetailsSectionPicker.SelectionChanged += (_, _) => RenderChatDetails(Chat, force: true);
+        UsageStatusButton.Click += (_, _) => ShowDetails(ChatDetailsSection.Usage);
         ChatDetailsSearch.TextChanged += (_, _) => RenderChatDetails(Chat, force: true);
-        SizeChanged += (_, args) =>
-        {
-            ChatDetailsLayout.DisplayMode = args.NewSize.Width < 1000 ? SplitViewDisplayMode.Overlay : SplitViewDisplayMode.Inline;
-            InteractionScroll.MaxHeight = Math.Clamp(args.NewSize.Height * 0.36, 160, 380);
-        };
+        SizeChanged += (_, args) => InteractionScroll.MaxHeight = Math.Clamp(args.NewSize.Height * 0.36, 160, 380);
+    }
+
+    private void ShowDetails(ChatDetailsSection section)
+    {
+        DetailsTabs.Select(section, notify: false);
+        ChatDetailsSearch.Text = null;
+        SetChatDetailsOpen(true);
     }
 
     private void SetChatDetailsOpen(bool open)
     {
-        ChatDetailsLayout.IsPaneOpen = open;
+        var opening = open && !SidePanel.IsVisible;
+        SidePanel.IsVisible = open;
+        SidePanelSplitter.IsVisible = open;
         ChatDetailsButton.Classes.Set("selected", open);
         RenderChatDetails(Chat, force: true);
+        if (opening)
+        {
+            Motion.EnterFromRight(SidePanel);
+        }
     }
 
     private void RenderChatDetails(ProjectChat? chat, bool force = false)
     {
-        if (!ChatDetailsLayout.IsPaneOpen || DetailsSectionPicker.SelectedIndex < 0)
+        UpdateDetailCounts(chat);
+        if (!SidePanel.IsVisible)
         {
             return;
         }
 
-        var section = DetailsSections[DetailsSectionPicker.SelectedIndex];
+        var section = DetailsTabs.Selected;
+        DetailsTitle.Text = UiText.Get("Details" + section);
+        DetailsActions.Children.Clear();
         ChatDetailsSearch.IsVisible = section is ChatDetailsSection.Mcp or ChatDetailsSection.Skills;
         if (chat is null)
         {
@@ -92,7 +104,7 @@ public sealed partial class MainWindow
                 "|" + string.Join(',', options.DisabledSkills) + "|" + string.Join(',', options.AutoSkills) +
                 "|" + string.Join(',', chat.Session.PendingAutoSkills?.Select(skill => skill.Id) ?? []),
             ChatDetailsSection.Usage => $"{transcript.Usage.Input}:{transcript.Usage.Output}:{transcript.Usage.Context}:{transcript.Usage.Limits}:{transcript.Usage.Reasoning}:{transcript.Usage.CacheRead}:{transcript.Usage.CacheWrite}:{transcript.Usage.ToolRevision}",
-            _ => string.Join(',', _workspace.ChatPresets.Keys) + "|" + PresetMatching(options) + "|" + _workspace.DefaultPreset
+            _ => string.Empty
         };
         var signature = (chat.Session.Id, section, state ?? string.Empty);
         if (!force && _renderedDetails == signature)
@@ -142,9 +154,6 @@ public sealed partial class MainWindow
                 break;
             case ChatDetailsSection.Usage:
                 RenderUsage(transcript.Usage);
-                break;
-            case ChatDetailsSection.Presets:
-                RenderPresets(chat, options);
                 break;
         }
 
@@ -607,144 +616,6 @@ public sealed partial class MainWindow
             output.SetLength(output.Position);
         }
     }
-
-    private void RenderPresets(ProjectChat chat, ChatOptions options)
-    {
-        var controls = ChatDetailsContent.Children;
-        var names = _workspace.ChatPresets.Keys.Order(StringComparer.CurrentCultureIgnoreCase).ToArray();
-        var picker = new ComboBox { ItemsSource = names, HorizontalAlignment = HorizontalAlignment.Stretch };
-        var input = new TextBox { PlaceholderText = UiText.Get("PresetName") };
-        var applied = PresetMatching(options);
-        picker.SelectedItem = applied ?? _workspace.DefaultPreset ?? names.FirstOrDefault();
-        picker.PlaceholderText = UiText.Get("DetailsPresets");
-        var activeLabel = applied is null ? UiText.Get("PresetCustom") : UiText.Format("PresetActive", applied);
-        var defaultLabel = _workspace.DefaultPreset is { } current
-            ? UiText.Format("PresetDefaultActive", current) : UiText.Get("PresetNoDefault");
-        controls.Add(DetailLabel(activeLabel));
-        controls.Add(DetailLabel(defaultLabel));
-        controls.Add(picker);
-        controls.Add(input);
-        var errorLabel = DetailLabel(string.Empty);
-        errorLabel.Classes.Add("danger");
-        errorLabel.IsVisible = false;
-        controls.Add(errorLabel);
-
-        void Report(string key)
-        {
-            errorLabel.Text = UiText.Get(key);
-            errorLabel.IsVisible = true;
-        }
-
-        string? ReadName()
-        {
-            if (input.Text?.Trim() is not { Length: > 0 and <= 80 } name)
-            {
-                Report("PresetNameRequired");
-                return null;
-            }
-
-            if (_workspace.ChatPresets.ContainsKey(name))
-            {
-                Report("PresetNameInUse");
-                return null;
-            }
-
-            return name;
-        }
-
-        async Task SaveAsync(Func<WorkspaceState, WorkspaceState> change)
-        {
-            _workspace = await _store.UpdateAsync(change, _lifetime.Token);
-            RenderChatDetails(chat, force: true);
-        }
-
-        var save = DetailButton("SavePreset", () => RunAsync(async () =>
-        {
-            if (ReadName() is { } name)
-            {
-                await SaveAsync(state =>
-                {
-                    var presets = new Dictionary<string, ChatOptions>(state.ChatPresets);
-                    presets.Add(name, chat.Session.Options);
-                    return state with { ChatPresets = presets };
-                });
-            }
-        }));
-        save.Classes.Add("primary");
-        controls.Add(save);
-        var apply = DetailButton("ApplyPreset", () => RunAsync(async () =>
-        {
-            if (picker.SelectedItem is string name && _workspace.ChatPresets.TryGetValue(name, out var preset))
-            {
-                await UpdateOptionsAsync(chat, preset, AutoSkillQueue.FromOptions(preset));
-            }
-        }));
-        var update = DetailButton("UpdatePreset", () => RunAsync(async () =>
-        {
-            if (picker.SelectedItem is string name)
-            {
-                await SaveAsync(state =>
-                {
-                    var presets = new Dictionary<string, ChatOptions>(state.ChatPresets) { [name] = chat.Session.Options };
-                    return state with { ChatPresets = presets };
-                });
-            }
-        }));
-        var rename = DetailButton("RenamePreset", () => RunAsync(async () =>
-        {
-            if (picker.SelectedItem is string name && ReadName() is { } updated)
-            {
-                await SaveAsync(state =>
-                {
-                    var presets = new Dictionary<string, ChatOptions>(state.ChatPresets);
-                    if (!presets.Remove(name, out var preset))
-                    {
-                        return state;
-                    }
-
-                    presets.Add(updated, preset);
-                    return state with { ChatPresets = presets, DefaultPreset = state.DefaultPreset == name ? updated : state.DefaultPreset };
-                });
-            }
-        }));
-        var useByDefault = DetailButton("DefaultPreset", () => RunAsync(async () =>
-        {
-            if (picker.SelectedItem is string name)
-            {
-                await SaveAsync(state => state with { DefaultPreset = state.DefaultPreset == name ? null : name });
-            }
-        }));
-        var delete = DetailButton("DeletePreset", () => RunAsync(async () =>
-        {
-            if (picker.SelectedItem is string name)
-            {
-                await SaveAsync(state =>
-                {
-                    var presets = new Dictionary<string, ChatOptions>(state.ChatPresets);
-                    presets.Remove(name);
-                    return state with { ChatPresets = presets, DefaultPreset = state.DefaultPreset == name ? null : state.DefaultPreset };
-                });
-            }
-        }));
-        delete.Classes.Add("danger");
-        var actions = new WrapPanel { ItemSpacing = 4, LineSpacing = 4, Children = { apply, update, rename, useByDefault, delete } };
-        controls.Add(actions);
-
-        void UpdateActions()
-        {
-            var selected = picker.SelectedItem as string;
-            var available = selected is not null;
-            apply.IsEnabled = available && chat.IsWritable;
-            update.IsEnabled = rename.IsEnabled = delete.IsEnabled = useByDefault.IsEnabled = available;
-            useByDefault.Content = UiText.Get(available && selected == _workspace.DefaultPreset ? "ClearDefaultPreset" : "DefaultPreset");
-        }
-
-        picker.SelectionChanged += (_, _) => UpdateActions();
-        UpdateActions();
-    }
-
-    private string? PresetMatching(ChatOptions options) =>
-        _workspace.ChatPresets.FirstOrDefault(preset => options.Matches(preset.Value)).Key;
 
     private void RenderAgents(ProjectChat chat)
     {

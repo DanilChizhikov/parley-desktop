@@ -367,8 +367,8 @@
   <data name="ApplyPreset" xml:space="preserve"><value>Apply</value></data>
   <data name="DefaultPreset" xml:space="preserve"><value>Use for new chats</value></data>
   <data name="ClearDefaultPreset" xml:space="preserve"><value>Clear default</value></data>
-  <data name="UpdatePreset" xml:space="preserve"><value>Update from chat</value></data>
-  <data name="RenamePreset" xml:space="preserve"><value>Rename</value></data>
+  <data name="UpdatePreset" xml:space="preserve"><value>Update preset</value></data>
+  <data name="RenamePreset" xml:space="preserve"><value>Rename preset</value></data>
   <data name="PresetActive" xml:space="preserve"><value>Current preset · {0}</value></data>
   <data name="PresetCustom" xml:space="preserve"><value>Custom chat setup</value></data>
   <data name="PresetDefaultActive" xml:space="preserve"><value>New chats · {0}</value></data>
@@ -509,4 +509,49 @@
   <data name="AnthropicProfile" xml:space="preserve"><value>Anthropic profile name</value></data>
   <data name="MissingProfileField" xml:space="preserve"><value>Enter {0}.</value></data>
   <data name="OptionalModel" xml:space="preserve"><value>Default model ID (optional)</value></data>
+  <data name="WindowMinimize" xml:space="preserve"><value>Minimize</value></data>
+  <data name="WindowMaximize" xml:space="preserve"><value>Maximize</value></data>
+  <data name="WindowRestore" xml:space="preserve"><value>Restore</value></data>
+  <data name="WindowClose" xml:space="preserve"><value>Close</value></data>
+  <data name="Dismiss" xml:space="preserve"><value>Dismiss</value></data>
+  <data name="StatusBarReady" xml:space="preserve"><value>Ready</value></data>
+  <data name="StatusBarWorking" xml:space="preserve"><value>Working…</value></data>
+  <data name="StatusBarStarting" xml:space="preserve"><value>Starting…</value></data>
+  <data name="StatusBarWaiting" xml:space="preserve"><value>Waiting for you</value></data>
+  <data name="StatusBarAttention" xml:space="preserve"><value>Needs attention</value></data>
+  <data name="StatusBarNoChat" xml:space="preserve"><value>No chat open</value></data>
+  <data name="StatusBarContext" xml:space="preserve"><value>Context {0}% left · {1} / {2}</value></data>
+  <data name="StatusBarContextUnknown" xml:space="preserve"><value>Context —</value></data>
+  <data name="CollapseSidebar" xml:space="preserve"><value>Hide sidebar</value></data>
+  <data name="ExpandSidebar" xml:space="preserve"><value>Show sidebar</value></data>
+  <data name="EmptyWorkspaceHint" xml:space="preserve"><value>Add a project folder to start chatting with an agent about its code.</value></data>
+  <data name="EmptyChatHint" xml:space="preserve"><value>Ask about your project or request changes. The agent works in this folder.</value></data>
+  <data name="WhatsNew" xml:space="preserve"><value>What's new</value></data>
+  <data name="RestartToUpdate" xml:space="preserve"><value>Restart to update</value></data>
+  <data name="UpdateAvailable" xml:space="preserve"><value>Update available</value></data>
+  <data name="UpdateAvailableVersion" xml:space="preserve"><value>Parley {0} is ready to install.</value></data>
+  <data name="TipMention" xml:space="preserve"><value>mention a file in the project</value></data>
+  <data name="TipCommands" xml:space="preserve"><value>run a command or skill</value></data>
+  <data name="TipPalette" xml:space="preserve"><value>search chats and commands</value></data>
+  <data name="TipNewLine" xml:space="preserve"><value>insert a new line</value></data>
+  <data name="McpShort" xml:space="preserve"><value>MCP</value></data>
+  <data name="SkillsShort" xml:space="preserve"><value>Skills</value></data>
+  <data name="ToastNeedsInput" xml:space="preserve"><value>Parley needs your input</value></data>
+  <data name="ToastReplyReady" xml:space="preserve"><value>Reply ready: {0}</value></data>
+  <data name="ToastChatFailed" xml:space="preserve"><value>A chat stopped with an error</value></data>
+  <data name="ToastContextPrepared" xml:space="preserve"><value>Context prepared. Review it and press Send.</value></data>
+  <data name="OpenChat" xml:space="preserve"><value>Open</value></data>
+  <data name="SendContextToNewTab" xml:space="preserve"><value>Send context to new tab</value></data>
+  <data name="HandoffLastMessages" xml:space="preserve"><value>Last {0} messages</value></data>
+  <data name="SummarizeAndSend" xml:space="preserve"><value>Summarize and send…</value></data>
+  <data name="CloseTab" xml:space="preserve"><value>Close tab</value></data>
+  <data name="PresetShort" xml:space="preserve"><value>Preset</value></data>
+  <data name="NoPresets" xml:space="preserve"><value>No presets yet</value></data>
+  <data name="SaveChatAsPreset" xml:space="preserve"><value>Save chat as preset…</value></data>
+  <data name="UpdatePresetFromChat" xml:space="preserve"><value>Update from chat</value></data>
+  <data name="DefaultForNewChats" xml:space="preserve"><value>Default for new chats</value></data>
+  <data name="PresetNone" xml:space="preserve"><value>None</value></data>
+  <data name="PresetApplied" xml:space="preserve"><value>Preset “{0}” applied</value></data>
+  <data name="UpdatePresetConfirmation" xml:space="preserve"><value>Replace the preset “{0}” with this chat's skills, MCP servers and auto-run skills?</value></data>
+  <data name="DeletePresetConfirmation" xml:space="preserve"><value>Delete the preset “{0}”? Chats that used it keep their settings.</value></data>
 </root>
