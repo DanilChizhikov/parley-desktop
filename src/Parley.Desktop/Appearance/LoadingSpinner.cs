@@ -5,10 +5,10 @@ using Avalonia.Threading;
 
 namespace Parley.Desktop.Appearance;
 
-public sealed class Spinner : Control
+public sealed class LoadingSpinner : Control
 {
     public static readonly StyledProperty<IBrush?> ForegroundProperty =
-        AvaloniaProperty.Register<Spinner, IBrush?>(nameof(Foreground));
+        AvaloniaProperty.Register<LoadingSpinner, IBrush?>(nameof(Foreground));
 
     private static readonly TimeSpan Revolution = TimeSpan.FromMilliseconds(900);
 
@@ -21,9 +21,9 @@ public sealed class Spinner : Control
     private DispatcherTimer? _timer;
     private DateTime _started;
 
-    static Spinner()
+    static LoadingSpinner()
     {
-        AffectsRender<Spinner>(ForegroundProperty);
+        AffectsRender<LoadingSpinner>(ForegroundProperty);
     }
 
     public override void Render(DrawingContext context)
