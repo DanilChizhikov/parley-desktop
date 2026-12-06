@@ -120,7 +120,20 @@ public sealed partial class MainWindow
         ShowToast(toast);
     }
 
-    private void ShowWhatsNew() => OpenSettings(SettingsCategory.Updates);
+    private void ShowWhatsNew()
+    {
+        if (_preparedUpdate is not { NotesMarkdown.Length: > 0 } update)
+        {
+            OpenSettings(SettingsCategory.Updates);
+            return;
+        }
+
+        var window = new WhatsNewWindow((update.Version.ToString(), update.NotesMarkdown), RestartForUpdate)
+        {
+            WindowStartupLocation = WindowStartupLocation.CenterOwner
+        };
+        window.Show(this);
+    }
 
     private void ShowToast(Toast toast)
     {
