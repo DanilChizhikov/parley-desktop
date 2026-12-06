@@ -15,4 +15,7 @@
     <PackageReference Include="YamlDotNet" Version="13.1.1" />
     <InternalsVisibleTo Include="Parley.Desktop.Tests" />
   </ItemGroup>
+  <ItemGroup>
+    <AvaloniaResource Include="Assets/**" />
+  </ItemGroup>
 </Project>
