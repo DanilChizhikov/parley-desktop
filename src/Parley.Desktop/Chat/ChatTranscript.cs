@@ -24,6 +24,8 @@ internal sealed class ChatTranscript
     private readonly Dictionary<Guid, int> _userRows = [];
     private ChatLine? _thinking;
     private readonly ChatUsage _usage = new();
+    private readonly Dictionary<ChatLine, ChatLine> _nested = [];
+    private readonly Dictionary<Guid, Dictionary<string, string>> _parents = [];
 
     internal IReadOnlyList<ChatLine> Lines => _lines;
     internal string LatestReply => _reply.ToString();
@@ -38,6 +40,7 @@ internal sealed class ChatTranscript
     internal int TodoRevision { get; private set; }
     internal bool HasIncompleteTurn { get; private set; }
     internal string ModelLabel { get; set; } = string.Empty;
+    internal Func<string, string?>? ResolveParent { get; set; }
 
     internal IReadOnlyList<int> ReadUpdatedRows()
     {
@@ -74,6 +77,10 @@ internal sealed class ChatTranscript
                 else if (record.Code == "desktop_usage" && record.Text is { } saved)
                 {
                     RestoreUsage(record.TurnId, saved);
+                }
+                else if (record.Code == "desktop_tool_parents" && record.Text is { } parents)
+                {
+                    RestoreParents(record.TurnId, parents);
                 }
                 else if (record.Code == "desktop_attachments" && record.Text is { } attachments)
                 {
@@ -147,6 +154,12 @@ internal sealed class ChatTranscript
         {
             var detail = JsonSerializer.Serialize(usage);
             result.Add(new SessionRecord("notice", turn) { Code = "desktop_usage", Text = detail });
+        }
+
+        if (_parents.TryGetValue(turn, out var links) && links.Count > 0)
+        {
+            var parents = JsonSerializer.Serialize(links);
+            result.Add(new SessionRecord("notice", turn) { Code = "desktop_tool_parents", Text = parents });
         }
 
         if (_userRows.TryGetValue(turn, out var row) && _lines[row].Attachments is { Count: > 0 } files)
@@ -332,6 +345,84 @@ internal sealed class ChatTranscript
         Add("SpeakerError", message);
     }
 
+    private void Nest((Guid Turn, ChatLine Parent) owner, (ChatLine Child, string ParentId) nested)
+    {
+        owner.Parent.Tool!.Children.Add(nested.Child);
+        nested.Child.Tool!.ParentId = nested.ParentId;
+        _nested[nested.Child] = owner.Parent;
+        _toolRows[nested.Child] = _toolRows[owner.Parent];
+        if (!_parents.TryGetValue(owner.Turn, out var links))
+        {
+            links = new Dictionary<string, string>(StringComparer.Ordinal);
+            _parents[owner.Turn] = links;
+        }
+
+        links[nested.Child.Tool.Id] = nested.ParentId;
+    }
+
+    private void RestoreParents(Guid turn, string payload)
+    {
+        Dictionary<string, string>? links;
+        try
+        {
+            links = JsonSerializer.Deserialize<Dictionary<string, string>>(payload);
+        }
+        catch (JsonException)
+        {
+            return;
+        }
+
+        if (links is null)
+        {
+            return;
+        }
+
+        var moved = false;
+        foreach (var link in links)
+        {
+            if (_tools.TryGetValue((turn, link.Key), out var child) && _tools.TryGetValue((turn, link.Value), out var parent) &&
+                parent.Tool is not null && child.Tool is not null && !_nested.ContainsKey(child) && _lines.Remove(child))
+            {
+                Nest((turn, parent), (child, link.Value));
+                moved = true;
+            }
+        }
+
+        if (moved)
+        {
+            Reindex();
+        }
+    }
+
+    private void Reindex()
+    {
+        _userRows.Clear();
+        for (var index = 0; index < _lines.Count; index++)
+        {
+            var line = _lines[index];
+            if (line.Tool is not null)
+            {
+                _toolRows[line] = index;
+            }
+
+            if (line.Label == "SpeakerUser")
+            {
+                _userRows[line.TurnId] = index;
+            }
+        }
+
+        foreach (var pair in _nested)
+        {
+            var root = pair.Value;
+            while (_nested.TryGetValue(root, out var above))
+            {
+                root = above;
+            }
+
+            _toolRows[pair.Key] = _toolRows[root];
+        }
+    }
+
     private void RecordApproval(Guid turn, string? call, ApprovalOutcome outcome)
     {
         if (call is not null && _tools.TryGetValue((turn, call), out var line))
@@ -476,8 +567,18 @@ internal sealed class ChatTranscript
         var line = new ChatLine("SpeakerTool") { Heading = tool.Name, TurnId = turn, Tool = call };
         line.Content.Append(tool.Arguments);
         _tools.Add(key, line);
-        _toolRows.Add(line, _lines.Count);
-        _lines.Add(line);
+        var parentId = ResolveParent?.Invoke(tool.Id);
+        if (parentId is not null && _tools.TryGetValue((turn, parentId), out var parent) && parent.Tool is { } parentCall)
+        {
+            Nest((turn, parent), (line, parentId));
+            parentCall.Revision++;
+        }
+        else
+        {
+            _toolRows.Add(line, _lines.Count);
+            _lines.Add(line);
+        }
+
         var activity = new ChatToolUsage(tool.Name);
         _usage.SetTool(key, activity);
         _response = null;
@@ -540,6 +641,15 @@ internal sealed class ChatTranscript
 
         line.Content.Append(update.Text);
         _updatedRows.Add(_toolRows[line]);
+        for (var owner = line; _nested.TryGetValue(owner, out var parent);)
+        {
+            if (parent.Tool is { } parentCall)
+            {
+                parentCall.Revision++;
+            }
+
+            owner = parent;
+        }
         if (update.Finished && !failed && line.Heading is "Plan" && LatestPlan is null)
         {
             LatestPlan = update.Text;
