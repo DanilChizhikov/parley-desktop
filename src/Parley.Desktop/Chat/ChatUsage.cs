@@ -8,6 +8,7 @@ internal sealed class ChatUsage
     private readonly Dictionary<Guid, (long Input, long Output, long CacheRead, long CacheWrite, long Reasoning)> _turns = [];
     private readonly Dictionary<Guid, string> _models = [];
     private readonly Dictionary<Guid, Dictionary<string, ChatToolUsage>> _toolResults = [];
+    private readonly Dictionary<Guid, decimal> _costs = [];
 
     internal ContextUsageReported? Context { get; private set; }
     internal long PeakContext { get; private set; }
@@ -18,6 +19,7 @@ internal sealed class ChatUsage
     internal long CacheRead => _turns.Values.Sum(turn => turn.CacheRead);
     internal long CacheWrite => _turns.Values.Sum(turn => turn.CacheWrite);
     internal int ToolRevision { get; private set; }
+    internal bool FreeOfCharge { get; set; }
 
     internal IEnumerable<(string Model, long Tokens)> ByModel => _turns.Where(pair => _models.ContainsKey(pair.Key))
         .GroupBy(pair => _models[pair.Key]).Select(group => (group.Key, group.Sum(pair => pair.Value.Input + pair.Value.Output)));
@@ -27,6 +29,45 @@ internal sealed class ChatUsage
 
     internal IEnumerable<ChatToolUsage> LargestToolResults => _toolResults.Values.SelectMany(turn => turn.Values)
         .Where(entry => entry.Characters > 0).OrderByDescending(entry => entry.Characters).Take(5);
+
+    internal (decimal Amount, bool Estimated)? Cost
+    {
+        get
+        {
+            if (FreeOfCharge)
+            {
+                return _turns.Count == 0 ? null : (0m, false);
+            }
+
+            var total = 0m;
+            var estimated = false;
+            var known = false;
+            foreach (var turn in Turns)
+            {
+                if (_costs.TryGetValue(turn.Id, out var reported))
+                {
+                    total += reported;
+                    known = true;
+                }
+                else if (Usage.CostCalculator.Estimate(turn) is { } estimate)
+                {
+                    total += estimate;
+                    estimated = true;
+                    known = true;
+                }
+            }
+
+            return known ? (total, estimated) : null;
+        }
+    }
+
+    internal void AddCost(Guid id, decimal cost)
+    {
+        if (cost > 0)
+        {
+            _costs[id] = _costs.GetValueOrDefault(id) + cost;
+        }
+    }
 
     internal void ResetProvider()
     {
@@ -76,7 +117,7 @@ internal sealed class ChatUsage
         {
             Input = totals.Input, Output = totals.Output, CacheRead = totals.CacheRead,
             CacheWrite = totals.CacheWrite, Reasoning = totals.Reasoning, PeakContext = PeakContext,
-            MetricsReported = reported
+            MetricsReported = reported, Cost = _costs.TryGetValue(id, out var cost) ? cost : null
         };
     }
 
@@ -88,6 +129,10 @@ internal sealed class ChatUsage
         }
         SetModel(turn.Id, turn.Model);
         PeakContext = Math.Max(PeakContext, turn.PeakContext);
+        if (turn.Cost is { } cost)
+        {
+            _costs[turn.Id] = cost;
+        }
     }
 
     internal void Add(Guid id, long input, long output)
@@ -121,6 +166,7 @@ internal sealed class ChatUsage
         });
         var results = LargestToolResults.Select(ExportTool);
         var report = new XElement("usage", new XAttribute("input", Input), new XAttribute("output", Output),
+            new XAttribute("costUsd", Cost?.Amount ?? 0m),
             new XAttribute("peakContext", PeakContext), turns, new XElement("largestToolResults", results));
         return report.ToString();
     }

@@ -189,6 +189,10 @@ public sealed partial class MainWindow
         if (usage is not null && usage.Input + usage.Output > 0)
         {
             tokens = StatusBarFormatter.TokenSummary(usage.Input + usage.CacheRead + usage.CacheWrite, usage.Output);
+            if (usage.Cost is { } cost)
+            {
+                tokens += " · " + Parley.Desktop.Chat.Usage.CostText.Format(cost.Amount, cost.Estimated);
+            }
         }
 
         if (usage?.Context is { WindowTokens: > 0 } window)
