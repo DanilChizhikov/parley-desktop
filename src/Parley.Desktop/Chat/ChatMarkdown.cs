@@ -216,7 +216,8 @@ internal static class ChatMarkdown
                 case LinkInline link when !link.IsImage && Uri.TryCreate(link.Url, UriKind.Absolute, out var uri) &&
                     uri.Scheme is "http" or "https":
                     var label = string.Concat(link.OfType<LiteralInline>().Select(value => value.Content.ToString()));
-                    var button = new HyperlinkButton { Content = label.Length == 0 ? uri.AbsoluteUri : label, NavigateUri = uri };
+                    var button = InlineButton(label.Length == 0 ? uri.AbsoluteUri : label);
+                    button.NavigateUri = uri;
                     target.Add(new InlineUIContainer { Child = button });
                     break;
                 case LinkInline { IsImage: false } link when openFile is not null && ChatFileLink.Parse(link.Url) is { } path:
@@ -232,9 +233,20 @@ internal static class ChatMarkdown
 
     private static InlineUIContainer FileLink(ChatFileLink link, string label, Action<ChatFileLink> open)
     {
-        var button = new HyperlinkButton { Content = label, Padding = new Thickness(0), FontSize = 13 };
+        var button = InlineButton(label);
         button.Click += (_, _) => open(link);
         return new InlineUIContainer { Child = button };
+    }
+
+    private static HyperlinkButton InlineButton(string label)
+    {
+        var button = new HyperlinkButton
+        {
+            Content = label, Padding = new Thickness(0), FontSize = 13, MinHeight = 0, Height = 18,
+            VerticalContentAlignment = VerticalAlignment.Center
+        };
+        TextBlock.SetBaselineOffset(button, 13);
+        return button;
     }
 
 }
