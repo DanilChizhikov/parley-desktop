@@ -36,7 +36,7 @@
     <Setter Property="BoxShadow" Value="{DynamicResource ParleyCardShadow}" />
     <Setter Property="Transitions">
       <Transitions>
-        <BrushTransition Property="BorderBrush" Duration="0:0:0.15" />
+        <ui:SmoothBrushTransition Property="BorderBrush" Duration="0:0:0.15" />
       </Transitions>
     </Setter>
   </Style>
@@ -194,7 +194,7 @@
     <Setter Property="Background" Value="{DynamicResource ParleyFaintBrush}" />
     <Setter Property="Transitions">
       <Transitions>
-        <BrushTransition Property="Background" Duration="0:0:0.2" />
+        <ui:SmoothBrushTransition Property="Background" Duration="0:0:0.2" />
         <DoubleTransition Property="Opacity" Duration="0:0:0.2" />
       </Transitions>
     </Setter>
@@ -233,7 +233,7 @@
     <Setter Property="Height" Value="{StaticResource ParleyPillHeight}" />
     <Setter Property="Transitions">
       <Transitions>
-        <BrushTransition Property="Background" Duration="0:0:0.15" />
+        <ui:SmoothBrushTransition Property="Background" Duration="0:0:0.15" />
       </Transitions>
     </Setter>
   </Style>
@@ -466,8 +466,8 @@
     </Setter>
     <Setter Property="Transitions">
       <Transitions>
-        <BrushTransition Property="Background" Duration="0:0:0.15" />
-        <BrushTransition Property="Foreground" Duration="0:0:0.15" />
+        <ui:SmoothBrushTransition Property="Background" Duration="0:0:0.15" />
+        <ui:SmoothBrushTransition Property="Foreground" Duration="0:0:0.15" />
       </Transitions>
     </Setter>
   </Style>

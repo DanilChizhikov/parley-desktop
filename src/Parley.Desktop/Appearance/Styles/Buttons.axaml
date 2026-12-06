@@ -17,9 +17,9 @@
   <Style Selector="Button /template/ ContentPresenter#PART_ContentPresenter, ToggleButton /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Transitions">
       <Transitions>
-        <BrushTransition Property="Background" Duration="0:0:0.15" />
-        <BrushTransition Property="BorderBrush" Duration="0:0:0.15" />
-        <BrushTransition Property="Foreground" Duration="0:0:0.15" />
+        <ui:SmoothBrushTransition Property="Background" Duration="0:0:0.15" />
+        <ui:SmoothBrushTransition Property="BorderBrush" Duration="0:0:0.15" />
+        <ui:SmoothBrushTransition Property="Foreground" Duration="0:0:0.15" />
       </Transitions>
     </Setter>
   </Style>

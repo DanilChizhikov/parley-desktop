@@ -159,7 +159,7 @@
     <Setter Property="CornerRadius" Value="{StaticResource ParleyRadius}" />
     <Setter Property="Transitions">
       <Transitions>
-        <BrushTransition Property="BorderBrush" Duration="0:0:0.15" />
+        <ui:SmoothBrushTransition Property="BorderBrush" Duration="0:0:0.15" />
       </Transitions>
     </Setter>
   </Style>
