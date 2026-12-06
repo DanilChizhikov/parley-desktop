@@ -18,4 +18,6 @@ internal enum PreviewScenario : byte
     LongTurn = 13,
     ContextFull = 14,
     Delegation = 15,
+    Subagents = 16,
+    ToolGallery = 17,
 }

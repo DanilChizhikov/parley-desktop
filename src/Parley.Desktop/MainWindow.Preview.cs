@@ -10,6 +10,7 @@ namespace Parley.Desktop;
 public sealed partial class MainWindow
 {
     internal PreviewScenario StartScenario { get; set; }
+    internal ChatDetailsSection StartDetails { get; set; }
 
     private void BindPreview()
     {
@@ -51,9 +52,14 @@ public sealed partial class MainWindow
 
         var command = PreviewBackend.Command(scenario);
         await SendAsync(command);
-        if (scenario is PreviewScenario.Todos or PreviewScenario.LongTurn)
+        if (scenario is PreviewScenario.Todos or PreviewScenario.LongTurn or PreviewScenario.Subagents)
         {
-            var details = scenario == PreviewScenario.Todos ? ChatDetailsSection.Todos : ChatDetailsSection.Tasks;
+            var details = scenario switch
+            {
+                PreviewScenario.Todos => ChatDetailsSection.Todos,
+                PreviewScenario.Subagents => ChatDetailsSection.Agents,
+                _ => ChatDetailsSection.Tasks,
+            };
             ShowDetails(details);
         }
     }

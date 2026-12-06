@@ -25,6 +25,13 @@ public sealed partial class App : Application
                     window.StartScenario = scenario;
                 }
 
+                var details = Array.IndexOf(arguments, "--details");
+                if (details >= 0 && details + 1 < arguments.Length &&
+                    Enum.TryParse<Chat.ChatDetailsSection>(arguments[details + 1], ignoreCase: true, out var section))
+                {
+                    window.StartDetails = section;
+                }
+
                 desktop.MainWindow = window;
             }
             else

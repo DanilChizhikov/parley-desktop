@@ -92,6 +92,32 @@ internal sealed class PreviewBackend(BackendKind kind) : IAgentBackend
             new TextDelta("| Check | Result |\n| --- | --- |\n| README | Present |\n| Build | Pending |\n\n"),
             new TextDelta("> Review the project before making changes.\n\n```csharp\nvar result = \"Ready\";\n```"),
         ],
+        PreviewScenario.Subagents =>
+        [
+            new ToolStarted(new ToolCall("preview-agent-explore", "Task", """{"subagent_type":"Explore","description":"Map the project structure","prompt":"List the folders and summarize what each one contains."}""")),
+            new ToolStarted(new ToolCall("preview-agent-review", "Task", """{"subagent_type":"reviewer","description":"Review the README","prompt":"Check the README for missing build steps."}""")),
+            new ToolCompleted("preview-agent-explore", "The project has a `src` folder with the app and a `tests` folder with unit tests.", false),
+            new ToolStarted(new ToolCall("preview-bash", "Bash", """{"command":"dotnet test","description":"Run the unit tests"}""")),
+            new ToolCompleted("preview-bash", "Passed!  - Failed: 0, Passed: 42, Skipped: 0", false),
+            new ToolCompleted("preview-agent-review", "The README is missing the build command.", false),
+            new TextDelta("Both subagents finished. The README needs a build section."),
+        ],
+        PreviewScenario.ToolGallery =>
+        [
+            new ToolStarted(new ToolCall("preview-grep", "Grep", """{"pattern":"TODO","path":"src"}""")),
+            new ToolCompleted("preview-grep", "src/App.cs:12: // TODO: handle errors", false),
+            new ToolStarted(new ToolCall("preview-fetch", "WebFetch", """{"url":"https://docs.avaloniaui.net/docs/welcome"}""")),
+            new ToolCompleted("preview-fetch", "Avalonia is a cross-platform UI framework for .NET.", false),
+            new ToolStarted(new ToolCall("preview-multi", "MultiEdit", """{"file_path":"README.md","edits":[{"old_string":"# Example project","new_string":"# Example project\n\nBuild with `dotnet build`."},{"old_string":"Review the project","new_string":"Review the project carefully"}]}""")),
+            new ToolCompleted("preview-multi", "Applied 2 edits.", false),
+            new ToolStarted(new ToolCall("preview-write", "Write", """{"file_path":"notes/plan.md","content":"# Plan\n\n1. Build\n2. Test\n"}""")),
+            new ToolCompleted("preview-write", "Created notes/plan.md", false),
+            new ToolStarted(new ToolCall("preview-mcp", "mcp__github__search_issues", """{"query":"is:open label:bug"}""")),
+            new ToolCompleted("preview-mcp", "Found 3 open issues.", false),
+            new ToolStarted(new ToolCall("preview-skill", "Skill", """{"skill":"review"}""")),
+            new ToolCompleted("preview-skill", string.Empty, false),
+            new TextDelta("These are the tool cards the chat can show."),
+        ],
         PreviewScenario.Reasoning =>
         [
             new ReasoningDelta("Reviewing the workspace and available files. "),
