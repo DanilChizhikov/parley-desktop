@@ -71,16 +71,6 @@
     <Setter Property="Foreground" Value="{DynamicResource ParleyToolTipTextBrush}" />
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="MaxWidth" Value="320" />
-    <Style.Animations>
-      <Animation Duration="0:0:0.12" Easing="0.16,1,0.3,1" FillMode="Forward">
-        <KeyFrame Cue="0%">
-          <Setter Property="Opacity" Value="0" />
-        </KeyFrame>
-        <KeyFrame Cue="100%">
-          <Setter Property="Opacity" Value="1" />
-        </KeyFrame>
-      </Animation>
-    </Style.Animations>
   </Style>
   <Style Selector="Window.dialog">
     <Setter Property="FontFamily" Value="{StaticResource ParleySans}" />
