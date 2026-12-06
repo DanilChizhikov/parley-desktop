@@ -173,8 +173,12 @@ public sealed partial class MainWindow
                 _ = RefreshSuggestionsAsync();
             }
         };
-        DragDrop.SetAllowDrop(PromptInput, true);
-        PromptInput.AddHandler(DragDrop.DragOverEvent, (_, args) =>
+        PromptInput.UndoLimit = 100;
+        DragDrop.SetAllowDrop(ComposerCard, true);
+        ComposerCard.AddHandler(DragDrop.DragEnterEvent, (_, args) =>
+            ComposerCard.Classes.Set("drop-target", args.DataTransfer.Contains(DataFormat.File)));
+        ComposerCard.AddHandler(DragDrop.DragLeaveEvent, (_, _) => ComposerCard.Classes.Set("drop-target", false));
+        ComposerCard.AddHandler(DragDrop.DragOverEvent, (_, args) =>
         {
             if (args.DataTransfer.Contains(DataFormat.File))
             {
@@ -182,8 +186,9 @@ public sealed partial class MainWindow
                 args.Handled = true;
             }
         });
-        PromptInput.AddHandler(DragDrop.DropEvent, (_, args) =>
+        ComposerCard.AddHandler(DragDrop.DropEvent, (_, args) =>
         {
+            ComposerCard.Classes.Set("drop-target", false);
             if (args.DataTransfer.TryGetFiles() is { Length: > 0 } files)
             {
                 args.Handled = true;
@@ -266,6 +271,9 @@ public sealed partial class MainWindow
         }
 
         ModePicker.SelectedIndex = Math.Max(0, Array.IndexOf(modes, ComposerMode));
+        ModePicker.Classes.Set("plan", ComposerMode == PermissionMode.Plan);
+        ModePicker.Classes.Set("auto", ComposerMode is PermissionMode.AcceptEdits or PermissionMode.Auto);
+        ModePicker.Classes.Set("bypass", ComposerMode is PermissionMode.BypassPermissions or PermissionMode.DontAsk);
         var editable = !_working && project is not null && !IsOpeningChat && chat?.CanCompose != false;
         ProviderPicker.IsEnabled = editable;
         ModelPicker.IsEnabled = editable;
@@ -273,8 +281,11 @@ public sealed partial class MainWindow
         ModePicker.IsEnabled = editable;
         AttachButton.IsEnabled = editable;
         PromptInput.IsEnabled = editable;
-        SendButton.IsEnabled = editable;
-        LineIcon.Label(SendButton, UiText.Get(chat?.IsRunning == true ? "QueueMessage" : "Send"));
+        var delegating = chat is not null && _delegationRuns.ContainsKey(chat.Session.Id);
+        SendButton.IsEnabled = editable && !delegating;
+        var sendState = delegating ? "SendWorking" : chat?.IsRunning == true ? "SendQueue" : "SendNow";
+        LineIcon.Label(SendButton, UiText.Get(sendState));
+        SendButton.Classes.Set("queue", chat?.IsRunning == true && !delegating);
         CancelTurnButton.IsVisible = chat?.IsRunning == true;
         ForceStopButton.IsVisible = chat?.IsRunning == true;
         var stopLabel = chat is { QueuedCount: > 0 }
@@ -543,20 +554,26 @@ public sealed partial class MainWindow
             ComposerSuggestions.Children.Clear();
             foreach (var suggestion in entries.Take(8))
             {
-                var title = new TextBlock { Text = suggestion.Value, TextTrimming = TextTrimming.CharacterEllipsis };
-                var content = new StackPanel { Spacing = 2, Children = { title } };
+                var title = new TextBlock { Text = suggestion.Value, TextTrimming = TextTrimming.CharacterEllipsis, FontWeight = Avalonia.Media.FontWeight.Medium };
+                var glyph = new LineIcon
+                {
+                    Data = suggestion.Value.StartsWith('/') ? IconGeometry.Command : suggestion.Value.EndsWith('/') ? IconGeometry.Folder : IconGeometry.FileText,
+                    Width = 15, Height = 15, VerticalAlignment = VerticalAlignment.Top, Margin = new Avalonia.Thickness(0, 2, 0, 0)
+                };
+                glyph.Classes.Add("muted");
+                var content = new StackPanel { Spacing = 1, Children = { title } };
                 if (!string.IsNullOrWhiteSpace(suggestion.Description))
                 {
                     var description = new TextBlock { Text = suggestion.Description, TextTrimming = TextTrimming.CharacterEllipsis };
                     description.Classes.Add("small");
                     description.Classes.Add("muted");
-                    description.Classes.Add("muted");
                     content.Children.Add(description);
                 }
 
-                var button = new Button { Content = content, Focusable = false, HorizontalContentAlignment = HorizontalAlignment.Stretch };
-                button.Classes.Add("quiet");
-                button.Classes.Add("navigation");
+                Grid.SetColumn(content, 1);
+                var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 10, Children = { glyph, content } };
+                var button = new Button { Content = row, Focusable = false };
+                button.Classes.Add("suggestion");
                 button.Click += (_, _) =>
                 {
                     if (PromptInput.Text != text)
@@ -608,6 +625,10 @@ public sealed partial class MainWindow
         {
             case Key.Escape:
                 HideComposerSuggestions();
+                return true;
+            case Key.Tab when suggestions.Count > 0:
+                var target = _highlightedSuggestion >= 0 ? _highlightedSuggestion : 0;
+                suggestions[target].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 return true;
             case Key.Enter when _highlightedSuggestion >= 0:
                 suggestions[_highlightedSuggestion].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -712,19 +733,35 @@ public sealed partial class MainWindow
         {
             var attachment = attachments[index];
             var text = new TextBlock { Text = attachment.Name, MaxWidth = 180, TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis };
-            var icon = new LineIcon { Data = IconGeometry.Close, Width = 12, Height = 12 };
-            var content = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 5 };
+            var content = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 6 };
             var preview = new AttachmentPreview(attachment.Name, attachment.Thumbnail);
-            if (preview.CreateImage(22) is { } image)
+            if (preview.CreateImage(20) is { } image)
             {
                 content.Children.Add(image);
             }
 
+            if (attachment.Image is not null)
+            {
+                var badge = new Border { Child = new TextBlock { Text = "IMG" }, VerticalAlignment = VerticalAlignment.Center };
+                badge.Classes.Add("image-badge");
+                content.Children.Add(badge);
+            }
+            else
+            {
+                var fileIcon = new LineIcon { Data = IconGeometry.FileText, Width = 14, Height = 14, VerticalAlignment = VerticalAlignment.Center };
+                fileIcon.Classes.Add("muted");
+                content.Children.Add(fileIcon);
+            }
+
             text.VerticalAlignment = VerticalAlignment.Center;
             content.Children.Add(text);
-            content.Children.Add(icon);
-            var button = new Button { Content = content };
-            LineIcon.Label(button, UiText.Format("RemoveAttachment", attachment.Name));
+            var button = LineIcon.CompactButton(IconGeometry.Close, UiText.Format("RemoveAttachment", attachment.Name));
+            button.Width = 20;
+            button.Height = 20;
+            content.Children.Add(button);
+            var chip = new Border { Child = content };
+            chip.Classes.Add("chip");
+            ToolTip.SetTip(chip, UiText.Format(attachment.Image is null ? "AttachmentTip" : "ImageAttachmentTip", attachment.Name));
             button.Click += (_, _) =>
             {
                 if (_attachments.TryGetValue(scope, out var current))
@@ -733,7 +770,8 @@ public sealed partial class MainWindow
                     RenderAttachments();
                 }
             };
-            AttachmentList.Children.Add(button);
+            AttachmentList.Children.Add(chip);
+            Motion.ScaleIn(chip);
         }
     }
 

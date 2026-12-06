@@ -671,4 +671,20 @@
   <data name="AgentNoActivity" xml:space="preserve"><value>No activity yet.</value></data>
   <data name="PreviewSubagents" xml:space="preserve"><value>Subagents</value></data>
   <data name="PreviewToolGallery" xml:space="preserve"><value>Tool gallery</value></data>
+  <data name="SendNow" xml:space="preserve"><value>Send (Enter)</value></data>
+  <data name="SendQueue" xml:space="preserve"><value>Queue this message: it is sent when the current reply finishes (Enter)</value></data>
+  <data name="SendWorking" xml:space="preserve"><value>Finish or stop the active delegation chain before sending another message</value></data>
+  <data name="AttachmentTip" xml:space="preserve"><value>Attachment: {0}</value></data>
+  <data name="ImageAttachmentTip" xml:space="preserve"><value>Image: {0}</value></data>
+  <data name="LimitResetUnknown" xml:space="preserve"><value>Reset time unknown</value></data>
+  <data name="LimitResetPassed" xml:space="preserve"><value>Reset already passed</value></data>
+  <data name="LimitResetsIn" xml:space="preserve"><value>Resets in {0} · {1}</value></data>
+  <data name="LimitLeft" xml:space="preserve"><value>{0}% left</value></data>
+  <data name="PlanLimitsUnavailable" xml:space="preserve"><value>Plan limits are not available for this sign-in (API key or cloud provider).</value></data>
+  <data name="PlanLimitsLoading" xml:space="preserve"><value>Loading plan limits…</value></data>
+  <data name="PlanLimitsMissing" xml:space="preserve"><value>Plan limits appear after the first reply from a Claude or Codex subscription.</value></data>
+  <data name="PlanLimitsUpdated" xml:space="preserve"><value>Updated {0}</value></data>
+  <data name="PlanLimitsNoData" xml:space="preserve"><value>No data</value></data>
+  <data name="OpenUsage" xml:space="preserve"><value>Open usage</value></data>
+  <data name="Later" xml:space="preserve"><value>Later</value></data>
 </root>
