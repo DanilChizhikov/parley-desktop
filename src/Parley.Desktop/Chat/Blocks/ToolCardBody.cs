@@ -147,6 +147,18 @@ internal static class ToolCardBody
         }
 
         var failed = call.Status == ToolRunStatus.Failed;
+        var content = ToolResultContent.Parse(call.Result);
+        if (content.Images.Count > 0)
+        {
+            if (content.Text.Length > 0)
+            {
+                body.Children.Add(CodeBlockView.Create(ToolText.Truncate(content.Text, ToolText.MaxOutput), failed ? null : language, failed));
+            }
+
+            body.Children.Add(ImageStrip.Create(content.Images));
+            return;
+        }
+
         if (!failed && UnifiedDiffParser.LooksLikeDiff(call.Result))
         {
             var parsed = UnifiedDiffParser.Parse(call.Result);
