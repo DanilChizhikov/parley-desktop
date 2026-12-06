@@ -641,6 +641,7 @@ public sealed partial class MainWindow
         {
             _limitsSeen = usage.Limits;
             _limitsUpdatedAt = usage.Limits is null ? null : DateTimeOffset.Now;
+            RememberReportedLimits(usage.Limits);
         }
 
         var limits = usage.Limits is { Unavailable: false } available ? available : null;
@@ -702,6 +703,20 @@ public sealed partial class MainWindow
         catch (Exception error) when (error is not OperationCanceledException)
         {
             Trace.TraceWarning($"Parley Desktop limits refresh failed: {error.Message}");
+        }
+    }
+
+    private void RememberReportedLimits(PlanLimitsReported? limits)
+    {
+        if (limits is null || Chat is not { IsRunning: true } chat)
+        {
+            return;
+        }
+
+        var profile = chat.Session.Profile;
+        if (!ReferenceEquals(_planLimits.Find(profile), limits))
+        {
+            _planLimits.Remember(profile, limits, DateTimeOffset.UtcNow);
         }
     }
 

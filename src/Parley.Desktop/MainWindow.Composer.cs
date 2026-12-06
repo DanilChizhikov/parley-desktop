@@ -428,7 +428,12 @@ public sealed partial class MainWindow
 
     private async Task RefreshModelsAsync()
     {
-        await ReadComposerModelsAsync(ComposerProfile, reportErrors: true);
+        var profile = ComposerProfile;
+        await ReadComposerModelsAsync(profile, reportErrors: true);
+        if (Chat is { } chat && SupportsPlanLimits(profile))
+        {
+            await RefreshLimitsInBackgroundAsync(chat);
+        }
     }
 
     private async Task ReadComposerModelsAsync(BackendProfile profile, bool reportErrors)
@@ -448,11 +453,6 @@ public sealed partial class MainWindow
             if (!_closing && ComposerProfile.SameAccount(profile))
             {
                 RenderChat();
-            }
-
-            if (Chat is { } chat && ComposerProfile.SameAccount(profile) && SupportsPlanLimits(profile))
-            {
-                await RefreshPlanLimitsAsync(chat, timeout.Token);
             }
         }
         catch (Exception error) when (error is IOException or HttpRequestException or AgentBackendException or
@@ -480,19 +480,58 @@ public sealed partial class MainWindow
 
         var profile = ComposerProfile;
         var chat = Chat;
-        if (chat is not null && chat.Transcript.Usage.Limits is null && _planLimits.Find(profile) is { } cached)
-        {
-            chat.Transcript.Usage.Limits = cached;
-            RenderUsageStatus(chat.Transcript.Usage);
-        }
+        ApplyCachedLimits();
 
-        if (!_modelCatalogs.ContainsKey(CatalogKey(profile)))
+        var models = _modelCatalogs.ContainsKey(CatalogKey(profile))
+            ? Task.CompletedTask
+            : ReadModelsOnceAsync(profile, reportErrors: false);
+        var limits = !SupportsPlanLimits(profile) || _planLimits.IsFresh(profile, DateTimeOffset.UtcNow)
+            ? Task.CompletedTask
+            : chat is null ? PrefetchLimitsAsync(profile) : RefreshLimitsInBackgroundAsync(chat);
+        await Task.WhenAll(models, limits);
+    }
+
+    private void ApplyCachedLimits()
+    {
+        if (_closing || Chat is not { } chat || chat.Transcript.Usage.Limits is not null ||
+            _planLimits.Find(ComposerProfile) is not { } cached)
         {
-            await ReadModelsOnceAsync(profile, reportErrors: false);
             return;
         }
 
-        if (chat is null || _limitsRefreshing || !SupportsPlanLimits(profile) || _planLimits.IsFresh(profile, DateTimeOffset.UtcNow))
+        chat.Transcript.Usage.Limits = cached;
+        RenderUsageStatus(chat.Transcript.Usage);
+    }
+
+    private async Task PrefetchLimitsAsync(BackendProfile profile)
+    {
+        if (_limitsRefreshing || Project is not { } project)
+        {
+            return;
+        }
+
+        _limitsRefreshing = true;
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(12));
+        try
+        {
+            var limits = await _backend.ReadLimitsAsync(profile, project.Root, timeout.Token);
+            _planLimits.Remember(profile, limits, DateTimeOffset.UtcNow);
+            ApplyCachedLimits();
+        }
+        catch (Exception error)
+        {
+            Trace.TraceWarning($"Parley Desktop limits prefetch failed: {error.Message}");
+        }
+        finally
+        {
+            _limitsRefreshing = false;
+        }
+    }
+
+    private async Task RefreshLimitsInBackgroundAsync(ProjectChat chat)
+    {
+        if (_limitsRefreshing)
         {
             return;
         }
@@ -503,6 +542,7 @@ public sealed partial class MainWindow
         try
         {
             await RefreshPlanLimitsAsync(chat, timeout.Token);
+            ApplyCachedLimits();
         }
         catch (Exception error)
         {
