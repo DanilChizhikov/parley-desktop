@@ -26,6 +26,8 @@ internal sealed class ProjectChat : IAsyncDisposable
     private readonly System.Collections.Concurrent.ConcurrentQueue<ChatDelegation> _delegation = new();
     private SessionAccess _access;
     private AgentSession? _agent;
+    private Launch.ClaudeStreamFacts? _facts;
+    private string? _launchFingerprint;
     private Task? _run;
     private CancellationTokenSource? _turnCancellation;
     private bool _busy;
@@ -71,6 +73,8 @@ internal sealed class ProjectChat : IAsyncDisposable
     internal Func<string?>? ReadProjectInstructions { get; set; }
     internal Func<IReadOnlyList<ToolAllowRule>>? ReadAllowRules { get; set; }
     internal Func<int>? ReadMaxDelegationHops { get; set; }
+    internal Func<IReadOnlyList<string>>? ReadLaunchArguments { get; set; }
+    internal Func<BackendProfile, Launch.ClaudeLaunch, IAgentBackend>? CreateLaunchedBackend { get; set; }
     internal Func<ProjectChat, IReadOnlyList<ChatDelegation>, CancellationToken, Task<DelegationReply?>>? RunDelegations { get; set; }
 
     internal ValueTask EnsureWritableAsync(CancellationToken token) => _access.EnsureWritableAsync(token);
@@ -661,10 +665,35 @@ internal sealed class ProjectChat : IAsyncDisposable
         var bypass = Session.Mode == PermissionMode.BypassPermissions;
         var legacyMode = Session.Mode is PermissionMode.BypassPermissions or PermissionMode.DontAsk or PermissionMode.Auto;
         var policy = new SessionToolPolicy(_access, registry, tools) { UseLegacyPermissionModes = legacyMode };
+        var launchArguments = Session.Profile.Kind == BackendKind.Claude && CreateLaunchedBackend is not null
+            ? ReadLaunchArguments?.Invoke() ?? [] : null;
+        var fingerprint = launchArguments is null ? null : string.Join('\u001f', launchArguments);
+        if (_agent is not null && fingerprint != _launchFingerprint)
+        {
+            await _agent.DisposeAsync();
+            _agent = null;
+        }
+
         if (_agent is null)
         {
             var host = new ChatHost(PublishAsync, UpdateApprovalAsync, AutomaticallyApprove);
-            var backend = _backend(Session.Profile);
+            IAgentBackend backend;
+            if (launchArguments is not null && CreateLaunchedBackend is { } launched)
+            {
+                var facts = new Launch.ClaudeStreamFacts();
+                _facts = facts;
+                Transcript.ResolveParent = facts.ParentOf;
+                var launch = new Launch.ClaudeLaunch(launchArguments) { Facts = facts };
+                backend = launched(Session.Profile, launch);
+            }
+            else
+            {
+                _facts = null;
+                Transcript.ResolveParent = null;
+                backend = _backend(Session.Profile);
+            }
+
+            _launchFingerprint = fingerprint;
             _agent = new AgentSession(backend, host, _access.CreateBinding());
         }
 
@@ -690,7 +719,14 @@ internal sealed class ProjectChat : IAsyncDisposable
         _displayPrompt = submission.Prompt;
         _displayAttachments = submission.Attachments.Select(file => new AttachmentPreview(file.Name, file.Thumbnail)).ToArray();
         Transcript.ModelLabel = Session.Profile.Model ?? Session.Profile.DisplayName;
+        Transcript.Usage.FreeOfCharge = Session.Profile.Kind == BackendKind.OpenAi &&
+            BackendProfile.ParseEndpoint(Session.Profile.Endpoint) is { IsLoopback: true };
         var finished = await _agent.RunTurnAsync(request, token);
+        if (_facts?.TakeCost() is > 0m and var cost)
+        {
+            Transcript.Usage.AddCost(finished.TurnId, cost);
+        }
+
         await _access.EnsureWritableAsync(token);
         var presentation = Transcript.Presentation(finished.TurnId);
         var binding = _access.CreateBinding();

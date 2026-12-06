@@ -194,6 +194,11 @@ public sealed partial class MainWindow
             return;
         }
 
+        if (Project is { } project && TrustCard(project) is { } trust)
+        {
+            ChatBannerHost.Children.Add(trust);
+        }
+
         if (LineageBar(chat) is { } lineage)
         {
             ChatBannerHost.Children.Add(lineage);

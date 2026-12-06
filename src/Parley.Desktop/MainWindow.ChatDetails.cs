@@ -493,6 +493,12 @@ public sealed partial class MainWindow
         }
 
         controls.Add(stats);
+        if (usage.Cost is { } cost)
+        {
+            var label = UiText.Get(cost.Estimated ? "CostEstimated" : "CostReported");
+            controls.Add(KeyValue(label, Parley.Desktop.Chat.Usage.CostText.Format(cost.Amount, cost.Estimated)));
+        }
+
         if (usage.Context is { WindowTokens: > 0 } window)
         {
             var used = 100d * Math.Clamp(window.UsedTokens, 0, window.WindowTokens) / window.WindowTokens;

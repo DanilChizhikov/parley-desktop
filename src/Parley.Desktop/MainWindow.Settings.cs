@@ -101,7 +101,24 @@ public sealed partial class MainWindow
             }, _lifetime.Token);
             DesktopThemes.Apply(_workspace.Preferences.Theme);
         });
-        SettingsContent.Content = editor;
+        if (appearance || project is null)
+        {
+            SettingsContent.Content = editor;
+            return;
+        }
+
+        var shared = SharedSettings(project.Root);
+        var trusted = shared is { } current && project.TrustedSettingsFingerprint == current.Fingerprint;
+        var sharedEditor = new SharedSettingsEditor(shared?.Settings ?? new Configuration.ProjectSharedSettings(), trusted);
+        sharedEditor.Saved += settings => RunAsync(async () =>
+        {
+            await SaveSharedSettingsAsync(project.Root, settings);
+            var toast = new Shell.Toast(Shell.ToastLevel.Success, UiText.Get("SharedSettingsSaved"));
+            ShowToast(toast);
+        });
+        var divider = new Border { Margin = new Thickness(0, 8) };
+        divider.Classes.Add("divider");
+        SettingsContent.Content = new StackPanel { Spacing = 16, Children = { editor, divider, sharedEditor } };
     }
 
     private void ShowProviders(BackendProfile? selected = null)

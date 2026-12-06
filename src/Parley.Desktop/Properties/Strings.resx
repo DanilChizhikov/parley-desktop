@@ -687,4 +687,26 @@
   <data name="PlanLimitsNoData" xml:space="preserve"><value>No data</value></data>
   <data name="OpenUsage" xml:space="preserve"><value>Open usage</value></data>
   <data name="Later" xml:space="preserve"><value>Later</value></data>
+  <data name="ImageUnavailable" xml:space="preserve"><value>Image could not be loaded.</value></data>
+  <data name="CostEstimated" xml:space="preserve"><value>Estimated cost</value></data>
+  <data name="CostReported" xml:space="preserve"><value>Cost</value></data>
+  <data name="TrustTitle" xml:space="preserve"><value>Review shared project settings</value></data>
+  <data name="TrustDirectories" xml:space="preserve"><value>Extra directories: {0}</value></data>
+  <data name="TrustStandardFiles" xml:space="preserve"><value>Loads AGENTS.md and CLAUDE.md as instructions</value></data>
+  <data name="TrustInstructionFiles" xml:space="preserve"><value>Instruction files: {0}</value></data>
+  <data name="TrustInstructions" xml:space="preserve"><value>Instructions: {0}</value></data>
+  <data name="TrustNote" xml:space="preserve"><value>These settings come from .parley/settings.json in the project. They apply only after you trust them, starting with the next message.</value></data>
+  <data name="NotNow" xml:space="preserve"><value>Not now</value></data>
+  <data name="OpenPreferences" xml:space="preserve"><value>Open preferences</value></data>
+  <data name="Trust" xml:space="preserve"><value>Trust</value></data>
+  <data name="TrustSaved" xml:space="preserve"><value>Project settings trusted</value></data>
+  <data name="SharedSettingsTitle" xml:space="preserve"><value>Shared project settings</value></data>
+  <data name="SharedSettingsHint" xml:space="preserve"><value>Stored in .parley/settings.json so the whole team can share them. Saving here trusts them on this computer.</value></data>
+  <data name="SharedSettingsUntrusted" xml:space="preserve"><value>These settings were changed outside Parley and are not trusted yet. Save them here or trust them from the chat.</value></data>
+  <data name="SharedExtraDirectories" xml:space="preserve"><value>Extra directories</value></data>
+  <data name="SharedOnePerLine" xml:space="preserve"><value>One per line, relative to the project or absolute.</value></data>
+  <data name="SharedStandardFiles" xml:space="preserve"><value>Load AGENTS.md and CLAUDE.md as instructions</value></data>
+  <data name="SharedInstructionFiles" xml:space="preserve"><value>Extra instruction files</value></data>
+  <data name="SharedInstructions" xml:space="preserve"><value>Shared instructions</value></data>
+  <data name="SharedSettingsSaved" xml:space="preserve"><value>Shared project settings saved</value></data>
 </root>

@@ -15,6 +15,11 @@ internal sealed record BackendProfile(BackendKind Kind)
     public bool Vision { get; init; }
     public bool TextToolCalls { get; init; }
     public int ContextWindow { get; init; } = 8192;
+    public string? ExtraArguments { get; init; }
+    public double? Temperature { get; init; }
+    public int? MaxOutputTokens { get; init; }
+    public int? MaxModelCalls { get; init; }
+    public string? SecretHint { get; init; }
 
     internal string DisplayName => Name ?? Properties.UiText.Get("Backend" + Kind);
 
