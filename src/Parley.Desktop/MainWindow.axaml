@@ -4,6 +4,7 @@
         xmlns:ui="using:Parley.Desktop.Appearance"
         xmlns:shell="using:Parley.Desktop.Shell"
         x:Class="Parley.Desktop.MainWindow"
+        Icon="avares://Parley.Desktop/Assets/Brand/AppIcon.png"
         Width="1240" Height="800" MinWidth="760" MinHeight="520">
   <Grid x:Name="ShellGrid" RowDefinitions="36,*,Auto" ColumnDefinitions="Auto,*">
     <Border x:Name="SidebarPane" Grid.RowSpan="2" Width="{StaticResource ParleySidebarWidth}"

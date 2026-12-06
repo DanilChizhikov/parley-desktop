@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="body" x1="0" y1="100" x2="0" y2="924" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#4F8FF7"/>
+      <stop offset="1" stop-color="#1E40AF"/>
+    </linearGradient>
+    <g id="front">
+      <rect x="250" y="430" width="400" height="280" rx="118"/>
+      <path d="M300 640 L420 704 L272 772 Z"/>
+    </g>
+    <mask id="gap" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024">
+      <rect width="1024" height="1024" fill="#FFFFFF"/>
+      <use href="#front" fill="#000000" stroke="#000000" stroke-width="52" stroke-linejoin="round"/>
+    </mask>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#body)"/>
+  <g transform="translate(-8 -9)">
+    <g mask="url(#gap)" fill="#FFFFFF" fill-opacity="0.55">
+      <rect x="390" y="270" width="400" height="280" rx="118"/>
+      <path d="M740 480 L620 544 L768 612 Z"/>
+    </g>
+    <use href="#front" fill="#FFFFFF"/>
+  </g>
+</svg>
