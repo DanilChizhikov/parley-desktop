@@ -43,7 +43,7 @@ public sealed partial class FileBrowser : UserControl, IDisposable
         AutomationProperties.SetName(Editor, UiText.Get("FileEditor"));
         LineIcon.Label(OpenExternalButton, UiText.Get("OpenExternal"));
         LineIcon.Label(ReloadFileButton, UiText.Get("ReloadFile"));
-        SaveFileButton.Content = UiText.Get("Save");
+        LineIcon.Label(SaveFileButton, UiText.Get("Save"));
         LineIcon.Label(CloseFileButton, UiText.Get("CloseFile"));
         OpenExternalButton.Click += OpenExternal;
         ReloadFileButton.Click += (_, _) => RunFileActionAsync(ReloadAsync);
