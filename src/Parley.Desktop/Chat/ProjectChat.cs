@@ -1,5 +1,6 @@
 using Parley.Core;
 using Parley.Core.Mcp;
+using Parley.Core.Skills;
 using Parley.Desktop.Configuration;
 using Parley.Desktop.Infrastructure;
 using Parley.Desktop.Properties;
@@ -54,10 +55,11 @@ internal sealed class ProjectChat : IAsyncDisposable
     internal bool CanTakeOver => _access.ActiveLease is { } lease && lease.SessionId == Session.ActiveRuntime && !IsWritable;
     internal SessionLeaseInfo? BlockingLease => IsWritable ? null : _access.ActiveLease;
     internal ProjectStatus Status => Approval is null ? _status : ProjectStatus.NeedsInput;
-    internal ProjectConfiguration Configuration { get; }
+    internal ProjectConfiguration Configuration { get; private set; }
     internal IReadOnlyDictionary<string, McpServerStatus> McpStatuses => _mcpStatuses;
     internal int QueuedCount => _queue.Count;
     internal Func<SavedSession, CancellationToken, Task>? Persist { get; set; }
+    internal Func<IReadOnlySet<Guid>, CancellationToken, Task<IReadOnlyList<QueuedAutoSkill>>>? PersistAutoSkillConsumption { get; set; }
     internal Func<PermissionMode, Task>? PersistApprovedMode { get; set; }
     internal Action<ChatSubmission>? RestoreDraft { get; set; }
     internal Func<string?>? ReadProjectInstructions { get; set; }
@@ -71,7 +73,9 @@ internal sealed class ProjectChat : IAsyncDisposable
         (Func<BackendProfile, IAgentBackend> Backend, ProjectConfigurations Service, ProjectConfiguration Configuration) runtime)
     {
         Root = project.Root;
-        Session = project.Session;
+        Session = project.Session.PendingAutoSkills is null
+            ? project.Session with { PendingAutoSkills = AutoSkillQueue.FromOptions(project.Session.Options) }
+            : project.Session;
         Draft = Session.Draft;
         _persistence = project.Persistence;
         _access = access;
@@ -86,6 +90,12 @@ internal sealed class ProjectChat : IAsyncDisposable
     internal bool NeedsMcpConsent(PermissionMode mode) => _allowMcp is null &&
         Configuration.Servers.Any(server => !Session.Options.DisabledServers.Contains(server, StringComparer.Ordinal)) &&
         ProjectConfigurations.AllowsMcp(mode);
+
+    internal void RefreshSkills(SkillCatalog skills)
+    {
+        Configuration = Configuration with { Skills = skills };
+        Changed?.Invoke(this);
+    }
 
     internal async Task<bool> RefreshWorktreeAsync(CancellationToken token)
     {
@@ -202,9 +212,9 @@ internal sealed class ProjectChat : IAsyncDisposable
         return Start(submission, token, autoMerge);
     }
 
-    internal void SetOptions(ChatOptions options)
+    internal void SetOptions(ChatOptions options, IReadOnlyList<QueuedAutoSkill>? pending = null)
     {
-        Session = Session with { Options = options };
+        Session = Session with { Options = options, PendingAutoSkills = pending ?? Session.PendingAutoSkills };
         Changed?.Invoke(this);
     }
 
@@ -369,10 +379,11 @@ internal sealed class ProjectChat : IAsyncDisposable
             using (HasWorktree ? _persistence.LockWorktree(_access.Metadata, Session.Id) : null)
             {
                 await _access.EnsureWritableAsync(token);
-                await ApplySelectionAsync(submission, token);
+                var skills = Configuration.Skills;
+                await ApplySelectionAsync(submission, skills, token);
                 before = autoMerge is null ? null : await autoMerge.CaptureAsync(Root, session, token);
                 _approvedMode = null;
-                status = await RunTurnAsync(submission, token);
+                status = await RunTurnAsync(submission, skills, token);
             }
 
             if (status == TurnStatus.Completed && !_delegation.IsEmpty)
@@ -446,13 +457,17 @@ internal sealed class ProjectChat : IAsyncDisposable
         }
     }
 
-    private async Task ApplySelectionAsync(ChatSubmission submission, CancellationToken token)
+    private async Task ApplySelectionAsync(ChatSubmission submission, SkillCatalog skills, CancellationToken token)
     {
         var profile = submission.Profile;
         var switching = !Session.Profile.SameAccount(profile);
         var servers = submission.Options.DisabledServers;
-        var toolChange = !switching && profile.Kind == BackendKind.Codex && Transcript.BackendSessionId is not null &&
+        var previous = _access.Metadata;
+        var snapshot = skills.AddCapabilities(previous.Capabilities);
+        var updatedSkills = !snapshot.Features.SequenceEqual(previous.Capabilities.Features, StringComparer.Ordinal);
+        var updatedServers = profile.Kind == BackendKind.Codex && Transcript.BackendSessionId is not null &&
             !Session.AppliedDisabledServers.SequenceEqual(servers);
+        var toolChange = !switching && (updatedSkills || updatedServers);
         var mode = submission.Mode == PermissionMode.BypassPermissions && (switching || !WorktreeAvailable)
             ? PermissionMode.Manual : submission.Mode;
         if (_agent is not null && (Session.Profile != profile || switching || toolChange))
@@ -469,11 +484,11 @@ internal sealed class ProjectChat : IAsyncDisposable
                 await save(selection, token);
             }
 
-            Session = selection;
+            Session = Session with { Profile = profile, Mode = mode, AppliedDisabledServers = servers };
             return;
         }
 
-        var target = (profile, _access.Metadata, Configuration.Skills, Transcript.Context());
+        var target = (profile, previous, skills, Transcript.Context());
         var next = await _persistence.CreateRuntimeAsync(Session, target, token);
         next = next with
         {
@@ -496,10 +511,10 @@ internal sealed class ProjectChat : IAsyncDisposable
             throw;
         }
 
-        var previous = _access;
+        var previousAccess = _access;
         _access = access;
-        Session = next;
-        await previous.DisposeAsync();
+        Session = next with { Options = Session.Options, PendingAutoSkills = Session.PendingAutoSkills };
+        await previousAccess.DisposeAsync();
         _loadedRuntimes = next.PreviousRuntimes.Count;
         Transcript.BeginRuntime();
         Transcript.Add("SpeakerNotice", toolChange
@@ -507,7 +522,7 @@ internal sealed class ProjectChat : IAsyncDisposable
         _mcpStatuses.Clear();
     }
 
-    private async Task<TurnStatus> RunTurnAsync(ChatSubmission submission, CancellationToken token)
+    private async Task<TurnStatus> RunTurnAsync(ChatSubmission submission, SkillCatalog skills, CancellationToken token)
     {
         await VerifyWorkingDirectoryAsync(token);
         var context = _access.Metadata.CreateContext() with
@@ -519,7 +534,7 @@ internal sealed class ProjectChat : IAsyncDisposable
         Action<ChatDelegation>? delegateTask = Session.Role == "orchestrator" ? _delegation.Enqueue : null;
         var builtIn = new DesktopSessionTools(delegateTask);
         var configuration = (_access.Metadata.Capabilities, mcp, submission.Options.DisabledSkills);
-        var tools = new ConfiguredSessionTools(builtIn, Configuration.Skills, configuration);
+        var tools = new ConfiguredSessionTools(builtIn, skills, configuration);
         var registry = new ToolRegistry(tools);
         var bypass = Session.Mode == PermissionMode.BypassPermissions;
         var legacyMode = Session.Mode is PermissionMode.BypassPermissions or PermissionMode.DontAsk or PermissionMode.Auto;
@@ -536,8 +551,9 @@ internal sealed class ProjectChat : IAsyncDisposable
             await VerifyWorkingDirectoryAsync(token);
         }
 
+        var autoSkills = Session.PendingAutoSkills ?? [];
         var prompt = ChatContext.Compose(submission, Session.PendingContext);
-        prompt = PrepareSkills(prompt, submission);
+        prompt = PrepareSkills(prompt, (submission, skills), autoSkills);
         var role = Session.Role switch
         {
             "orchestrator" => "Coordinate the work with delegate_task. Wait for the user to return reviewed results before continuing.",
@@ -569,6 +585,14 @@ internal sealed class ProjectChat : IAsyncDisposable
             Transcript.Advance(entry);
         }
 
+        if (finished.Status == TurnStatus.Completed && autoSkills.Count > 0)
+        {
+            var delivered = autoSkills.Select(skill => skill.Id).ToHashSet();
+            var pending = PersistAutoSkillConsumption is { } consume
+                ? await consume(delivered, token) : AutoSkillQueue.RemoveDelivered(Session.PendingAutoSkills, delivered);
+            Session = Session with { PendingAutoSkills = pending };
+        }
+
         if (finished.Status == TurnStatus.Completed && (Session.PendingContext is not null || Session.ForkBackendSessionId is not null))
         {
             var updated = Session with { PendingContext = null, ForkBackendSessionId = null };
@@ -577,7 +601,7 @@ internal sealed class ProjectChat : IAsyncDisposable
                 await save(updated, token);
             }
 
-            Session = updated;
+            Session = Session with { PendingContext = null, ForkBackendSessionId = null };
         }
 
         return finished.Status;
@@ -592,15 +616,18 @@ internal sealed class ProjectChat : IAsyncDisposable
         }
     }
 
-    private string PrepareSkills(string prompt, ChatSubmission submission)
+    private string PrepareSkills(string prompt, (ChatSubmission Submission, SkillCatalog Skills) selection,
+        IReadOnlyList<QueuedAutoSkill> pending)
     {
+        var (submission, skills) = selection;
         var options = submission.Options;
-        var invocations = options.AutoSkills.ToList();
+        var available = skills.Skills.Select(skill => skill.Name).ToHashSet(StringComparer.Ordinal);
+        var invocations = pending.Where(skill => available.Contains(skill.Name)).Select(skill => skill.Invocation).ToList();
         if (submission.Prompt.StartsWith('/') && submission.Prompt.Length > 1)
         {
             var text = submission.Prompt[1..];
-            var name = text.Split(' ', 2)[0];
-            if (Configuration.Skills.Skills.Any(skill => skill.Name == name))
+            var name = AutoSkillQueue.SkillName(text);
+            if (available.Contains(name))
             {
                 invocations.Add(text);
             }
@@ -616,7 +643,7 @@ internal sealed class ProjectChat : IAsyncDisposable
 
             var args = parts.Length == 2 ? parts[1] : string.Empty;
             var invocation = new Parley.Core.Skills.SkillInvocation(parts[0], args);
-            var instructions = Configuration.Skills.PreparePrompt(string.Empty, invocation, _access.Metadata.Capabilities);
+            var instructions = skills.PreparePrompt(string.Empty, invocation, _access.Metadata.Capabilities);
             prompt = ChatContext.AppendContext(prompt, instructions);
         }
 

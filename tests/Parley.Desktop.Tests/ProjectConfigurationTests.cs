@@ -4,6 +4,7 @@ using Parley.Core;
 using Parley.Core.Mcp;
 using Parley.Core.Skills;
 using Parley.Desktop.Configuration;
+using Parley.Desktop.Infrastructure;
 
 namespace Parley.Desktop.Tests;
 
@@ -45,6 +46,29 @@ public sealed class ProjectConfigurationTests
         CollectionAssert.AreEqual(new[] { "current" }, secrets.Keys);
         var server = hub.Statuses.Single();
         Assert.AreEqual(McpServerState.Ready, server.State, server.Code);
+    }
+
+    [TestMethod]
+    public async Task ImportKeepsSkillFilesTogetherAndRejectsAnExistingDestination()
+    {
+        using var temp = new TemporaryDirectory();
+        await WriteSkillAsync(temp.Path, "Read references/details.md.");
+        var source = Path.Combine(temp.Path, "skills", "fixture");
+        var references = Directory.CreateDirectory(Path.Combine(source, "references"));
+        var document = Path.Combine(references.FullName, "details.md");
+        await File.WriteAllTextAsync(document, "Reference");
+        var libraryPath = Path.Combine(temp.Path, "library");
+        var library = new ConfigurationLibrary(libraryPath, new OperatingSystemSessionFileLocks());
+
+        var imported = await library.ImportSkillAsync(source, default);
+        Assert.AreEqual("fixture", imported);
+        var copied = Path.Combine(libraryPath, "skills", imported, "references", "details.md");
+        Assert.AreEqual("Reference", await File.ReadAllTextAsync(copied));
+
+        await File.WriteAllTextAsync(document, "Changed");
+        await Assert.ThrowsAsync<IOException>(() => library.ImportSkillAsync(source, default));
+        Assert.AreEqual("Reference", await File.ReadAllTextAsync(copied));
+        Assert.HasCount(0, Directory.GetDirectories(libraryPath, ".skill-import-*"));
     }
 
     private static Task WriteSkillAsync(string scope, string body)

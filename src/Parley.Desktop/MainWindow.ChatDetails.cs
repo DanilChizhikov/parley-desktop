@@ -24,7 +24,6 @@ public sealed partial class MainWindow
     ];
 
     private (Guid Id, ChatDetailsSection Section, string State)? _renderedDetails;
-    private readonly Dictionary<Guid, HashSet<string>> _skippedAutoSkills = [];
     private Task _delegationWork = Task.CompletedTask;
 
     private void BindChatDetails()
@@ -87,7 +86,9 @@ public sealed partial class MainWindow
             ChatDetailsSection.Tasks => $"{chat.Status}:{chat.QueuedCount}:{transcript.Progress}",
             ChatDetailsSection.Agents => string.Join(',', Project?.Sessions.Select(session => $"{session.Id}:{_chats.Find(session.Id)?.Status}") ?? []),
             ChatDetailsSection.Mcp => string.Join(',', chat.McpStatuses.Values.Select(status => status.ToString())) + string.Join(',', options.DisabledServers),
-            ChatDetailsSection.Skills => string.Join(',', options.DisabledSkills) + "|" + string.Join(',', options.AutoSkills),
+            ChatDetailsSection.Skills => string.Join(',', chat.Configuration.Skills.Skills) +
+                "|" + string.Join(',', options.DisabledSkills) + "|" + string.Join(',', options.AutoSkills) +
+                "|" + string.Join(',', chat.Session.PendingAutoSkills?.Select(skill => skill.Id) ?? []),
             ChatDetailsSection.Usage => $"{transcript.Usage.Input}:{transcript.Usage.Output}:{transcript.Usage.Context}:{transcript.Usage.Limits}:{transcript.Usage.Reasoning}:{transcript.Usage.CacheRead}:{transcript.Usage.CacheWrite}",
             _ => string.Join(',', _workspace.ChatPresets.Keys) + "|" + PresetMatching(options) + "|" + _workspace.DefaultPreset
         };
@@ -205,62 +206,101 @@ public sealed partial class MainWindow
             ChatDetailsContent.Children.Add(toggle);
         }
 
+        var heading = DetailLabel(UiText.Get("ChatAutoSkills"));
+        heading.Classes.Add("heading");
+        ChatDetailsContent.Children.Add(heading);
         for (var index = 0; index < options.AutoSkills.Count; index++)
         {
-            var name = options.AutoSkills[index];
-            var id = chat.Session.Id;
-            var label = DetailLabel(name);
-            var skipped = _skippedAutoSkills.GetValueOrDefault(id)?.Contains(name) == true;
-            var skip = DetailButton(skipped ? "ResumeAutoSkill" : "SkipAutoSkill", () =>
+            var invocation = options.AutoSkills[index];
+            var name = AutoSkillQueue.SkillName(invocation);
+            if (MatchesDetailsFilter(name))
             {
-                if (!_skippedAutoSkills.TryGetValue(id, out var oneShot))
-                {
-                    oneShot = new HashSet<string>(StringComparer.Ordinal);
-                    _skippedAutoSkills.Add(id, oneShot);
-                }
-
-                if (!oneShot.Add(name))
-                {
-                    oneShot.Remove(name);
-                }
-
-                RenderChatDetails(chat, force: true);
-            });
-            skip.Classes.Add("quiet");
-            skip.IsEnabled = chat.IsWritable;
-            var icon = new LineIcon { Data = IconGeometry.Close, Width = 12, Height = 12 };
-            var remove = new Button { Content = icon, IsEnabled = chat.IsWritable };
-            remove.Classes.Add("quiet");
-            remove.Classes.Add("icon");
-            LineIcon.Label(remove, UiText.Format("RemoveAutoSkill", name));
-            remove.Click += (_, _) => RunAsync(() =>
-            {
-                var updated = ToggleName(chat.Session.Options.AutoSkills, name, false);
-                _skippedAutoSkills.GetValueOrDefault(id)?.Remove(name);
-                return UpdateOptionsAsync(chat, chat.Session.Options with { AutoSkills = updated });
-            });
-            var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 3, Children = { skip, remove } };
-            var row = new StackPanel { Spacing = 2, Children = { label, actions } };
-            ChatDetailsContent.Children.Add(row);
+                ChatDetailsContent.Children.Add(AutoSkillRow(chat, invocation));
+            }
         }
 
         if (skills.Count > 0 && chat.IsWritable)
         {
-            var arguments = new TextBox { PlaceholderText = UiText.Get("AutoSkillArguments") };
-            ChatDetailsContent.Children.Add(arguments);
-            var add = DetailButton("AutoSkill", () => RunAsync(async () =>
+            var picker = new ComboBox { ItemsSource = names, PlaceholderText = UiText.Get("ChooseAutoSkill") };
+            picker.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch;
+            var arguments = AutoSkillArguments();
+            var add = DetailButton("AutoSkill", () =>
             {
-                var invocation = arguments.Text?.Trim();
-                if (!string.IsNullOrEmpty(invocation) && skills.Any(skill => skill.Name == invocation.Split(' ', 2)[0]))
+                if (picker.SelectedItem is string name)
                 {
-                    var values = ToggleName(chat.Session.Options.AutoSkills, invocation, true);
-                    await UpdateOptionsAsync(chat, chat.Session.Options with { AutoSkills = values });
+                    var invocation = AutoSkillInvocation(name, arguments.Text);
+                    RunAsync(() => ChangeChatOptionsAsync(chat, session => AutoSkillQueue.Enqueue(session, invocation)));
                 }
-            }));
+            });
+            add.IsEnabled = false;
+            picker.SelectionChanged += (_, _) => add.IsEnabled = picker.SelectedItem is string;
+            ChatDetailsContent.Children.Add(picker);
+            ChatDetailsContent.Children.Add(arguments);
             ChatDetailsContent.Children.Add(add);
         }
 
         ChatDetailsContent.Children.Add(DetailButton("ManageConfiguration", () => OpenSettings(SettingsCategory.McpAndSkills)));
+    }
+
+    private Control AutoSkillRow(ProjectChat chat, string invocation)
+    {
+        var name = AutoSkillQueue.SkillName(invocation);
+        var label = DetailLabel("/" + name);
+        var queued = chat.Session.PendingAutoSkills?.Any(skill => skill.Name == name) == true;
+        var disabled = chat.Session.Options.DisabledSkills.Contains(name, StringComparer.Ordinal);
+        var stateKey = disabled ? "AutoSkillDisabled" : queued ? "AutoSkillQueued" : "AutoSkillNotQueued";
+        var state = DetailLabel(UiText.Get(stateKey));
+        state.Classes.Add("muted");
+        var arguments = AutoSkillArguments();
+        arguments.Text = invocation[name.Length..].Trim();
+        arguments.IsReadOnly = !chat.IsWritable;
+        var save = AutoSkillAction(IconGeometry.Check, UiText.Get("EditAutoSkillArguments"), () =>
+        {
+            var updated = AutoSkillInvocation(name, arguments.Text);
+            RunAsync(() => ChangeChatOptionsAsync(chat, session => AutoSkillQueue.Edit(session, updated)));
+        });
+        save.IsEnabled = false;
+        arguments.TextChanged += (_, _) =>
+            save.IsEnabled = chat.IsWritable && AutoSkillInvocation(name, arguments.Text) != invocation;
+        var queue = AutoSkillAction(queued ? IconGeometry.Stop : IconGeometry.Reload,
+            UiText.Get(queued ? "SkipAutoSkill" : "ResumeAutoSkill"), () =>
+                RunAsync(() => ChangeChatOptionsAsync(chat, session => queued
+                    ? AutoSkillQueue.Skip(session, name) : AutoSkillQueue.Enqueue(session, invocation))));
+        queue.IsEnabled = chat.IsWritable && (queued || !disabled);
+        var remove = AutoSkillAction(IconGeometry.Close, UiText.Format("RemoveAutoSkill", name),
+            () => RunAsync(() => ChangeChatOptionsAsync(chat, session => AutoSkillQueue.Remove(session, name))));
+        remove.IsEnabled = chat.IsWritable;
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 3, Children = { save, queue, remove } };
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 4 };
+        Grid.SetColumn(actions, 1);
+        row.Children.Add(arguments);
+        row.Children.Add(actions);
+        var content = new StackPanel { Spacing = 4, Children = { label, state, row } };
+        var card = new Border { Child = content };
+        card.Classes.Add("inset");
+        return card;
+    }
+
+    private static TextBox AutoSkillArguments()
+    {
+        var label = UiText.Get("AutoSkillArguments");
+        var arguments = new TextBox { PlaceholderText = label };
+        AutomationProperties.SetName(arguments, label);
+        return arguments;
+    }
+
+    private static string AutoSkillInvocation(string name, string? arguments) =>
+        string.IsNullOrWhiteSpace(arguments) ? name : name + " " + arguments.Trim();
+
+    private static Button AutoSkillAction(Avalonia.Media.Geometry geometry, string label, Action action)
+    {
+        var icon = new LineIcon { Data = geometry };
+        var button = new Button { Content = icon };
+        button.Classes.Add("quiet");
+        button.Classes.Add("icon");
+        LineIcon.Label(button, label);
+        button.Click += (_, _) => action();
+        return button;
     }
 
     private void AddConfigurationSwitch(ProjectChat chat, IReadOnlyList<string> names,
@@ -486,7 +526,7 @@ public sealed partial class MainWindow
         {
             if (picker.SelectedItem is string name && _workspace.ChatPresets.TryGetValue(name, out var preset))
             {
-                await UpdateOptionsAsync(chat, preset);
+                await UpdateOptionsAsync(chat, preset, AutoSkillQueue.FromOptions(preset));
             }
         }));
         var update = DetailButton("UpdatePreset", () => RunAsync(async () =>
@@ -647,7 +687,8 @@ public sealed partial class MainWindow
         {
             saved = await persistence.CopyHistoryAsync(source.Session, saved, _lifetime.Token);
             var fork = source.Transcript.BackendSessionId;
-            saved = saved with { ForkBackendSessionId = fork, PendingContext = null, Role = source.Session.Role };
+            saved = saved with { ForkBackendSessionId = fork, PendingContext = null, Role = source.Session.Role,
+                PendingAutoSkills = source.Session.PendingAutoSkills };
         }
         await UpdateProjectAsync(project.Root, current => current with
         {
@@ -702,15 +743,26 @@ public sealed partial class MainWindow
         }
     }
 
-    private async Task UpdateOptionsAsync(ProjectChat chat, ChatOptions options)
+    private async Task UpdateOptionsAsync(ProjectChat chat, ChatOptions options, IReadOnlyList<QueuedAutoSkill>? pending = null)
+    {
+        await ChangeChatOptionsAsync(chat, session => session with { Options = options, PendingAutoSkills = pending ?? session.PendingAutoSkills });
+    }
+
+    private async Task ChangeChatOptionsAsync(ProjectChat chat, Func<SavedSession, SavedSession> change)
     {
         var id = chat.Session.Id;
         await chat.EnsureWritableAsync(_lifetime.Token);
         await UpdateProjectAsync(chat.Root, project => project with
         {
-            Sessions = project.Sessions.Select(session => session.Id == id ? session with { Options = options } : session).ToArray()
+            Sessions = project.Sessions.Select(session => session.Id == id ? change(session with
+            {
+                PendingAutoSkills = session.PendingAutoSkills ?? chat.Session.PendingAutoSkills
+            }) : session).ToArray()
         });
-        chat.SetOptions(options);
+        if (_workspace.Find(chat.Root)?.Sessions.FirstOrDefault(session => session.Id == id) is { } saved)
+        {
+            chat.SetOptions(saved.Options, saved.PendingAutoSkills);
+        }
     }
 
     private bool MatchesDetailsFilter(string item)

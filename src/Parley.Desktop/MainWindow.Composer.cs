@@ -331,7 +331,7 @@ public sealed partial class MainWindow
         var saved = await persistence.CreateAsync(draft.Profile, token, isolation);
         var options = _workspace.DefaultPreset is { } name && _workspace.ChatPresets.TryGetValue(name, out var preset)
             ? preset : NewChatOptions(configuration);
-        saved = saved with { Mode = draft.Mode, Draft = draft.Prompt, Options = options };
+        saved = saved with { Mode = draft.Mode, Draft = draft.Prompt, Options = options, PendingAutoSkills = AutoSkillQueue.FromOptions(options) };
         var selected = (project.Root, saved, configuration);
         var chat = await ReadChatAsync(selected, token);
         try
@@ -359,7 +359,7 @@ public sealed partial class MainWindow
     {
         var defaults = _workspace.DefaultChatOptions;
         var skills = configuration.Skills.Skills.Select(skill => skill.Name).ToHashSet(StringComparer.Ordinal);
-        var invocations = defaults.AutoSkills.Where(skill => skills.Contains(skill.Split(' ', 2)[0])).ToArray();
+        var invocations = defaults.AutoSkills.Where(skill => skills.Contains(AutoSkillQueue.SkillName(skill))).ToArray();
         return defaults with { AutoSkills = invocations };
     }
 
@@ -380,12 +380,34 @@ public sealed partial class MainWindow
                 ? saved with
                 {
                     Draft = session.Draft, Title = session.Title, NextMode = session.NextMode, NextProfile = session.NextProfile,
-                    Options = session.Options, AutoMerge = session.AutoMerge, IsOpen = session.IsOpen
+                    Options = session.Options, AutoMerge = session.AutoMerge, IsOpen = session.IsOpen,
+                    PendingAutoSkills = session.PendingAutoSkills ?? saved.PendingAutoSkills
                 }
                 : session).ToArray();
             return state.Put(project with { Sessions = sessions });
         }, token);
         _workspace = updated with { SelectedProject = _workspace.SelectedProject };
+    }
+
+    private async Task<IReadOnlyList<QueuedAutoSkill>> PersistAutoSkillConsumptionAsync(ProjectChat chat,
+        IReadOnlySet<Guid> delivered, CancellationToken token)
+    {
+        var id = chat.Session.Id;
+        var updated = await _store.UpdateAsync(state =>
+        {
+            var project = state.Find(chat.Root) ?? throw ChatOwnershipLost();
+            var selected = project.Sessions.FirstOrDefault(session => session.Id == id) ?? throw ChatOwnershipLost();
+            if (selected.ActiveRuntime != chat.Session.ActiveRuntime)
+            {
+                throw ChatOwnershipLost();
+            }
+
+            var pending = AutoSkillQueue.RemoveDelivered(selected.PendingAutoSkills, delivered);
+            var sessions = project.Sessions.Select(session => session.Id == id ? session with { PendingAutoSkills = pending } : session).ToArray();
+            return state.Put(project with { Sessions = sessions });
+        }, token);
+        _workspace = updated with { SelectedProject = _workspace.SelectedProject };
+        return _workspace.Find(chat.Root)?.Sessions.FirstOrDefault(session => session.Id == id)?.PendingAutoSkills ?? [];
     }
 
     private static AgentBackendException ChatOwnershipLost() =>

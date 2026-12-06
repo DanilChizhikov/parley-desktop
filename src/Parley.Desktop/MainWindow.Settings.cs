@@ -318,26 +318,27 @@ public sealed partial class MainWindow
         });
         var import = DetailButton("ImportSkill", () => RunAsync(async () =>
         {
-            var options = new FilePickerOpenOptions { Title = UiText.Get("ImportSkill") };
-            var files = await StorageProvider.OpenFilePickerAsync(options);
-            if (files.FirstOrDefault()?.TryGetLocalPath() is not { } path)
+            var options = new FolderPickerOpenOptions { Title = UiText.Get("ImportSkill") };
+            var folders = await StorageProvider.OpenFolderPickerAsync(options);
+            if (folders.FirstOrDefault()?.TryGetLocalPath() is not { } path)
             {
                 return;
             }
 
             try
             {
-                var bytes = await Infrastructure.RegularFileRead.ReadAsync(path, 150_000, _lifetime.Token) ?? throw new IOException();
-                var markdown = System.Text.Encoding.UTF8.GetString(bytes);
-                name.Text = Path.GetFileName(Path.GetDirectoryName(path));
-                instructions.Text = markdown;
+                var imported = await library.ImportSkillAsync(path, _lifetime.Token);
+                RefreshSkills();
+                source.SelectedItem = imported;
+                status.Text = UiText.Get("FormSaved");
+                await RefreshChatSkillsAsync();
             }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            catch (Exception error) when (error is IOException or ArgumentException or UnauthorizedAccessException)
             {
-                status.Text = UiText.Get("SkillLibraryInvalid");
+                status.Text = UiText.Get("SkillImportFailed");
             }
         }));
-        var saveSkill = DetailButton("Save", () =>
+        var saveSkill = DetailButton("Save", () => RunAsync(async () =>
         {
             try
             {
@@ -348,12 +349,13 @@ public sealed partial class MainWindow
                 library.SaveSkill(skill, markdown);
                 RefreshSkills();
                 status.Text = UiText.Get("FormSaved");
+                await RefreshChatSkillsAsync();
             }
             catch (Exception error) when (error is IOException or ArgumentException or UnauthorizedAccessException)
             {
                 status.Text = UiText.Get("SkillLibraryInvalid");
             }
-        });
+        }));
         saveSkill.Classes.Add("primary");
         var remove = DetailButton("DeleteLibrarySkill", () => RunAsync(async () =>
         {
@@ -374,6 +376,7 @@ public sealed partial class MainWindow
             name.Text = null;
             instructions.Text = null;
             RefreshSkills();
+            await RefreshChatSkillsAsync();
         }));
         remove.Classes.Add("danger");
         var actions = new WrapPanel { ItemSpacing = 6, LineSpacing = 6, Children = { newSkill, import, saveSkill, remove } };
@@ -382,6 +385,22 @@ public sealed partial class MainWindow
         content.Children.Add(ConfigurationDefaults(configuration));
         content.Children.Add(status);
         SettingsContent.Content = content;
+    }
+
+    private async Task RefreshChatSkillsAsync()
+    {
+        var chats = _chats.Values.ToArray();
+        foreach (var group in chats.GroupBy(chat => chat.Root, WorkspacePaths.Comparer))
+        {
+            var configuration = await _configurations.LoadAsync(group.Key, _lifetime.Token);
+            foreach (var chat in group)
+            {
+                if (_chats.Find(chat.Session.Id) == chat)
+                {
+                    chat.RefreshSkills(configuration.Skills);
+                }
+            }
+        }
     }
 
     private Control ConfigurationDefaults(ProjectConfiguration configuration)
@@ -412,7 +431,9 @@ public sealed partial class MainWindow
             var configured = configuration.Servers;
             var disabled = _workspace.DefaultChatOptions.DisabledServers.Except(configured, StringComparer.Ordinal);
             var flags = servers.Where(item => item.IsChecked != true).Select(item => (string)item.Content!);
-            var invocations = (skills.Text ?? string.Empty).Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            var invocations = (skills.Text ?? string.Empty).Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+                .Select(invocation => invocation.TrimStart('/').TrimStart()).Where(invocation => invocation.Length > 0)
+                .GroupBy(AutoSkillQueue.SkillName, StringComparer.Ordinal).Select(group => group.Last()).ToArray();
             var merged = disabled.Union(flags, StringComparer.Ordinal).ToArray();
             _workspace = await _store.UpdateAsync(state => state with
             {

@@ -337,10 +337,16 @@
   <data name="ApprovalOutcomeDenied" xml:space="preserve"><value>Request declined</value></data>
   <data name="ApprovalOutcomeCancelled" xml:space="preserve"><value>Request cancelled</value></data>
   <data name="ApprovalOutcomeFailed" xml:space="preserve"><value>Request failed</value></data>
-  <data name="AutoSkill" xml:space="preserve"><value>Run before each request</value></data>
-  <data name="AutoSkillArguments" xml:space="preserve"><value>Skill name and optional arguments</value></data>
+  <data name="ChatAutoSkills" xml:space="preserve"><value>Auto-run in this chat</value></data>
+  <data name="ChooseAutoSkill" xml:space="preserve"><value>Choose a skill</value></data>
+  <data name="AutoSkill" xml:space="preserve"><value>Queue for next request</value></data>
+  <data name="AutoSkillQueued" xml:space="preserve"><value>Runs with your next message</value></data>
+  <data name="AutoSkillNotQueued" xml:space="preserve"><value>Ready to queue</value></data>
+  <data name="AutoSkillDisabled" xml:space="preserve"><value>Off in this chat</value></data>
+  <data name="EditAutoSkillArguments" xml:space="preserve"><value>Save arguments</value></data>
+  <data name="AutoSkillArguments" xml:space="preserve"><value>Arguments (optional)</value></data>
   <data name="SkipAutoSkill" xml:space="preserve"><value>Skip next request</value></data>
-  <data name="ResumeAutoSkill" xml:space="preserve"><value>Run next request</value></data>
+  <data name="ResumeAutoSkill" xml:space="preserve"><value>Queue again</value></data>
   <data name="RemoveAutoSkill" xml:space="preserve"><value>Remove {0} from auto-run</value></data>
   <data name="SavePreset" xml:space="preserve"><value>Save chat as preset</value></data>
   <data name="DeletePreset" xml:space="preserve"><value>Delete preset</value></data>
@@ -399,7 +405,8 @@
   <data name="EditSkillLibrary" xml:space="preserve"><value>Add or import a skill</value></data>
   <data name="SkillName" xml:space="preserve"><value>Skill name</value></data>
   <data name="SkillInstructions" xml:space="preserve"><value>Instructions or complete SKILL.md</value></data>
-  <data name="ImportSkill" xml:space="preserve"><value>Import SKILL.md</value></data>
+  <data name="ImportSkill" xml:space="preserve"><value>Import skill folder</value></data>
+  <data name="SkillImportFailed" xml:space="preserve"><value>Could not import the folder. Check that it contains SKILL.md and its name is available.</value></data>
   <data name="SkillLibraryInvalid" xml:space="preserve"><value>Could not read or save the skill.</value></data>
   <data name="PlanFeedback" xml:space="preserve"><value>Feedback for the plan</value></data>
   <data name="KeepPlanning" xml:space="preserve"><value>Keep planning</value></data>

@@ -444,6 +444,7 @@ public sealed partial class MainWindow : Window
             await chat.RefreshWorktreeAsync(token);
             await chat.RefreshHistoryAsync(token);
             chat.Persist = (saved, cancellation) => PersistChatAsync(root, saved, cancellation);
+            chat.PersistAutoSkillConsumption = (delivered, cancellation) => PersistAutoSkillConsumptionAsync(chat, delivered, cancellation);
             chat.PersistApprovedMode = mode => SaveApprovedModeAsync(chat, mode);
             chat.RestoreDraft = submission => RecoverComposerDraft(chat, submission);
             chat.ReadProjectInstructions = () => _workspace.Find(root)?.Instructions;
@@ -824,20 +825,9 @@ public sealed partial class MainWindow : Window
         }
 
         var options = chat.Session.Options;
-        var id = chat.Session.Id;
-        if (_skippedAutoSkills.TryGetValue(id, out var skipped))
-        {
-            options = options with { AutoSkills = options.AutoSkills.Where(skill => !skipped.Contains(skill)).ToArray() };
-        }
-
         var submission = new ChatSubmission(text, profile, mode) { Attachments = attachments, Options = options };
         if (chat.Start(submission, _lifetime.Token, autoMerge))
         {
-            if (_skippedAutoSkills.Remove(id))
-            {
-                RenderChatDetails(chat, force: true);
-            }
-
             if (previewPrompt is null)
             {
                 _attachments.Remove(scope);

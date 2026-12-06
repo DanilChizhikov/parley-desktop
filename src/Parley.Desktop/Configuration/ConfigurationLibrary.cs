@@ -77,6 +77,46 @@ internal sealed partial class ConfigurationLibrary(string root, ISessionFileLock
         Save(path, markdown);
     }
 
+    internal async Task<string> ImportSkillAsync(string source, CancellationToken token)
+    {
+        var folder = RegularPath.Check(source, directory: true);
+        var name = Path.GetFileName(Path.TrimEndingDirectorySeparator(folder));
+        var skillFile = SkillPath(name);
+        var library = RegularPath.Check(Directory.CreateDirectory(root).FullName, directory: true);
+        var relative = Path.GetRelativePath(folder, library);
+        if (!Path.IsPathRooted(relative) && relative != ".." &&
+            !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+        {
+            throw new IOException("Select a skill folder outside the library's parent folders.");
+        }
+
+        var sourceSkill = Path.Combine(folder, "SKILL.md");
+        if (await RegularFileRead.ReadAsync(sourceSkill, 150_000, token) is not { Length: > 0 })
+        {
+            throw new IOException("The skill file is empty or too large.");
+        }
+
+        var destination = Path.GetDirectoryName(skillFile)!;
+        var parent = Path.GetDirectoryName(destination)!;
+        RegularPath.Check(Directory.CreateDirectory(parent).FullName, directory: true);
+        var staging = Path.Combine(library, ".skill-import-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(staging);
+        try
+        {
+            await CopySkillFolderAsync(folder, staging, token);
+            token.ThrowIfCancellationRequested();
+            Directory.Move(staging, destination);
+            return name;
+        }
+        finally
+        {
+            if (Directory.Exists(staging))
+            {
+                Directory.Delete(staging, recursive: true);
+            }
+        }
+    }
+
     internal string[] SkillNames()
     {
         var folder = Path.Combine(root, "skills");
@@ -114,6 +154,34 @@ internal sealed partial class ConfigurationLibrary(string root, ISessionFileLock
         }
 
         return Path.Combine(root, "skills", name, "SKILL.md");
+    }
+
+    private static async Task CopySkillFolderAsync(string source, string target, CancellationToken token)
+    {
+        var folder = RegularPath.Check(source, directory: true);
+        foreach (var path in Directory.EnumerateFileSystemEntries(folder))
+        {
+            token.ThrowIfCancellationRequested();
+            var attributes = File.GetAttributes(path);
+            var destination = Path.Combine(target, Path.GetFileName(path));
+            if ((attributes & FileAttributes.ReparsePoint) != 0)
+            {
+                throw new IOException("A skill folder cannot contain symbolic links.");
+            }
+
+            if ((attributes & FileAttributes.Directory) != 0)
+            {
+                Directory.CreateDirectory(destination);
+                await CopySkillFolderAsync(path, destination, token);
+            }
+            else
+            {
+                await using var input = RegularFileRead.Open(path);
+                await using var output = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None,
+                    bufferSize: 8192, useAsync: true);
+                await input.CopyToAsync(output, token);
+            }
+        }
     }
 
     private void Save(string path, string text)

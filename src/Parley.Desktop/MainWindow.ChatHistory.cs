@@ -89,7 +89,6 @@ public sealed partial class MainWindow
         _drafts.Remove(id);
         _unreadTabs.Remove(id);
         _attachments.Remove((project.Root, id));
-        _skippedAutoSkills.Remove(id);
         _dismissedProviderErrors.Remove(id);
         return true;
 
