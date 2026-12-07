@@ -5,7 +5,15 @@
   <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
   <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
   <data name="AppTitle" xml:space="preserve"><value>Parley Desktop</value></data>
-  <data name="Workspace" xml:space="preserve"><value>Workspace</value></data>
+  <data name="AppName" xml:space="preserve"><value>Parley</value></data>
+  <data name="TrayShow" xml:space="preserve"><value>Show Parley</value></data>
+  <data name="TrayQuit" xml:space="preserve"><value>Quit Parley</value></data>
+  <data name="Projects" xml:space="preserve"><value>Projects</value></data>
+  <data name="ProjectActions" xml:space="preserve"><value>Project actions</value></data>
+  <data name="ExpandProject" xml:space="preserve"><value>Show chats for {0}</value></data>
+  <data name="CollapseProject" xml:space="preserve"><value>Hide chats for {0}</value></data>
+  <data name="CurrentProject" xml:space="preserve"><value>Current project</value></data>
+  <data name="CurrentSession" xml:space="preserve"><value>Current chat</value></data>
   <data name="AddProject" xml:space="preserve"><value>Add folder</value></data>
   <data name="BackendSettings" xml:space="preserve"><value>Backend settings</value></data>
   <data name="NewChat" xml:space="preserve"><value>New chat</value></data>
@@ -15,7 +23,6 @@
   <data name="Prompt" xml:space="preserve"><value>Message this project</value></data>
   <data name="ModeHelp" xml:space="preserve"><value>Shift+Tab cycles permission modes. Bypass permissions requires a verified session worktree.</value></data>
   <data name="Permissions" xml:space="preserve"><value>Permission mode</value></data>
-  <data name="Conversations" xml:space="preserve"><value>Saved chats</value></data>
   <data name="ChooseProject" xml:space="preserve"><value>Choose a project folder</value></data>
   <data name="EmptyWorkspace" xml:space="preserve"><value>Add a folder to start working with Parley.</value></data>
   <data name="EmptyProject" xml:space="preserve"><value>Start a chat in this project.</value></data>
@@ -29,6 +36,9 @@
   <data name="ModeManual" xml:space="preserve"><value>Manual</value></data>
   <data name="ModeAcceptEdits" xml:space="preserve"><value>Accept Edits</value></data>
   <data name="ModePlan" xml:space="preserve"><value>Plan</value></data>
+  <data name="ModeAuto" xml:space="preserve"><value>Auto (Claude Code)</value></data>
+  <data name="ModeDontAsk" xml:space="preserve"><value>Don’t ask</value></data>
+  <data name="ApprovePlanBypass" xml:space="preserve"><value>Approve and bypass permissions</value></data>
   <data name="ModeBypassPermissions" xml:space="preserve"><value>Bypass permissions</value></data>
   <data name="StatusIdle" xml:space="preserve"><value>Idle</value></data>
   <data name="StatusRunning" xml:space="preserve"><value>Running</value></data>
@@ -42,7 +52,7 @@
   <data name="SpeakerError" xml:space="preserve"><value>Error</value></data>
   <data name="TurnFailed" xml:space="preserve"><value>The turn could not finish.</value></data>
   <data name="TurnErrorCode" xml:space="preserve"><value>The turn could not finish ({0}).</value></data>
-  <data name="ReviewPlan" xml:space="preserve"><value>Review the plan</value></data>
+  <data name="ReviewPlan" xml:space="preserve"><value>Plan ready for review</value></data>
   <data name="ApproveTool" xml:space="preserve"><value>Allow {0}?</value></data>
   <data name="AnswerRequired" xml:space="preserve"><value>Answer each question before sending.</value></data>
   <data name="AnswerPrompt" xml:space="preserve"><value>Choose or enter an answer</value></data>
@@ -83,6 +93,25 @@
   <data name="McpConfigurationInvalid" xml:space="preserve"><value>The MCP configuration could not be read.</value></data>
   <data name="NoMcpServers" xml:space="preserve"><value>No MCP servers configured.</value></data>
   <data name="McpStatusNone" xml:space="preserve"><value>Not connected</value></data>
+  <data name="EnableAll" xml:space="preserve"><value>Enable all</value></data>
+  <data name="ManageConfiguration" xml:space="preserve"><value>Manage MCP and skills</value></data>
+  <data name="EditMcpJson" xml:space="preserve"><value>Edit MCP configuration JSON</value></data>
+  <data name="ChooseLibrarySkill" xml:space="preserve"><value>Choose a library skill</value></data>
+  <data name="NewLibrarySkill" xml:space="preserve"><value>New skill</value></data>
+  <data name="DeleteLibrarySkill" xml:space="preserve"><value>Delete skill</value></data>
+  <data name="DeleteLibrarySkillConfirm" xml:space="preserve"><value>Delete the library definition for “{0}”?</value></data>
+  <data name="NewChatDefaults" xml:space="preserve"><value>New chat defaults</value></data>
+  <data name="DefaultMcpServers" xml:space="preserve"><value>MCP servers enabled in new chats</value></data>
+  <data name="DefaultAutoSkills" xml:space="preserve"><value>Auto-run skills for new chats, one invocation per line</value></data>
+  <data name="AddMcpServer" xml:space="preserve"><value>Add server</value></data>
+  <data name="RemoveMcpServer" xml:space="preserve"><value>Remove server</value></data>
+  <data name="McpServerName" xml:space="preserve"><value>Name</value></data>
+  <data name="McpTransport" xml:space="preserve"><value>Transport</value></data>
+  <data name="McpCommand" xml:space="preserve"><value>Command</value></data>
+  <data name="McpUrl" xml:space="preserve"><value>URL</value></data>
+  <data name="McpArguments" xml:space="preserve"><value>Arguments as a JSON array</value></data>
+  <data name="McpEnvironment" xml:space="preserve"><value>Environment variables</value></data>
+  <data name="McpHeaders" xml:space="preserve"><value>Headers</value></data>
   <data name="McpStatusConnecting" xml:space="preserve"><value>Connecting</value></data>
   <data name="McpStatusReady" xml:space="preserve"><value>Connected</value></data>
   <data name="McpStatusFailed" xml:space="preserve"><value>Connection failed</value></data>
@@ -109,6 +138,8 @@
   <data name="worktree_git_timeout" xml:space="preserve"><value>Git did not finish the worktree operation in time.</value></data>
   <data name="ChatTab" xml:space="preserve"><value>Chat</value></data>
   <data name="FilesTab" xml:space="preserve"><value>Files</value></data>
+  <data name="FileTree" xml:space="preserve"><value>Project files</value></data>
+  <data name="FileEditor" xml:space="preserve"><value>File editor</value></data>
   <data name="OpenExternal" xml:space="preserve"><value>Open externally</value></data>
   <data name="OpenExternalFailed" xml:space="preserve"><value>The file could not be opened in an external application.</value></data>
   <data name="FileBrowserEmpty" xml:space="preserve"><value>Select a file to preview it.</value></data>
@@ -153,6 +184,7 @@
   <data name="AutoMergeOn" xml:space="preserve"><value>On for this session</value></data>
   <data name="AutoMergeOff" xml:space="preserve"><value>Off for this session</value></data>
   <data name="CommandPalette" xml:space="preserve"><value>Command palette</value></data>
+  <data name="SearchWorkspace" xml:space="preserve"><value>Search</value></data>
   <data name="PaletteShortcut" xml:space="preserve"><value>Ctrl+K</value></data>
   <data name="PaletteShortcutMac" xml:space="preserve"><value>⌘K</value></data>
   <data name="SwitchProject" xml:space="preserve"><value>Switch project</value></data>
@@ -163,8 +195,556 @@
   <data name="PaletteOpen" xml:space="preserve"><value>Open</value></data>
   <data name="Preferences" xml:space="preserve"><value>Preferences</value></data>
   <data name="Theme" xml:space="preserve"><value>Theme</value></data>
-  <data name="ThemeSystem" xml:space="preserve"><value>System</value></data>
+  <data name="ThemeLight" xml:space="preserve"><value>Light</value></data>
+  <data name="ThemeDark" xml:space="preserve"><value>Dark</value></data>
   <data name="ThemeDracula" xml:space="preserve"><value>Dracula</value></data>
   <data name="CreateWorktrees" xml:space="preserve"><value>Create worktrees for supported backends</value></data>
   <data name="AutoMergePreference" xml:space="preserve"><value>Enable auto-merge by default</value></data>
+  <data name="SettingsAppearance" xml:space="preserve"><value>Appearance</value></data>
+  <data name="ShowReasoning" xml:space="preserve"><value>Show reasoning in chat</value></data>
+  <data name="DefaultPermission" xml:space="preserve"><value>Default permission for new chats</value></data>
+  <data name="ProjectInstructions" xml:space="preserve"><value>Project instructions</value></data>
+  <data name="ProjectInstructionsPlaceholder" xml:space="preserve"><value>Instructions to include with requests from this project</value></data>
+  <data name="ReleaseNotes" xml:space="preserve"><value>What’s new in {0}</value></data>
+  <data name="SettingsProviders" xml:space="preserve"><value>Providers</value></data>
+  <data name="SettingsProject" xml:space="preserve"><value>Project and worktrees</value></data>
+  <data name="SettingsMcpAndSkills" xml:space="preserve"><value>MCP and skills</value></data>
+  <data name="SettingsUpdates" xml:space="preserve"><value>Updates</value></data>
+  <data name="BackToWorkspace" xml:space="preserve"><value>Back to workspace</value></data>
+  <data name="AddProfile" xml:space="preserve"><value>Add profile</value></data>
+  <data name="DuplicateProfile" xml:space="preserve"><value>Duplicate</value></data>
+  <data name="RemoveProfile" xml:space="preserve"><value>Remove profile</value></data>
+  <data name="ProfileName" xml:space="preserve"><value>Profile name</value></data>
+  <data name="ContextWindow" xml:space="preserve"><value>Context window (tokens)</value></data>
+  <data name="InvalidContextWindow" xml:space="preserve"><value>Enter a context window of at least 1024 tokens.</value></data>
+  <data name="VisionOption" xml:space="preserve"><value>Allow image input</value></data>
+  <data name="TextToolCallsOption" xml:space="preserve"><value>Use text tool calls</value></data>
+  <data name="SelectProvider" xml:space="preserve"><value>Select a provider</value></data>
+  <data name="DefaultModel" xml:space="preserve"><value>Default model</value></data>
+  <data name="DefaultEffort" xml:space="preserve"><value>Default effort</value></data>
+  <data name="ReasoningEffort" xml:space="preserve"><value>Reasoning effort</value></data>
+  <data name="ChooseModel" xml:space="preserve"><value>Choose a model</value></data>
+  <data name="RefreshModels" xml:space="preserve"><value>Refresh models</value></data>
+  <data name="ManualModel" xml:space="preserve"><value>Enter model ID</value></data>
+  <data name="ModelCatalogUnavailable" xml:space="preserve"><value>Model catalog unavailable. Enter a model ID or check provider settings.</value></data>
+  <data name="ChatLanding" xml:space="preserve"><value>Start a conversation in this project</value></data>
+  <data name="ComposerOptions" xml:space="preserve"><value>Composer options</value></data>
+  <data name="DetectCli" xml:space="preserve"><value>Detect CLI</value></data>
+  <data name="TestConnection" xml:space="preserve"><value>Test connection</value></data>
+  <data name="ApiPreset" xml:space="preserve"><value>Server preset</value></data>
+  <data name="CustomEndpoint" xml:space="preserve"><value>Custom endpoint</value></data>
+  <data name="CheckingProvider" xml:space="preserve"><value>Checking…</value></data>
+  <data name="CliDetectionFailed" xml:space="preserve"><value>Could not detect this CLI or read its version.</value></data>
+  <data name="ModelConnectionResult" xml:space="preserve"><value>Connected · {0:N0} models available</value></data>
+  <data name="ModelConnectionFailed" xml:space="preserve"><value>Could not list models. Check the endpoint and credentials.</value></data>
+  <data name="AccountStatus" xml:space="preserve"><value>Check sign-in</value></data>
+  <data name="CloseDialog" xml:space="preserve"><value>Close</value></data>
+  <data name="AccountLogin" xml:space="preserve"><value>Sign in</value></data>
+  <data name="AccountDeviceLogin" xml:space="preserve"><value>Device code</value></data>
+  <data name="AccountLogout" xml:space="preserve"><value>Sign out</value></data>
+  <data name="AccountLogoutConfirm" xml:space="preserve"><value>Sign out of the CLI account for this configuration directory?</value></data>
+  <data name="AccountSetupToken" xml:space="preserve"><value>Generate OAuth token</value></data>
+  <data name="CliVerificationCode" xml:space="preserve"><value>Verification code</value></data>
+  <data name="SendVerificationCode" xml:space="preserve"><value>Send code</value></data>
+  <data name="OpenSignInLink" xml:space="preserve"><value>Open sign-in link</value></data>
+  <data name="CliAccountCompleted" xml:space="preserve"><value>CLI command completed.</value></data>
+  <data name="CliAccountFailed" xml:space="preserve"><value>The CLI could not complete this action.</value></data>
+  <data name="CliSignedIn" xml:space="preserve"><value>The CLI is signed in.</value></data>
+  <data name="CliSignInRequired" xml:space="preserve"><value>The CLI requires sign-in.</value></data>
+  <data name="CliVerificationFailed" xml:space="preserve"><value>The verification code could not be sent.</value></data>
+  <data name="HandoffTarget" xml:space="preserve"><value>Target chat</value></data>
+  <data name="HandoffNewChat" xml:space="preserve"><value>New chat</value></data>
+  <data name="HandoffNewProfile" xml:space="preserve"><value>New chat provider</value></data>
+  <data name="HandoffTargetUnavailable" xml:space="preserve"><value>The target chat is busy or read-only.</value></data>
+  <data name="HandoffFormat" xml:space="preserve"><value>Context format</value></data>
+  <data name="HandoffRecent" xml:space="preserve"><value>Recent messages</value></data>
+  <data name="HandoffCount" xml:space="preserve"><value>Maximum messages</value></data>
+  <data name="HandoffSummary" xml:space="preserve"><value>AI summary</value></data>
+  <data name="HandoffSummaryProfile" xml:space="preserve"><value>Summary provider</value></data>
+  <data name="HandoffPreview" xml:space="preserve"><value>Context preview</value></data>
+  <data name="HandoffSize" xml:space="preserve"><value>{0:N0} characters · ≈{1:N0} tokens</value></data>
+  <data name="HandoffReplace" xml:space="preserve"><value>{0:N0} characters · ≈{1:N0} tokens · Replaces the prepared context</value></data>
+  <data name="PrepareHandoff" xml:space="preserve"><value>Attach to next message</value></data>
+  <data name="GenerateSummary" xml:space="preserve"><value>Generate summary</value></data>
+  <data name="GeneratingSummary" xml:space="preserve"><value>Generating summary…</value></data>
+  <data name="HandoffSummaryFailed" xml:space="preserve"><value>Could not generate a summary. Check the provider or choose recent messages.</value></data>
+  <data name="HandoffNoMessages" xml:space="preserve"><value>This chat has no completed messages to transfer.</value></data>
+  <data name="HandoffParentClosed" xml:space="preserve"><value>Open the parent chat from history before returning the result.</value></data>
+  <data name="PreparedContext" xml:space="preserve"><value>Context attached · ≈{0:N0} tokens</value></data>
+  <data name="RemovePreparedContext" xml:space="preserve"><value>Remove attached context</value></data>
+  <data name="ContextRemaining" xml:space="preserve"><value>{0:N0}% context left · {1:N0} / {2:N0}</value></data>
+  <data name="ContextUsed" xml:space="preserve"><value>{0:N0} of {1:N0} context tokens used</value></data>
+  <data name="ContextUnavailable" xml:space="preserve"><value>Context · —</value></data>
+  <data name="JumpToLatest" xml:space="preserve"><value>Jump to latest message</value></data>
+  <data name="NoTodos" xml:space="preserve"><value>No todos yet. The agent creates them for multi-step work.</value></data>
+  <data name="NoPlan" xml:space="preserve"><value>No plan yet. In plan mode the agent explores the project and proposes a plan before changing anything.</value></data>
+  <data name="SwitchToPlan" xml:space="preserve"><value>Switch to Plan mode</value></data>
+  <data name="TodoNone" xml:space="preserve"><value>Status unavailable</value></data>
+  <data name="TodoPending" xml:space="preserve"><value>Pending</value></data>
+  <data name="TodoInProgress" xml:space="preserve"><value>In progress</value></data>
+  <data name="TodoCompleted" xml:space="preserve"><value>Completed</value></data>
+  <data name="LimitRemaining" xml:space="preserve"><value>{0} · {1:N0}% left</value></data>
+  <data name="LimitResetHours" xml:space="preserve"><value>{0}h {1}m</value></data>
+  <data name="LimitResetMinutes" xml:space="preserve"><value>{0}m</value></data>
+  <data name="LimitWithReset" xml:space="preserve"><value>{0} · Resets in {1} ({2:g})</value></data>
+  <data name="RefreshLimits" xml:space="preserve"><value>Refresh plan limits</value></data>
+  <data name="CopyMessage" xml:space="preserve"><value>Copy message</value></data>
+  <data name="SendContextThroughMessage" xml:space="preserve"><value>Send context through this message</value></data>
+  <data name="CopyCode" xml:space="preserve"><value>Copy code</value></data>
+  <data name="CopiedCode" xml:space="preserve"><value>Copied</value></data>
+  <data name="DiffCode" xml:space="preserve"><value>Diff</value></data>
+  <data name="CodeBlock" xml:space="preserve"><value>Code</value></data>
+  <data name="PreviewAnswer" xml:space="preserve"><value>Preview option</value></data>
+  <data name="ToolArguments" xml:space="preserve"><value>Tool arguments</value></data>
+  <data name="ClearCommandDescription" xml:space="preserve"><value>Start a new chat</value></data>
+  <data name="CompactCommandDescription" xml:space="preserve"><value>Summarize this chat to free up context</value></data>
+  <data name="ProviderSwitched" xml:space="preserve"><value>Switched to {0}</value></data>
+  <data name="HandoffContext" xml:space="preserve"><value>Recent conversation context from the previous provider</value></data>
+  <data name="OpenAiConfigure" xml:space="preserve"><value>Configure the API endpoint in Providers or choose a different provider.</value></data>
+  <data name="AttachFiles" xml:space="preserve"><value>Attach files</value></data>
+  <data name="AttachmentUnsupported" xml:space="preserve"><value>The provider does not support attachments of this type.</value></data>
+  <data name="AttachmentReadFailed" xml:space="preserve"><value>Could not read the selected attachment.</value></data>
+  <data name="RemoveAttachment" xml:space="preserve"><value>Remove {0}</value></data>
+  <data name="ConfigureProvider" xml:space="preserve"><value>Configure providers</value></data>
+  <data name="UpdatesCurrent" xml:space="preserve"><value>No update is ready to install.</value></data>
+  <data name="SystemTheme" xml:space="preserve"><value>Follow system appearance</value></data>
+  <data name="FormSaved" xml:space="preserve"><value>Saved</value></data>
+  <data name="QueueMessage" xml:space="preserve"><value>Queue</value></data>
+  <data name="CancelQueued" xml:space="preserve"><value>Stop · {0} queued</value></data>
+  <data name="SpeakerThinking" xml:space="preserve"><value>Reasoning</value></data>
+  <data name="SpeakerTool" xml:space="preserve"><value>Tool</value></data>
+  <data name="ChatDetails" xml:space="preserve"><value>Details</value></data>
+  <data name="CloseDetails" xml:space="preserve"><value>Close chat details</value></data>
+  <data name="EmptyDetails" xml:space="preserve"><value>Open a chat to see its details.</value></data>
+  <data name="DetailsTodos" xml:space="preserve"><value>Todos</value></data>
+  <data name="DetailsPlan" xml:space="preserve"><value>Plan</value></data>
+  <data name="DetailsTasks" xml:space="preserve"><value>Tasks</value></data>
+  <data name="DetailsAgents" xml:space="preserve"><value>Agents</value></data>
+  <data name="AgentGraph" xml:space="preserve"><value>Agent graph</value></data>
+  <data name="AgentGraphOpenTranscript" xml:space="preserve"><value>Open this chat to view its transcript.</value></data>
+  <data name="DetailsMcp" xml:space="preserve"><value>MCP servers</value></data>
+  <data name="DetailsSkills" xml:space="preserve"><value>Skills</value></data>
+  <data name="DetailsUsage" xml:space="preserve"><value>Usage</value></data>
+  <data name="DetailsPresets" xml:space="preserve"><value>Presets</value></data>
+  <data name="FilterItems" xml:space="preserve"><value>Filter list</value></data>
+  <data name="NoItems" xml:space="preserve"><value>Nothing to show yet.</value></data>
+  <data name="StopTask" xml:space="preserve"><value>Stop active request</value></data>
+  <data name="ClearQueue" xml:space="preserve"><value>Remove queued requests</value></data>
+  <data name="CurrentRun" xml:space="preserve"><value>Request in progress</value></data>
+  <data name="QueuedCount" xml:space="preserve"><value>{0} queued</value></data>
+  <data name="CopyUsage" xml:space="preserve"><value>Copy XML</value></data>
+  <data name="ExportUsage" xml:space="preserve"><value>Export XML</value></data>
+  <data name="ContextStatus" xml:space="preserve"><value>Context</value></data>
+  <data name="SessionLimit" xml:space="preserve"><value>Session limit</value></data>
+  <data name="WeeklyLimit" xml:space="preserve"><value>Weekly limit</value></data>
+  <data name="InputTokens" xml:space="preserve"><value>Input tokens</value></data>
+  <data name="OutputTokens" xml:space="preserve"><value>Output tokens</value></data>
+  <data name="CacheReadTokens" xml:space="preserve"><value>Cache read</value></data>
+  <data name="CacheWriteTokens" xml:space="preserve"><value>Cache write</value></data>
+  <data name="ReasoningTokens" xml:space="preserve"><value>Reasoning tokens</value></data>
+  <data name="PeakContext" xml:space="preserve"><value>Peak context tokens</value></data>
+  <data name="UsageByTurn" xml:space="preserve"><value>Usage by turn</value></data>
+  <data name="UsageTurnDetail" xml:space="preserve"><value>Input {0:N0} · Output {1:N0} · Cache read {2:N0} · Cache write {3:N0} · Reasoning {4:N0}</value></data>
+  <data name="LargestToolResults" xml:space="preserve"><value>Largest tool results</value></data>
+  <data name="ToolResultSize" xml:space="preserve"><value>{0:N0} characters</value></data>
+  <data name="ToolResultUnavailable" xml:space="preserve"><value>No result</value></data>
+  <data name="NoTokenUsageReported" xml:space="preserve"><value>Token usage unavailable</value></data>
+  <data name="ApprovalOutcomeAllowed" xml:space="preserve"><value>Request approved</value></data>
+  <data name="ApprovalOutcomeDenied" xml:space="preserve"><value>Request declined</value></data>
+  <data name="ApprovalOutcomeCancelled" xml:space="preserve"><value>Request cancelled</value></data>
+  <data name="ApprovalOutcomeFailed" xml:space="preserve"><value>Request failed</value></data>
+  <data name="ChatAutoSkills" xml:space="preserve"><value>Auto-run in this chat</value></data>
+  <data name="ChooseAutoSkill" xml:space="preserve"><value>Choose a skill</value></data>
+  <data name="AutoSkill" xml:space="preserve"><value>Queue for next request</value></data>
+  <data name="AutoSkillQueued" xml:space="preserve"><value>Runs with your next message</value></data>
+  <data name="AutoSkillNotQueued" xml:space="preserve"><value>Ready to queue</value></data>
+  <data name="AutoSkillDisabled" xml:space="preserve"><value>Off in this chat</value></data>
+  <data name="EditAutoSkillArguments" xml:space="preserve"><value>Save arguments</value></data>
+  <data name="AutoSkillArguments" xml:space="preserve"><value>Arguments (optional)</value></data>
+  <data name="SkipAutoSkill" xml:space="preserve"><value>Skip next request</value></data>
+  <data name="ResumeAutoSkill" xml:space="preserve"><value>Queue again</value></data>
+  <data name="RemoveAutoSkill" xml:space="preserve"><value>Remove {0} from auto-run</value></data>
+  <data name="SavePreset" xml:space="preserve"><value>Save chat as preset</value></data>
+  <data name="DeletePreset" xml:space="preserve"><value>Delete preset</value></data>
+  <data name="ApplyPreset" xml:space="preserve"><value>Apply</value></data>
+  <data name="DefaultPreset" xml:space="preserve"><value>Use for new chats</value></data>
+  <data name="ClearDefaultPreset" xml:space="preserve"><value>Clear default</value></data>
+  <data name="UpdatePreset" xml:space="preserve"><value>Update preset</value></data>
+  <data name="RenamePreset" xml:space="preserve"><value>Rename preset</value></data>
+  <data name="PresetActive" xml:space="preserve"><value>Current preset · {0}</value></data>
+  <data name="PresetCustom" xml:space="preserve"><value>Custom chat setup</value></data>
+  <data name="PresetDefaultActive" xml:space="preserve"><value>New chats · {0}</value></data>
+  <data name="PresetNoDefault" xml:space="preserve"><value>New chats use individual defaults</value></data>
+  <data name="PresetNameInUse" xml:space="preserve"><value>That preset name is already in use.</value></data>
+  <data name="PresetNameRequired" xml:space="preserve"><value>Enter a preset name of up to 80 characters.</value></data>
+  <data name="PresetName" xml:space="preserve"><value>Preset name</value></data>
+  <data name="SendContext" xml:space="preserve"><value>Send context to a new chat</value></data>
+  <data name="DuplicateChat" xml:space="preserve"><value>Duplicate chat</value></data>
+  <data name="StartWorker" xml:space="preserve"><value>New worker chat</value></data>
+  <data name="NewRoleChat" xml:space="preserve"><value>New chat with a role</value></data>
+  <data name="RoleDirectory" xml:space="preserve"><value>Custom roles folder</value></data>
+  <data name="RoleSettings" xml:space="preserve"><value>Role presets</value></data>
+  <data name="RoleDirectoryHelp" xml:space="preserve"><value>Roles use a Markdown file with a name, preferred_provider, model, and instructions. Files from this folder override roles in the library.</value></data>
+  <data name="BrowseRoleDirectory" xml:space="preserve"><value>Browse folders</value></data>
+  <data name="ClearRoleDirectory" xml:space="preserve"><value>Clear folder</value></data>
+  <data name="ReloadRoles" xml:space="preserve"><value>Reload roles</value></data>
+  <data name="RoleFileInvalid" xml:space="preserve"><value>Could not load role from {0}</value></data>
+  <data name="RoleFileOverride" xml:space="preserve"><value>Overrides a role from an earlier source · {0}</value></data>
+  <data name="RoleProviderUnavailable" xml:space="preserve"><value>Provider profile “{0}” is unavailable.</value></data>
+  <data name="RoleProviderAmbiguous" xml:space="preserve"><value>More than one profile matches “{0}”. Use a unique profile name or ID.</value></data>
+  <data name="RoleModelRequired" xml:space="preserve"><value>Select a model before opening this role.</value></data>
+  <data name="StartReviewer" xml:space="preserve"><value>New reviewer chat</value></data>
+  <data name="ChildChat" xml:space="preserve"><value>Child chat</value></data>
+  <data name="ParentChat" xml:space="preserve"><value>Parent chat</value></data>
+  <data name="PreviewChat" xml:space="preserve"><value>Preview chat UI</value></data>
+  <data name="PreviewWindowTitle" xml:space="preserve"><value>Parley Preview</value></data>
+  <data name="PreviewScenarios" xml:space="preserve"><value>Scenarios</value></data>
+  <data name="PreviewShowcase" xml:space="preserve"><value>Chat overview</value></data>
+  <data name="PreviewMarkdown" xml:space="preserve"><value>Markdown and code</value></data>
+  <data name="PreviewReasoning" xml:space="preserve"><value>Streaming reasoning</value></data>
+  <data name="PreviewTools" xml:space="preserve"><value>Tool results</value></data>
+  <data name="PreviewEdits" xml:space="preserve"><value>File edits and diffs</value></data>
+  <data name="PreviewPermission" xml:space="preserve"><value>Permission request</value></data>
+  <data name="PreviewQuestion" xml:space="preserve"><value>Question with choices</value></data>
+  <data name="PreviewPlan" xml:space="preserve"><value>Plan review</value></data>
+  <data name="PreviewTodos" xml:space="preserve"><value>Todo list and progress</value></data>
+  <data name="PreviewNotices" xml:space="preserve"><value>Conversation notices</value></data>
+  <data name="PreviewSignIn" xml:space="preserve"><value>Sign-in required</value></data>
+  <data name="PreviewFailure" xml:space="preserve"><value>Backend failure</value></data>
+  <data name="PreviewBackendExited" xml:space="preserve"><value>The preview backend exited unexpectedly.</value></data>
+  <data name="ProviderRecoveryTitle" xml:space="preserve"><value>Provider needs attention</value></data>
+  <data name="DismissProviderRecovery" xml:space="preserve"><value>Dismiss</value></data>
+  <data name="PreviewLongTurn" xml:space="preserve"><value>Long request</value></data>
+  <data name="PreviewContextFull" xml:space="preserve"><value>Context and usage limits</value></data>
+  <data name="PreviewDelegation" xml:space="preserve"><value>Delegation and result review</value></data>
+  <data name="MoreOptions" xml:space="preserve"><value>More options</value></data>
+  <data name="Commands" xml:space="preserve"><value>Commands</value></data>
+  <data name="ClearContext" xml:space="preserve"><value>Clear conversation context</value></data>
+  <data name="ConfigDirectory" xml:space="preserve"><value>CLI configuration directory (optional)</value></data>
+  <data name="ConfigDirectoryInvalid" xml:space="preserve"><value>Enter an absolute path for the CLI configuration directory.</value></data>
+  <data name="ClaudeAuthCliDefault" xml:space="preserve"><value>Existing CLI sign-in</value></data>
+  <data name="ClaudeAuthSubscription" xml:space="preserve"><value>Claude subscription</value></data>
+  <data name="ClaudeAuthConsole" xml:space="preserve"><value>Anthropic Console</value></data>
+  <data name="ClaudeAuthSso" xml:space="preserve"><value>Enterprise SSO</value></data>
+  <data name="ClaudeAuthApiKey" xml:space="preserve"><value>Anthropic API key</value></data>
+  <data name="ClaudeAuthOAuthToken" xml:space="preserve"><value>OAuth token</value></data>
+  <data name="OAuthToken" xml:space="preserve"><value>OAuth token</value></data>
+  <data name="EditMcpLibrary" xml:space="preserve"><value>Edit global MCP library</value></data>
+  <data name="McpLibraryInvalid" xml:space="preserve"><value>Check the server definitions. Use keychain references for credentials.</value></data>
+  <data name="ReloadMcpConfiguration" xml:space="preserve"><value>Reload MCP configuration</value></data>
+  <data name="McpConfigurationRefreshed" xml:space="preserve"><value>MCP configuration refreshed</value></data>
+  <data name="EditSkillLibrary" xml:space="preserve"><value>Add or import a skill</value></data>
+  <data name="SkillName" xml:space="preserve"><value>Skill name</value></data>
+  <data name="SkillInstructions" xml:space="preserve"><value>Instructions or complete SKILL.md</value></data>
+  <data name="ImportSkill" xml:space="preserve"><value>Import skill folder</value></data>
+  <data name="SkillImportFailed" xml:space="preserve"><value>Could not import the folder. Check that it contains SKILL.md and its name is available.</value></data>
+  <data name="SkillLibraryInvalid" xml:space="preserve"><value>Could not read or save the skill.</value></data>
+  <data name="PlanFeedback" xml:space="preserve"><value>What should change in the plan?</value></data>
+  <data name="KeepPlanning" xml:space="preserve"><value>Keep planning</value></data>
+  <data name="ApproveEdits" xml:space="preserve"><value>Approve and accept edits</value></data>
+  <data name="OtherAnswer" xml:space="preserve"><value>Type your own answer</value></data>
+  <data name="InterruptedTurn" xml:space="preserve"><value>This request ended before completion. Review its last action before continuing.</value></data>
+  <data name="CloseSessionTab" xml:space="preserve"><value>Close {0}</value></data>
+  <data name="CloseOtherTabs" xml:space="preserve"><value>Close other tabs</value></data>
+  <data name="ChatHistory" xml:space="preserve"><value>Chat history</value></data>
+  <data name="FindChat" xml:space="preserve"><value>Find a saved chat</value></data>
+  <data name="DeleteChat" xml:space="preserve"><value>Delete chat</value></data>
+  <data name="DeleteChatConfirm" xml:space="preserve"><value>Permanently delete the saved transcript for “{0}”?</value></data>
+  <data name="DeleteChatInUse" xml:space="preserve"><value>Stop this chat and close it in other windows before deleting it.</value></data>
+  <data name="RevealHistory" xml:space="preserve"><value>Open history folder</value></data>
+  <data name="UnreadReply" xml:space="preserve"><value>Unread reply</value></data>
+  <data name="CloseRunningChat" xml:space="preserve"><value>Close running chat?</value></data>
+  <data name="CloseRunningChatMessage" xml:space="preserve"><value>The active request will stop and queued requests will be removed.</value></data>
+  <data name="StartOrchestrator" xml:space="preserve"><value>New orchestrator chat</value></data>
+  <data name="ReturnResult" xml:space="preserve"><value>Review and return result</value></data>
+  <data name="StopChain" xml:space="preserve"><value>Stop chain</value></data>
+  <data name="DelegationFailed" xml:space="preserve"><value>Could not start the approved child chat.</value></data>
+  <data name="DelegationResults" xml:space="preserve"><value>Delegation results</value></data>
+  <data name="DelegationQueued" xml:space="preserve"><value>Queued</value></data>
+  <data name="DelegationRunning" xml:space="preserve"><value>Running</value></data>
+  <data name="DelegationAwaitingReview" xml:space="preserve"><value>Awaiting review</value></data>
+  <data name="DelegationReady" xml:space="preserve"><value>Ready to return</value></data>
+  <data name="DelegationDelivered" xml:space="preserve"><value>Returned</value></data>
+  <data name="DelegationWithheld" xml:space="preserve"><value>Withheld</value></data>
+  <data name="DelegationCancelled" xml:space="preserve"><value>Cancelled</value></data>
+  <data name="DelegationStepFailed" xml:space="preserve"><value>Failed</value></data>
+  <data name="DelegationInterrupted" xml:space="preserve"><value>Interrupted</value></data>
+  <data name="DelegationActive" xml:space="preserve"><value>Child chats · {0} in progress</value></data>
+  <data name="DelegationNeedsReview" xml:space="preserve"><value>Child chats · {0} awaiting review</value></data>
+  <data name="DelegationReturning" xml:space="preserve"><value>Returning child results</value></data>
+  <data name="OpenDelegatedChat" xml:space="preserve"><value>Open child chat</value></data>
+  <data name="ReviewDelegationResult" xml:space="preserve"><value>Review result</value></data>
+  <data name="ReturnDelegationResult" xml:space="preserve"><value>Return to parent</value></data>
+  <data name="WithholdDelegationResult" xml:space="preserve"><value>Withhold result</value></data>
+  <data name="DelegationNoOutput" xml:space="preserve"><value>The child chat returned no text.</value></data>
+  <data name="McpCredential" xml:space="preserve"><value>MCP credential</value></data>
+  <data name="SaveMcpCredential" xml:space="preserve"><value>Save MCP credential to keychain</value></data>
+  <data name="ToolsUpdated" xml:space="preserve"><value>Updated the tools available to this chat.</value></data>
+  <data name="ClaudeAuthGateway" xml:space="preserve"><value>LLM gateway</value></data>
+  <data name="ClaudeAuthApiKeyHelper" xml:space="preserve"><value>API key helper</value></data>
+  <data name="ClaudeAuthBedrock" xml:space="preserve"><value>Amazon Bedrock</value></data>
+  <data name="ClaudeAuthVertex" xml:space="preserve"><value>Google Vertex AI</value></data>
+  <data name="ClaudeAuthFoundry" xml:space="preserve"><value>Microsoft Foundry</value></data>
+  <data name="ClaudeAuthAnthropicProfile" xml:space="preserve"><value>Anthropic profile</value></data>
+  <data name="LoginEmail" xml:space="preserve"><value>Login email (optional)</value></data>
+  <data name="GatewayUrl" xml:space="preserve"><value>Gateway base URL</value></data>
+  <data name="GatewayToken" xml:space="preserve"><value>Gateway auth token (optional)</value></data>
+  <data name="GatewayHeaders" xml:space="preserve"><value>Gateway headers (optional)</value></data>
+  <data name="ApiKeyHelper" xml:space="preserve"><value>API key helper command</value></data>
+  <data name="AwsRegion" xml:space="preserve"><value>AWS region</value></data>
+  <data name="BedrockBaseUrl" xml:space="preserve"><value>Bedrock base URL (optional)</value></data>
+  <data name="BedrockDefaultChain" xml:space="preserve"><value>Default AWS credential chain</value></data>
+  <data name="BedrockProfile" xml:space="preserve"><value>AWS profile</value></data>
+  <data name="BedrockAccessKeys" xml:space="preserve"><value>AWS access keys</value></data>
+  <data name="BedrockBearerToken" xml:space="preserve"><value>Bedrock API key</value></data>
+  <data name="AwsProfile" xml:space="preserve"><value>AWS profile name</value></data>
+  <data name="AwsAccessKeyId" xml:space="preserve"><value>AWS access key ID</value></data>
+  <data name="AwsSecretAccessKey" xml:space="preserve"><value>AWS secret access key</value></data>
+  <data name="AwsSessionToken" xml:space="preserve"><value>AWS session token (optional)</value></data>
+  <data name="VertexRegion" xml:space="preserve"><value>Vertex region</value></data>
+  <data name="VertexProjectId" xml:space="preserve"><value>Google Cloud project ID</value></data>
+  <data name="GoogleCredentials" xml:space="preserve"><value>Google credentials file (optional)</value></data>
+  <data name="FoundryResource" xml:space="preserve"><value>Foundry resource name</value></data>
+  <data name="FoundryBaseUrl" xml:space="preserve"><value>Foundry base URL</value></data>
+  <data name="FoundryEntra" xml:space="preserve"><value>Use Microsoft Entra ID</value></data>
+  <data name="FoundryConfigurationRequired" xml:space="preserve"><value>Enter the Foundry resource name or base URL.</value></data>
+  <data name="AnthropicProfile" xml:space="preserve"><value>Anthropic profile name</value></data>
+  <data name="MissingProfileField" xml:space="preserve"><value>Enter {0}.</value></data>
+  <data name="OptionalModel" xml:space="preserve"><value>Default model ID (optional)</value></data>
+  <data name="WindowMinimize" xml:space="preserve"><value>Minimize</value></data>
+  <data name="WindowMaximize" xml:space="preserve"><value>Maximize</value></data>
+  <data name="WindowRestore" xml:space="preserve"><value>Restore</value></data>
+  <data name="WindowClose" xml:space="preserve"><value>Close</value></data>
+  <data name="Dismiss" xml:space="preserve"><value>Dismiss</value></data>
+  <data name="StatusBarReady" xml:space="preserve"><value>Ready</value></data>
+  <data name="StatusBarWorking" xml:space="preserve"><value>Working…</value></data>
+  <data name="StatusBarStarting" xml:space="preserve"><value>Starting…</value></data>
+  <data name="StatusBarWaiting" xml:space="preserve"><value>Waiting for you</value></data>
+  <data name="StatusBarAttention" xml:space="preserve"><value>Needs attention</value></data>
+  <data name="StatusBarNoChat" xml:space="preserve"><value>No chat open</value></data>
+  <data name="StatusBarContext" xml:space="preserve"><value>Context {0}% left · {1} / {2}</value></data>
+  <data name="StatusBarContextUnknown" xml:space="preserve"><value>Context —</value></data>
+  <data name="CollapseSidebar" xml:space="preserve"><value>Hide sidebar</value></data>
+  <data name="ExpandSidebar" xml:space="preserve"><value>Show sidebar</value></data>
+  <data name="EmptyWorkspaceHint" xml:space="preserve"><value>Add a project folder to start chatting with an agent about its code.</value></data>
+  <data name="EmptyChatHint" xml:space="preserve"><value>Ask about your project or request changes. The agent works in this folder.</value></data>
+  <data name="WhatsNew" xml:space="preserve"><value>What's new</value></data>
+  <data name="RestartToUpdate" xml:space="preserve"><value>Restart to update</value></data>
+  <data name="UpdateAvailable" xml:space="preserve"><value>Update available</value></data>
+  <data name="UpdateAvailableVersion" xml:space="preserve"><value>Parley {0} is ready to install.</value></data>
+  <data name="TipMention" xml:space="preserve"><value>mention a file in the project</value></data>
+  <data name="TipCommands" xml:space="preserve"><value>run a command or skill</value></data>
+  <data name="TipPalette" xml:space="preserve"><value>search chats and commands</value></data>
+  <data name="TipNewLine" xml:space="preserve"><value>insert a new line</value></data>
+  <data name="McpShort" xml:space="preserve"><value>MCP</value></data>
+  <data name="SkillsShort" xml:space="preserve"><value>Skills</value></data>
+  <data name="ToastNeedsInput" xml:space="preserve"><value>Parley needs your input</value></data>
+  <data name="ToastReplyReady" xml:space="preserve"><value>Reply ready: {0}</value></data>
+  <data name="ToastChatFailed" xml:space="preserve"><value>A chat stopped with an error</value></data>
+  <data name="ToastContextPrepared" xml:space="preserve"><value>Context prepared. Review it and press Send.</value></data>
+  <data name="OpenChat" xml:space="preserve"><value>Open</value></data>
+  <data name="SendContextToNewTab" xml:space="preserve"><value>Send context to new tab</value></data>
+  <data name="HandoffLastMessages" xml:space="preserve"><value>Last {0} messages</value></data>
+  <data name="SummarizeAndSend" xml:space="preserve"><value>Summarize and send…</value></data>
+  <data name="CloseTab" xml:space="preserve"><value>Close tab</value></data>
+  <data name="PresetShort" xml:space="preserve"><value>Preset</value></data>
+  <data name="NoPresets" xml:space="preserve"><value>No presets yet</value></data>
+  <data name="SaveChatAsPreset" xml:space="preserve"><value>Save chat as preset…</value></data>
+  <data name="UpdatePresetFromChat" xml:space="preserve"><value>Update from chat</value></data>
+  <data name="DefaultForNewChats" xml:space="preserve"><value>Default for new chats</value></data>
+  <data name="PresetNone" xml:space="preserve"><value>None</value></data>
+  <data name="PresetApplied" xml:space="preserve"><value>Preset “{0}” applied</value></data>
+  <data name="UpdatePresetConfirmation" xml:space="preserve"><value>Replace the preset “{0}” with this chat's skills, MCP servers and auto-run skills?</value></data>
+  <data name="DeletePresetConfirmation" xml:space="preserve"><value>Delete the preset “{0}”? Chats that used it keep their settings.</value></data>
+  <data name="ToolMoreCharacters" xml:space="preserve"><value>… ({0} more characters)</value></data>
+  <data name="ToolNoOutput" xml:space="preserve"><value>(no output)</value></data>
+  <data name="ToolRunning" xml:space="preserve"><value>Running…</value></data>
+  <data name="ToolPreparing" xml:space="preserve"><value>Preparing…</value></data>
+  <data name="ToolItems" xml:space="preserve"><value>{0} items</value></data>
+  <data name="ToolQuestions" xml:space="preserve"><value>{0} question(s)</value></data>
+  <data name="ToolPlanReady" xml:space="preserve"><value>Plan ready for review</value></data>
+  <data name="ToolPlanEnter" xml:space="preserve"><value>Switch to plan mode</value></data>
+  <data name="ToolSearchIn" xml:space="preserve"><value>{0} in {1}</value></data>
+  <data name="ToolMoreFiles" xml:space="preserve"><value>+{0} more</value></data>
+  <data name="ToolStatusRunning" xml:space="preserve"><value>Running</value></data>
+  <data name="ToolStatusDone" xml:space="preserve"><value>Done</value></data>
+  <data name="ToolStatusFailed" xml:space="preserve"><value>Failed</value></data>
+  <data name="ToolStatusStopped" xml:space="preserve"><value>Stopped before it finished</value></data>
+  <data name="ToolStatusNone" xml:space="preserve"><value>Pending</value></data>
+  <data name="AgentPrompt" xml:space="preserve"><value>Prompt</value></data>
+  <data name="AgentResult" xml:space="preserve"><value>Result</value></data>
+  <data name="AgentActivity" xml:space="preserve"><value>Activity</value></data>
+  <data name="CodeError" xml:space="preserve"><value>Error</value></data>
+  <data name="Copied" xml:space="preserve"><value>Copied</value></data>
+  <data name="DiffNoChanges" xml:space="preserve"><value>No changes</value></data>
+  <data name="DiffTruncated" xml:space="preserve"><value>… diff truncated</value></data>
+  <data name="ThinkingFor" xml:space="preserve"><value>Thinking… {0}</value></data>
+  <data name="ThoughtFor" xml:space="preserve"><value>Thought for {0}</value></data>
+  <data name="ForkThroughMessage" xml:space="preserve"><value>Fork or send to another tab</value></data>
+  <data name="AllowToolQuestion" xml:space="preserve"><value>Allow {0}?</value></data>
+  <data name="AlwaysAllow" xml:space="preserve"><value>Always allow</value></data>
+  <data name="AlwaysAllowRule" xml:space="preserve"><value>Allow {0} in this project without asking again</value></data>
+  <data name="AllowOnce" xml:space="preserve"><value>Allow once</value></data>
+  <data name="AllowOnceHint" xml:space="preserve"><value>Allow this call only; the agent asks again next time</value></data>
+  <data name="DenyFeedbackPlaceholder" xml:space="preserve"><value>Or tell the agent what to do instead…</value></data>
+  <data name="DenyWithFeedback" xml:space="preserve"><value>Deny with feedback</value></data>
+  <data name="EnterPlanTitle" xml:space="preserve"><value>Switch to plan mode?</value></data>
+  <data name="EnterPlanMessage" xml:space="preserve"><value>The agent wants to explore and present a plan before changing anything.</value></data>
+  <data name="EnterPlanAccept" xml:space="preserve"><value>Enter plan mode</value></data>
+  <data name="EnterPlanDecline" xml:space="preserve"><value>No, continue</value></data>
+  <data name="ApprovePlanReview" xml:space="preserve"><value>Approve and review edits</value></data>
+  <data name="QuestionsTitle" xml:space="preserve"><value>The agent has questions</value></data>
+  <data name="SubmitAnswers" xml:space="preserve"><value>Submit answers</value></data>
+  <data name="SelectAllThatApply" xml:space="preserve"><value>Select all that apply</value></data>
+  <data name="ReplyInsteadPlaceholder" xml:space="preserve"><value>Or reply in your own words instead…</value></data>
+  <data name="SendReply" xml:space="preserve"><value>Send reply</value></data>
+  <data name="AnswerFirst" xml:space="preserve"><value>Answer first: {0}</value></data>
+  <data name="SignInTo" xml:space="preserve"><value>Sign in to {0}</value></data>
+  <data name="CheckSettingsOf" xml:space="preserve"><value>Check the settings of {0}</value></data>
+  <data name="CheckStatus" xml:space="preserve"><value>Check status</value></data>
+  <data name="ParentChatClosed" xml:space="preserve"><value>Parent chat closed</value></data>
+  <data name="FromParentChat" xml:space="preserve"><value>From {0}</value></data>
+  <data name="SendResultBack" xml:space="preserve"><value>Send result back</value></data>
+  <data name="SendResultBackHint" xml:space="preserve"><value>Prepare this chat's latest result as context in the parent chat</value></data>
+  <data name="SendResultBusy" xml:space="preserve"><value>Wait until both chats finish their current reply</value></data>
+  <data name="ChainInterrupted" xml:space="preserve"><value>Chain interrupted · nothing replayed</value></data>
+  <data name="ChainProgress" xml:space="preserve"><value>Chain · {0}/{1} delivered</value></data>
+  <data name="ChainRoot" xml:space="preserve"><value>Root</value></data>
+  <data name="ApproveDelegation" xml:space="preserve"><value>Start a {0} chat?</value></data>
+  <data name="ApproveAndRun" xml:space="preserve"><value>Approve and run</value></data>
+  <data name="McpAddServer" xml:space="preserve"><value>Add MCP server</value></data>
+  <data name="McpRefresh" xml:space="preserve"><value>Refresh server status</value></data>
+  <data name="McpEmpty" xml:space="preserve"><value>No MCP servers yet. Add one, then switch it on for this chat.</value></data>
+  <data name="McpServersInChat" xml:space="preserve"><value>MCP servers in this chat</value></data>
+  <data name="NoMatches" xml:space="preserve"><value>No matches.</value></data>
+  <data name="McpRestartHint" xml:space="preserve"><value>Changes apply with your next message: the agent restarts and resumes this chat.</value></data>
+  <data name="McpOffInChat" xml:space="preserve"><value>Off in this chat</value></data>
+  <data name="McpConnected" xml:space="preserve"><value>Connected</value></data>
+  <data name="McpStarting" xml:space="preserve"><value>Starting…</value></data>
+  <data name="McpNeedsSignIn" xml:space="preserve"><value>Needs sign-in</value></data>
+  <data name="McpFailed" xml:space="preserve"><value>Failed to connect. Fix the server settings, then refresh.</value></data>
+  <data name="McpStartsNextMessage" xml:space="preserve"><value>Starts with your next message</value></data>
+  <data name="McpSaved" xml:space="preserve"><value>Saved MCP server “{0}”</value></data>
+  <data name="McpDeleteTitle" xml:space="preserve"><value>Delete MCP server</value></data>
+  <data name="McpDeleteConfirmation" xml:space="preserve"><value>Delete MCP server “{0}” and its stored secrets? It is removed from every chat.</value></data>
+  <data name="McpRunsLocal" xml:space="preserve"><value>Local command (stdio)</value></data>
+  <data name="McpRunsRemote" xml:space="preserve"><value>Remote URL (HTTP)</value></data>
+  <data name="McpEnableInNewChats" xml:space="preserve"><value>Enable in new chats</value></data>
+  <data name="McpNewServer" xml:space="preserve"><value>New MCP server</value></data>
+  <data name="McpEditServer" xml:space="preserve"><value>Edit {0}</value></data>
+  <data name="McpAddVariable" xml:space="preserve"><value>Add</value></data>
+  <data name="McpArgumentsHint" xml:space="preserve"><value>Separated by spaces; wrap an argument that contains spaces in double quotes.</value></data>
+  <data name="McpRunsAs" xml:space="preserve"><value>Runs as</value></data>
+  <data name="McpValue" xml:space="preserve"><value>Value</value></data>
+  <data name="McpStoredSecret" xml:space="preserve"><value>Stored in keychain</value></data>
+  <data name="McpSecretToggle" xml:space="preserve"><value>Store this value in the keychain</value></data>
+  <data name="McpSecretRequired" xml:space="preserve"><value>Enter a value for {0} or turn off Secret.</value></data>
+  <data name="McpNameInvalid" xml:space="preserve"><value>Name: use letters, digits, “-” and “_” (up to 48 characters).</value></data>
+  <data name="McpNameTaken" xml:space="preserve"><value>Another server already uses this name.</value></data>
+  <data name="McpUrlRequired" xml:space="preserve"><value>Enter an http(s) URL.</value></data>
+  <data name="McpCommandRequired" xml:space="preserve"><value>Enter the command that starts the server.</value></data>
+  <data name="McpVariableNameRequired" xml:space="preserve"><value>Every variable and header needs a name.</value></data>
+  <data name="McpVariableDuplicate" xml:space="preserve"><value>A variable or header is listed twice.</value></data>
+  <data name="Remove" xml:space="preserve"><value>Remove</value></data>
+  <data name="Edit" xml:space="preserve"><value>Edit</value></data>
+  <data name="Delete" xml:space="preserve"><value>Delete</value></data>
+  <data name="TodosProgress" xml:space="preserve"><value>{0} of {1} done</value></data>
+  <data name="NoTasks" xml:space="preserve"><value>No background tasks or subagents.</value></data>
+  <data name="MainAgent" xml:space="preserve"><value>Main agent</value></data>
+  <data name="ShowInAgents" xml:space="preserve"><value>Show in agent graph</value></data>
+  <data name="ReloadSkills" xml:space="preserve"><value>Reload skills</value></data>
+  <data name="AutoSkillsEmpty" xml:space="preserve"><value>Skills added here run before your next message.</value></data>
+  <data name="SkillsEmpty" xml:space="preserve"><value>No skills yet. Create one in Preferences or add a SKILL.md folder.</value></data>
+  <data name="SkillsInChat" xml:space="preserve"><value>Skills in this chat</value></data>
+  <data name="SkillOffInChat" xml:space="preserve"><value>Off in this chat</value></data>
+  <data name="UsageCopied" xml:space="preserve"><value>Usage copied as XML</value></data>
+  <data name="UsageEmpty" xml:space="preserve"><value>No usage yet. It is recorded for turns sent from now on.</value></data>
+  <data name="PlanLimits" xml:space="preserve"><value>Plan limits</value></data>
+  <data name="UsageByModel" xml:space="preserve"><value>By model</value></data>
+  <data name="UsageByAgent" xml:space="preserve"><value>By agent</value></data>
+  <data name="OpenAgentsWindow" xml:space="preserve"><value>Open in window</value></data>
+  <data name="RelatedChats" xml:space="preserve"><value>Related chats</value></data>
+  <data name="NoRelatedChats" xml:space="preserve"><value>No parent or child chats.</value></data>
+  <data name="StartRoleChat" xml:space="preserve"><value>Start a chat with a role</value></data>
+  <data name="AgentsWindowTitle" xml:space="preserve"><value>Parley agents</value></data>
+  <data name="AgentToolCalls" xml:space="preserve"><value>{0} tool calls</value></data>
+  <data name="AgentSubagents" xml:space="preserve"><value>{0} subagents</value></data>
+  <data name="AgentActivityCount" xml:space="preserve"><value>Activity · {0} tool calls</value></data>
+  <data name="AgentNoActivity" xml:space="preserve"><value>No activity yet.</value></data>
+  <data name="PreviewSubagents" xml:space="preserve"><value>Subagents</value></data>
+  <data name="PreviewToolGallery" xml:space="preserve"><value>Tool gallery</value></data>
+  <data name="SendNow" xml:space="preserve"><value>Send (Enter)</value></data>
+  <data name="SendQueue" xml:space="preserve"><value>Queue this message: it is sent when the current reply finishes (Enter)</value></data>
+  <data name="SendWorking" xml:space="preserve"><value>Finish or stop the active delegation chain before sending another message</value></data>
+  <data name="AttachmentTip" xml:space="preserve"><value>Attachment: {0}</value></data>
+  <data name="ImageAttachmentTip" xml:space="preserve"><value>Image: {0}</value></data>
+  <data name="LimitResetUnknown" xml:space="preserve"><value>Reset time unknown</value></data>
+  <data name="LimitResetPassed" xml:space="preserve"><value>Reset already passed</value></data>
+  <data name="LimitResetsIn" xml:space="preserve"><value>Resets in {0} · {1}</value></data>
+  <data name="LimitLeft" xml:space="preserve"><value>{0}% left</value></data>
+  <data name="PlanLimitsUnavailable" xml:space="preserve"><value>Plan limits are not available for this sign-in (API key or cloud provider).</value></data>
+  <data name="PlanLimitsLoading" xml:space="preserve"><value>Loading plan limits…</value></data>
+  <data name="PlanLimitsMissing" xml:space="preserve"><value>Plan limits appear after the first reply from a Claude or Codex subscription.</value></data>
+  <data name="PlanLimitsUpdated" xml:space="preserve"><value>Updated {0}</value></data>
+  <data name="PlanLimitsNoData" xml:space="preserve"><value>No data</value></data>
+  <data name="OpenUsage" xml:space="preserve"><value>Open usage</value></data>
+  <data name="Later" xml:space="preserve"><value>Later</value></data>
+  <data name="ImageUnavailable" xml:space="preserve"><value>Image could not be loaded.</value></data>
+  <data name="CostEstimated" xml:space="preserve"><value>Estimated cost</value></data>
+  <data name="CostReported" xml:space="preserve"><value>Cost</value></data>
+  <data name="TrustTitle" xml:space="preserve"><value>Review shared project settings</value></data>
+  <data name="TrustDirectories" xml:space="preserve"><value>Extra directories: {0}</value></data>
+  <data name="TrustStandardFiles" xml:space="preserve"><value>Loads AGENTS.md and CLAUDE.md as instructions</value></data>
+  <data name="TrustInstructionFiles" xml:space="preserve"><value>Instruction files: {0}</value></data>
+  <data name="TrustInstructions" xml:space="preserve"><value>Instructions: {0}</value></data>
+  <data name="TrustNote" xml:space="preserve"><value>These settings come from .parley/settings.json in the project. They apply only after you trust them, starting with the next message.</value></data>
+  <data name="NotNow" xml:space="preserve"><value>Not now</value></data>
+  <data name="OpenPreferences" xml:space="preserve"><value>Open preferences</value></data>
+  <data name="Trust" xml:space="preserve"><value>Trust</value></data>
+  <data name="TrustSaved" xml:space="preserve"><value>Project settings trusted</value></data>
+  <data name="SharedSettingsTitle" xml:space="preserve"><value>Shared project settings</value></data>
+  <data name="SharedSettingsHint" xml:space="preserve"><value>Stored in .parley/settings.json so the whole team can share them. Saving here trusts them on this computer.</value></data>
+  <data name="SharedSettingsUntrusted" xml:space="preserve"><value>These settings were changed outside Parley and are not trusted yet. Save them here or trust them from the chat.</value></data>
+  <data name="SharedExtraDirectories" xml:space="preserve"><value>Extra directories</value></data>
+  <data name="SharedOnePerLine" xml:space="preserve"><value>One per line, relative to the project or absolute.</value></data>
+  <data name="SharedStandardFiles" xml:space="preserve"><value>Load AGENTS.md and CLAUDE.md as instructions</value></data>
+  <data name="SharedInstructionFiles" xml:space="preserve"><value>Extra instruction files</value></data>
+  <data name="SharedInstructions" xml:space="preserve"><value>Shared instructions</value></data>
+  <data name="SharedSettingsSaved" xml:space="preserve"><value>Shared project settings saved</value></data>
+  <data name="OpenSignInLinks" xml:space="preserve"><value>Open sign-in links automatically</value></data>
+  <data name="BehaviorHeading" xml:space="preserve"><value>Behavior</value></data>
+  <data name="ProjectBehaviorHeading" xml:space="preserve"><value>Chats in this project</value></data>
+  <data name="ProjectInstructionsHint" xml:space="preserve"><value>Only on this computer. They are added to every new message in this project.</value></data>
+  <data name="MaxHops" xml:space="preserve"><value>Maximum delegation depth</value></data>
+  <data name="MaxHopsHint" xml:space="preserve"><value>How many levels of child chats a role may start before delegation stops.</value></data>
+  <data name="PreferencesSaved" xml:space="preserve"><value>Preferences saved</value></data>
+  <data name="ProfileNameLabel" xml:space="preserve"><value>Name</value></data>
+  <data name="ClaudeAuthLabel" xml:space="preserve"><value>Sign-in method</value></data>
+  <data name="AdvancedOptions" xml:space="preserve"><value>Advanced</value></data>
+  <data name="ExtraArguments" xml:space="preserve"><value>Extra CLI arguments</value></data>
+  <data name="ExtraArgumentsHint" xml:space="preserve"><value>Added to every Claude Code launch. Flags Parley manages, like --model or --permission-mode, are ignored.</value></data>
+  <data name="ModelLabel" xml:space="preserve"><value>Model</value></data>
+  <data name="MaxOutputTokens" xml:space="preserve"><value>Max output tokens</value></data>
+  <data name="MaxModelCalls" xml:space="preserve"><value>Max model calls per turn</value></data>
+  <data name="DefaultValue" xml:space="preserve"><value>Default</value></data>
+  <data name="Temperature" xml:space="preserve"><value>Temperature</value></data>
+  <data name="ProfileApplyHint" xml:space="preserve"><value>Changes apply to chats started after saving.</value></data>
+  <data name="ApiKeyPlaceholder" xml:space="preserve"><value>Paste a new key to replace the stored one</value></data>
+  <data name="InvalidGenerationLimits" xml:space="preserve"><value>Max output tokens must be 256–1,000,000 and model calls 1–500.</value></data>
+  <data name="StoreMac" xml:space="preserve"><value>macOS Keychain</value></data>
+  <data name="StoreWindows" xml:space="preserve"><value>Windows Credential Manager</value></data>
+  <data name="StoreLinux" xml:space="preserve"><value>the system secret store</value></data>
+  <data name="SecretNotSet" xml:space="preserve"><value>Not set</value></data>
+  <data name="SecretStored" xml:space="preserve"><value>Stored in {0}</value></data>
+  <data name="SecretStoredHint" xml:space="preserve"><value>Stored in {0} (…{1})</value></data>
+  <data name="SecretPlaceholder" xml:space="preserve"><value>Stored securely after saving</value></data>
+  <data name="GatewayPresetOllama" xml:space="preserve"><value>Preset: Ollama</value></data>
+  <data name="GatewayPresetLmStudio" xml:space="preserve"><value>Preset: LM Studio</value></data>
+  <data name="ProfilesHeading" xml:space="preserve"><value>Profiles</value></data>
+  <data name="ProfilesHint" xml:space="preserve"><value>Secrets are stored in the system keychain, never in project files.</value></data>
+  <data name="ProfileSaved" xml:space="preserve"><value>Saved profile “{0}”</value></data>
+  <data name="RemoveProfileConfirmation" xml:space="preserve"><value>Delete the profile “{0}” and its stored secrets?</value></data>
+  <data name="ActiveProfile" xml:space="preserve"><value>Active</value></data>
+  <data name="ActiveProfileHint" xml:space="preserve"><value>Used by the current chat composer</value></data>
+  <data name="DetectedAutomatically" xml:space="preserve"><value>Empty = detect automatically</value></data>
 </root>

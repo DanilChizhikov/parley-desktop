@@ -20,21 +20,24 @@ internal sealed class ProjectConfigurations(string global, ISecretStore secrets,
         var skillPaths = new SkillCatalogPaths(root, skillsPath);
         var skills = await loader.LoadAsync(skillPaths, token);
 
-        var mcpPath = Path.Combine(global, "mcp.json");
-        var mcpPaths = new McpConfigurationPaths(root, root) { GlobalConfiguration = mcpPath };
         try
         {
-            var mcp = await McpConfiguration.LoadAsync(files, mcpPaths, token);
-            return new ProjectConfiguration(skills, mcp, null);
+            var snapshot = await McpConfigurationSnapshot.CaptureAsync(root, global, token);
+            var mcp = await snapshot.LoadAsync([], token);
+            return new ProjectConfiguration(skills, mcp, null) { McpSnapshot = snapshot };
         }
         catch (AgentBackendException error) when (error.Code == "mcp_configuration_invalid")
         {
             return new ProjectConfiguration(skills, null, error.Code);
         }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return new ProjectConfiguration(skills, null, "mcp_configuration_invalid");
+        }
     }
 
     internal static bool AllowsMcp(PermissionMode mode) =>
-        mode is PermissionMode.Manual or PermissionMode.AcceptEdits or PermissionMode.BypassPermissions;
+        mode is PermissionMode.Manual or PermissionMode.AcceptEdits or PermissionMode.Auto or PermissionMode.BypassPermissions;
 
     internal Task<McpHub> ConnectAsync(
         McpConfiguration configuration,

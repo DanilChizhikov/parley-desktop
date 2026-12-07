@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Parley.Desktop.Infrastructure;
 using Parley.Desktop.Workspace;
@@ -28,5 +29,34 @@ public sealed class DesktopPreferencesTests
         var reopened = new WorkspaceStore(root, locks);
         var state = await reopened.ReadAsync(default);
         Assert.AreEqual(preferences, state.Preferences);
+    }
+
+    [TestMethod]
+    [DataRow("System", "Light")]
+    [DataRow("System", "Dark")]
+    [DataRow("Dracula", "Dracula")]
+    public async Task ExistingThemeNamesLoadAndExplicitChoicesSurviveReopening(string legacyName, string newName)
+    {
+        using var directory = new TemporaryDirectory();
+        var path = Path.Combine(directory.Path, "workspace.json");
+        var legacyJson = $$$"""{"Projects":[],"Preferences":{"Theme":"{{{legacyName}}}","UseWorktrees":false,"AutoMerge":true}}""";
+        await File.WriteAllTextAsync(path, legacyJson);
+        var locks = new OperatingSystemSessionFileLocks();
+        var store = new WorkspaceStore(directory.Path, locks);
+        var existing = await store.ReadAsync(default);
+        Assert.AreEqual(legacyName, existing.Preferences.Theme.ToString());
+
+        var theme = Enum.Parse<DesktopTheme>(newName);
+        var preferences = existing.Preferences with { Theme = theme };
+        await store.UpdateAsync(state => state with { Preferences = preferences }, default);
+
+        var reopened = new WorkspaceStore(directory.Path, locks);
+        var saved = await reopened.ReadAsync(default);
+        Assert.AreEqual(preferences, saved.Preferences);
+        var json = await File.ReadAllTextAsync(path);
+        using var document = JsonDocument.Parse(json);
+        var savedPreferences = document.RootElement.GetProperty("Preferences");
+        var themeName = savedPreferences.GetProperty("Theme").GetString();
+        Assert.AreEqual(newName, themeName);
     }
 }

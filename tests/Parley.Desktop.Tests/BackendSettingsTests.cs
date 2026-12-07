@@ -1,5 +1,6 @@
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Parley.Core;
+using Parley.Core.Claude;
 using Parley.Desktop.Infrastructure;
 using Parley.Desktop.Settings;
 using Parley.Desktop.Workspace;
@@ -53,6 +54,25 @@ public sealed class BackendSettingsTests
         Assert.IsNull(anonymous.SecretReference);
         await Assert.ThrowsExactlyAsync<ArgumentException>(
             () => settings.SaveAsync("root", (profile, "example-key", false), CancellationToken.None));
+    }
+
+    [TestMethod]
+    public async Task ClaudeGatewayCredentialsAreScopedToTheConfiguredEndpoint()
+    {
+        var store = new FakeSecrets();
+        var settings = new BackendSettings(store);
+        var profile = new ClaudeAuthProfile { Method = ClaudeAuthMethod.Gateway, BaseUrl = "https://gateway.example/v1" };
+        var credentials = new Dictionary<string, string> { ["authToken"] = "test-auth-token" };
+        var first = await settings.SaveClaudeConnectionAsync("profile", (profile, credentials), CancellationToken.None);
+        var moved = profile with { BaseUrl = "https://other-gateway.example/v1" };
+        var empty = new Dictionary<string, string>();
+        var second = await settings.SaveClaudeConnectionAsync("profile", (moved, empty), CancellationToken.None);
+
+        Assert.IsNotNull(first);
+        Assert.IsNotNull(second);
+        Assert.AreNotEqual(first.SecretPrefix, second.SecretPrefix);
+        Assert.AreEqual("test-auth-token", await store.GetAsync(first.SecretPrefix + "/authToken", CancellationToken.None));
+        Assert.IsNull(await store.GetAsync(second.SecretPrefix + "/authToken", CancellationToken.None));
     }
 
     [TestMethod]

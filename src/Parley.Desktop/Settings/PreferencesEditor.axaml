@@ -1,0 +1,65 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:settings="using:Parley.Desktop.Settings"
+        x:Class="Parley.Desktop.Settings.PreferencesEditor">
+  <StackPanel Spacing="20">
+    <StackPanel x:Name="Themes" Spacing="10">
+      <TextBlock x:Name="ThemeLabel" Classes="heading" />
+      <RadioButton x:Name="SystemOption" GroupName="Themes" />
+      <Grid ColumnDefinitions="*,*,*" ColumnSpacing="10">
+        <RadioButton x:Name="LightOption" Classes="theme-option" GroupName="Themes"
+                     HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+          <StackPanel Spacing="6">
+            <ThemeVariantScope RequestedThemeVariant="Light">
+              <ContentControl Classes="theme-swatch" />
+            </ThemeVariantScope>
+            <TextBlock x:Name="LightLabel" Classes="label" />
+          </StackPanel>
+        </RadioButton>
+        <RadioButton Grid.Column="1" x:Name="DarkOption" Classes="theme-option" GroupName="Themes"
+                     HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+          <StackPanel Spacing="6">
+            <ThemeVariantScope RequestedThemeVariant="Dark">
+              <ContentControl Classes="theme-swatch" />
+            </ThemeVariantScope>
+            <TextBlock x:Name="DarkLabel" Classes="label" />
+          </StackPanel>
+        </RadioButton>
+        <RadioButton Grid.Column="2" x:Name="DraculaOption" Classes="theme-option" GroupName="Themes"
+                     HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+          <StackPanel Spacing="6">
+            <ThemeVariantScope RequestedThemeVariant="{x:Static settings:DesktopThemes.Dracula}">
+              <ContentControl Classes="theme-swatch" />
+            </ThemeVariantScope>
+            <TextBlock x:Name="DraculaLabel" Classes="label" />
+          </StackPanel>
+        </RadioButton>
+      </Grid>
+      <TextBlock x:Name="BehaviorLabel" Classes="heading" Margin="0,10,0,0" />
+      <CheckBox x:Name="ShowReasoningOption" />
+      <CheckBox x:Name="OpenSignInLinksOption" />
+    </StackPanel>
+    <StackPanel x:Name="ProjectOptions" Spacing="10">
+      <TextBlock x:Name="ProjectBehaviorLabel" Classes="heading" />
+      <StackPanel Spacing="4">
+        <TextBlock x:Name="DefaultPermissionLabel" Classes="label" />
+        <ComboBox x:Name="DefaultPermissionPicker" MinWidth="240" />
+      </StackPanel>
+      <CheckBox x:Name="WorktreesOption" />
+      <CheckBox x:Name="AutoMergeOption" />
+      <StackPanel Spacing="4">
+        <TextBlock x:Name="MaxHopsLabel" Classes="label" />
+        <NumericUpDown x:Name="MaxHopsInput" Minimum="1" Maximum="12" Increment="1" FormatString="0" Width="140" HorizontalAlignment="Left" />
+        <TextBlock x:Name="MaxHopsHint" Classes="caption" TextWrapping="Wrap" />
+      </StackPanel>
+    </StackPanel>
+    <StackPanel x:Name="InstructionsPanel" Spacing="6" IsVisible="False">
+      <TextBlock x:Name="InstructionsLabel" Classes="heading" />
+      <TextBlock x:Name="InstructionsHint" Classes="muted small" TextWrapping="Wrap" />
+      <TextBox x:Name="ProjectInstructions" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="110" MaxHeight="280" MaxLength="24000" />
+    </StackPanel>
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="6">
+      <Button x:Name="SaveButton" Classes="primary" />
+    </StackPanel>
+  </StackPanel>
+</UserControl>

@@ -9,6 +9,26 @@ internal sealed record SavedSession(Guid Id, BackendProfile Profile, DateTimeOff
     public PermissionMode Mode { get; init; } = PermissionMode.Manual;
     public AutoMergeMode AutoMerge { get; init; }
     public string? Title { get; init; }
+    public string? Draft { get; init; }
+    public BackendProfile? NextProfile { get; init; }
+    public PermissionMode? NextMode { get; init; }
+    public Guid? RuntimeId { get; init; }
+    public IReadOnlyList<Guid> PreviousRuntimes { get; init; } = [];
+    public string? PendingContext { get; init; }
+    public bool ScopedLease { get; init; }
+    public ChatOptions Options { get; init; } = new();
+    public IReadOnlyList<QueuedAutoSkill>? PendingAutoSkills { get; init; }
+    public Guid? ParentChat { get; init; }
+    public string? Role { get; init; }
+    public RolePreset? RolePreset { get; init; }
+    public int DelegationDepth { get; init; }
+    public string? ForkBackendSessionId { get; init; }
+    public IReadOnlyList<string> AppliedDisabledServers { get; init; } = [];
+    public string? AppliedMcpRevision { get; init; }
+    public bool ToolsChanged { get; init; }
+    public bool IsOpen { get; init; } = true;
+
+    internal Guid ActiveRuntime => RuntimeId ?? Id;
 
     internal static string TitleFromPrompt(string prompt)
     {

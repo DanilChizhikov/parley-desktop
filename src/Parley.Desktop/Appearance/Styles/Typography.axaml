@@ -1,0 +1,86 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Style Selector="Window">
+    <Setter Property="Background" Value="{DynamicResource ParleyCanvasBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource ParleyTextBrush}" />
+    <Setter Property="FontSize" Value="{StaticResource ParleyTextBody}" />
+    <Setter Property="FontFamily" Value="{StaticResource ParleySans}" />
+  </Style>
+  <Style Selector="Window.dialog">
+    <Setter Property="Background" Value="{DynamicResource ParleySurfaceBrush}" />
+  </Style>
+  <Style Selector="TextBlock.body, SelectableTextBlock.body">
+    <Setter Property="LineHeight" Value="{StaticResource ParleyLineBody}" />
+  </Style>
+  <Style Selector="TextBlock.caption, SelectableTextBlock.caption">
+    <Setter Property="FontSize" Value="{StaticResource ParleyTextCaption}" />
+    <Setter Property="LineHeight" Value="{StaticResource ParleyLineCaption}" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="Foreground" Value="{DynamicResource ParleyMutedBrush}" />
+  </Style>
+  <Style Selector="TextBlock.small, SelectableTextBlock.small">
+    <Setter Property="FontSize" Value="{StaticResource ParleyTextSmall}" />
+    <Setter Property="LineHeight" Value="{StaticResource ParleyLineSmall}" />
+  </Style>
+  <Style Selector="TextBlock.micro">
+    <Setter Property="FontSize" Value="{StaticResource ParleyTextMicro}" />
+    <Setter Property="LineHeight" Value="{StaticResource ParleyLineCaption}" />
+  </Style>
+  <Style Selector="TextBlock.label">
+    <Setter Property="FontSize" Value="{StaticResource ParleyTextSmall}" />
+    <Setter Property="LineHeight" Value="{StaticResource ParleyLineSmall}" />
+    <Setter Property="FontWeight" Value="Medium" />
+  </Style>
+  <Style Selector="TextBlock.strong, SelectableTextBlock.strong">
+    <Setter Property="FontWeight" Value="Medium" />
+  </Style>
+  <Style Selector="TextBlock.heading, SelectableTextBlock.heading">
+    <Setter Property="FontSize" Value="{StaticResource ParleyTextTitle}" />
+    <Setter Property="LineHeight" Value="{StaticResource ParleyLineTitle}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="TextBlock.title">
+    <Setter Property="FontSize" Value="{StaticResource ParleyTextHeading}" />
+    <Setter Property="LineHeight" Value="{StaticResource ParleyLineHeading}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="TextBlock.section-label">
+    <Setter Property="FontSize" Value="{StaticResource ParleyTextCaption}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="LetterSpacing" Value="0.4" />
+    <Setter Property="Foreground" Value="{DynamicResource ParleyMutedBrush}" />
+  </Style>
+  <Style Selector="TextBlock.muted, SelectableTextBlock.muted">
+    <Setter Property="Foreground" Value="{DynamicResource ParleyMutedBrush}" />
+  </Style>
+  <Style Selector="TextBlock.faint, SelectableTextBlock.faint">
+    <Setter Property="Foreground" Value="{DynamicResource ParleyFaintBrush}" />
+  </Style>
+  <Style Selector="TextBlock.info, SelectableTextBlock.info">
+    <Setter Property="Foreground" Value="{DynamicResource ParleyInfoBrush}" />
+  </Style>
+  <Style Selector="TextBlock.warning, SelectableTextBlock.warning">
+    <Setter Property="Foreground" Value="{DynamicResource ParleyWarningBrush}" />
+  </Style>
+  <Style Selector="TextBlock.success, SelectableTextBlock.success">
+    <Setter Property="Foreground" Value="{DynamicResource ParleySuccessBrush}" />
+  </Style>
+  <Style Selector="TextBlock.danger, SelectableTextBlock.danger">
+    <Setter Property="Foreground" Value="{DynamicResource ParleyDangerBrush}" />
+  </Style>
+  <Style Selector="TextBlock.plan, SelectableTextBlock.plan">
+    <Setter Property="Foreground" Value="{DynamicResource ParleyPlanBrush}" />
+  </Style>
+  <Style Selector="TextBlock.path, SelectableTextBlock.path, TextBlock.mono, SelectableTextBlock.mono">
+    <Setter Property="FontFamily" Value="{StaticResource ParleyMono}" />
+    <Setter Property="FontSize" Value="{StaticResource ParleyTextSmall}" />
+    <Setter Property="LineHeight" Value="{StaticResource ParleyLineSmall}" />
+  </Style>
+  <Style Selector="TextBlock.path, SelectableTextBlock.path">
+    <Setter Property="Foreground" Value="{DynamicResource ParleyMutedBrush}" />
+  </Style>
+  <Style Selector="TextBlock.thinking">
+    <Setter Property="FontStyle" Value="Italic" />
+    <Setter Property="Foreground" Value="{DynamicResource ParleyMutedBrush}" />
+  </Style>
+</Styles>

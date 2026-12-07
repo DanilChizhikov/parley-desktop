@@ -1,3 +1,4 @@
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -6,6 +7,8 @@ using Avalonia.Styling;
 using Avalonia.Threading;
 using AvaloniaEdit;
 using AvaloniaEdit.TextMate;
+using Parley.Desktop.Appearance;
+using Parley.Desktop.Chat;
 using Parley.Desktop.Properties;
 using Parley.Desktop.Infrastructure;
 using Parley.Desktop.Settings;
@@ -36,10 +39,12 @@ public sealed partial class FileBrowser : UserControl, IDisposable
     public FileBrowser()
     {
         InitializeComponent();
-        OpenExternalButton.Content = UiText.Get("OpenExternal");
-        ReloadFileButton.Content = UiText.Get("ReloadFile");
-        SaveFileButton.Content = UiText.Get("Save");
-        CloseFileButton.Content = UiText.Get("CloseFile");
+        AutomationProperties.SetName(FileTree, UiText.Get("FileTree"));
+        AutomationProperties.SetName(Editor, UiText.Get("FileEditor"));
+        LineIcon.Label(OpenExternalButton, UiText.Get("OpenExternal"));
+        LineIcon.Label(ReloadFileButton, UiText.Get("ReloadFile"));
+        LineIcon.Label(SaveFileButton, UiText.Get("Save"));
+        LineIcon.Label(CloseFileButton, UiText.Get("CloseFile"));
         OpenExternalButton.Click += OpenExternal;
         ReloadFileButton.Click += (_, _) => RunFileActionAsync(ReloadAsync);
         SaveFileButton.Click += (_, _) => RunFileActionAsync(owner => SaveAsync(owner));
@@ -73,7 +78,7 @@ public sealed partial class FileBrowser : UserControl, IDisposable
         _highlighting?.Dispose();
     }
 
-    internal void SetRoot(string? root)
+    internal void SetRoot(string? root, string? projectName)
     {
         if (WorkspacePaths.Equal(_files?.Root, root) || IsDirty)
         {
@@ -89,7 +94,7 @@ public sealed partial class FileBrowser : UserControl, IDisposable
         FileTree.Items.Clear();
         if (root is not null)
         {
-            var name = Path.GetFileName(root);
+            var name = projectName ?? Path.GetFileName(root);
             var entry = new ProjectFileEntry(name.Length == 0 ? root : name, string.Empty, true);
             FileTree.Items.Add(CreateItem(entry));
         }
@@ -106,6 +111,54 @@ public sealed partial class FileBrowser : UserControl, IDisposable
         try
         {
             return await CloseIfAllowedAsync(owner);
+        }
+        finally
+        {
+            SetFileAction(false);
+        }
+    }
+
+    internal async Task<bool> OpenReferenceAsync(ChatFileLink reference, Window owner)
+    {
+        if (_fileAction || _files is not { } files || _rootLifetime is not { } lifetime)
+        {
+            return false;
+        }
+
+        var path = reference.Path;
+        if (Path.IsPathFullyQualified(path))
+        {
+            path = Path.GetRelativePath(files.Root, path);
+        }
+
+        var resolved = files.Resolve(path, directory: false);
+        var entry = new ProjectFileEntry(Path.GetFileName(resolved), path, false);
+        SetFileAction(true);
+        try
+        {
+            if (!await ConfirmChangesAsync(owner) || !ReferenceEquals(_files, files) || !ReferenceEquals(_rootLifetime, lifetime))
+            {
+                return false;
+            }
+
+            _selectedItem = null;
+            RestoreSelectedItem(null);
+            await OpenPreviewAsync(entry, files, lifetime);
+            if (_preview is { State: FilePreviewState.Text } && reference.Line > 0)
+            {
+                var line = Math.Min(reference.Line, Editor.Document.LineCount);
+                Editor.CaretOffset = Editor.Document.GetLineByNumber(line).Offset;
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (ReferenceEquals(_selected, entry))
+                    {
+                        Editor.ScrollToLine(line);
+                        Editor.Focus();
+                    }
+                });
+            }
+
+            return true;
         }
         finally
         {

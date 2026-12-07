@@ -26,10 +26,14 @@ See [Desktop releases](docs/releases.md) for installers and update channels.
 ## Start a chat
 
 1. Select **Add folder** and choose a project folder.
-2. Select **Claude Code** or **Codex** to use their existing CLI sign-in. If the executable is outside the usual search paths, enter its absolute path. For **OpenAI-compatible API**, enter the endpoint and model ID. HTTPS endpoints accept a key stored in the system keychain. Local HTTP endpoints can run without a key.
-3. Select **New chat**. Use **Shift+Tab** to cycle permissions or **Ctrl/Command+Enter** to send a message.
+2. In the composer, choose a provider, model, reasoning effort and permission mode. **Preferences → Providers** opens profile settings in the same window. Claude Code and Codex can use an existing CLI sign-in. For an OpenAI-compatible API, add an endpoint and model. HTTPS endpoints accept a key stored in the system keychain. Loopback HTTP endpoints can run without a key.
+3. Press **Enter** or **Ctrl/Command+Enter** to send. **Shift+Enter** adds a line and **Shift+Tab** cycles permissions.
 
-Projects stay active when you switch folders. Restore a saved chat from the chat selector. For a read-only chat, **Reconnect** refreshes the history and attempts to acquire an available lease. **Take over this chat** explicitly takes ownership from the current writer.
+Chats stay active when you switch tabs or projects. Worktree chats can run concurrently. Requests in the project's main working directory run one at a time. Use the composer to switch provider in a chat. Parley retains the transcript and workspace and passes recent completed dialog to the new provider on your next send. Expand a project in the sidebar to reopen a saved chat. **Reconnect** refreshes read-only history and attempts to acquire an available lease. **Take over this chat** explicitly takes ownership from the current writer.
+
+Choose **System**, **Light**, **Dark**, or **Dracula** in **Preferences → Appearance**.
+
+Open **Preferences → Updates → Preview chat UI** or run `./scripts/run.sh -s -- --preview`. The preview runs in a temporary workspace. Choose a scripted case from **Scenarios**, including approvals, questions, sign-in recovery, and cancellation.
 
 **MCP and skills** shows the configuration resolved from `~/.parley/` and the project's `.parley/`. Put MCP definitions in `mcp.json` and each skill in a `skills/<folder>/SKILL.md` file. Project entries override global entries by name. MCP credentials use keychain references. Allow MCP connections when prompted for the chat. The servers run during turns, so their status returns to disconnected when the turn ends. Start a new Codex chat to register a changed MCP tool set.
 

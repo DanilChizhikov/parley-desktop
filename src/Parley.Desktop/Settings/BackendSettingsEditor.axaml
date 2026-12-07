@@ -1,0 +1,110 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Parley.Desktop.Settings.BackendSettingsEditor">
+  <StackPanel Spacing="14">
+    <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+      <StackPanel Spacing="4">
+        <TextBlock x:Name="ProfileNameLabel" Classes="label" />
+        <TextBox x:Name="ProfileName" />
+      </StackPanel>
+      <StackPanel Grid.Column="1" Spacing="4">
+        <TextBlock x:Name="BackendLabel" Classes="label" />
+        <ComboBox x:Name="BackendPicker" HorizontalAlignment="Stretch" />
+      </StackPanel>
+    </Grid>
+    <StackPanel x:Name="CliOptions" Spacing="12">
+      <TextBlock x:Name="CliHint" Classes="muted small" TextWrapping="Wrap" />
+      <StackPanel Spacing="4">
+        <TextBlock x:Name="ExecutableLabel" Classes="label" />
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+          <TextBox x:Name="Executable" Classes="mono" />
+          <Button Grid.Column="1" x:Name="DetectCliButton" />
+        </Grid>
+        <TextBlock x:Name="CliStatus" Classes="caption" TextWrapping="Wrap" IsVisible="False" />
+      </StackPanel>
+      <StackPanel x:Name="ClaudeAuthField" Spacing="4">
+        <TextBlock x:Name="ClaudeAuthLabel" Classes="label" />
+        <ComboBox x:Name="ClaudeAuthPicker" HorizontalAlignment="Stretch" />
+      </StackPanel>
+      <ContentControl x:Name="ClaudeConnectionHost" HorizontalContentAlignment="Stretch" />
+      <WrapPanel ItemSpacing="6" LineSpacing="6">
+        <Button x:Name="AccountLoginButton" Classes="primary" />
+        <Button x:Name="AccountDeviceButton" />
+        <Button x:Name="AccountTokenButton" />
+        <Button x:Name="AccountStatusButton" />
+        <Button x:Name="AccountLogoutButton" Classes="quiet danger" />
+      </WrapPanel>
+      <Expander x:Name="AdvancedOptions">
+        <StackPanel Spacing="12">
+          <StackPanel Spacing="4">
+            <TextBlock x:Name="ConfigDirectoryLabel" Classes="label" />
+            <TextBox x:Name="ConfigDirectoryInput" Classes="mono" />
+          </StackPanel>
+          <StackPanel x:Name="ExtraArgumentsField" Spacing="4">
+            <TextBlock x:Name="ExtraArgumentsLabel" Classes="label" />
+            <TextBox x:Name="ExtraArgumentsInput" Classes="mono" />
+            <TextBlock x:Name="ExtraArgumentsHint" Classes="caption" TextWrapping="Wrap" />
+          </StackPanel>
+        </StackPanel>
+      </Expander>
+    </StackPanel>
+    <StackPanel x:Name="ApiOptions" Spacing="12">
+      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+        <StackPanel Spacing="4">
+          <TextBlock x:Name="ApiPresetLabel" Classes="label" />
+          <ComboBox x:Name="ApiPreset" MinWidth="160" />
+        </StackPanel>
+        <StackPanel Grid.Column="1" Spacing="4">
+          <TextBlock x:Name="EndpointLabel" Classes="label" />
+          <TextBox x:Name="EndpointInput" Classes="mono" />
+        </StackPanel>
+      </Grid>
+      <StackPanel Spacing="4">
+        <TextBlock x:Name="ModelLabel" Classes="label" />
+        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+          <TextBox x:Name="ModelInput" />
+          <ComboBox Grid.Column="1" x:Name="AvailableModels" IsVisible="False" MaxWidth="260" />
+          <Button Grid.Column="2" x:Name="TestConnectionButton" />
+        </Grid>
+        <TextBlock x:Name="EndpointStatus" Classes="caption" TextWrapping="Wrap" IsVisible="False" />
+      </StackPanel>
+      <Grid ColumnDefinitions="*,*,*" ColumnSpacing="12">
+        <StackPanel Spacing="4">
+          <TextBlock x:Name="ContextWindowLabel" Classes="label" />
+          <TextBox x:Name="ContextWindowInput" />
+        </StackPanel>
+        <StackPanel Grid.Column="1" Spacing="4">
+          <TextBlock x:Name="MaxTokensLabel" Classes="label" />
+          <TextBox x:Name="MaxTokensInput" />
+        </StackPanel>
+        <StackPanel Grid.Column="2" Spacing="4">
+          <TextBlock x:Name="MaxCallsLabel" Classes="label" />
+          <TextBox x:Name="MaxCallsInput" />
+        </StackPanel>
+      </Grid>
+      <StackPanel Spacing="4">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock x:Name="TemperatureLabel" Classes="label" />
+          <TextBlock Grid.Column="1" x:Name="TemperatureValue" Classes="caption" />
+        </Grid>
+        <Slider x:Name="TemperatureInput" Minimum="0" Maximum="2" TickFrequency="0.05" IsSnapToTickEnabled="True" />
+      </StackPanel>
+      <CheckBox x:Name="VisionOption" />
+      <CheckBox x:Name="TextToolCallsOption" />
+    </StackPanel>
+    <StackPanel x:Name="KeyField" Spacing="4">
+      <TextBlock x:Name="KeyLabel" Classes="label" />
+      <TextBox x:Name="KeyInput" PasswordChar="●" />
+      <StackPanel Orientation="Horizontal" Spacing="6">
+        <TextBlock x:Name="KeyStatusIcon" Classes="caption" Text="●" VerticalAlignment="Center" />
+        <TextBlock x:Name="KeyHint" Classes="caption" TextWrapping="Wrap" VerticalAlignment="Center" />
+      </StackPanel>
+      <CheckBox x:Name="RemoveKey" />
+    </StackPanel>
+    <TextBlock x:Name="Error" Classes="danger" TextWrapping="Wrap" IsVisible="False" />
+    <TextBlock x:Name="ApplyHint" Classes="caption" TextWrapping="Wrap" />
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="6">
+      <Button x:Name="SaveButton" Classes="primary" />
+    </StackPanel>
+  </StackPanel>
+</UserControl>

@@ -1,25 +1,42 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:edit="clr-namespace:AvaloniaEdit;assembly=AvaloniaEdit"
+             xmlns:ui="using:Parley.Desktop.Appearance"
              x:Class="Parley.Desktop.Files.FileBrowser">
-  <Grid ColumnDefinitions="170,8,*" RowDefinitions="Auto,Auto,*" RowSpacing="8">
-    <Grid Grid.ColumnSpan="3" ColumnDefinitions="*,Auto" ColumnSpacing="8">
-      <TextBlock x:Name="FileLocation" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-      <WrapPanel Grid.Column="1" ItemSpacing="6" HorizontalAlignment="Right">
-        <Button x:Name="OpenExternalButton" />
-        <Button x:Name="ReloadFileButton" />
-        <Button x:Name="SaveFileButton" Classes="accent" />
-        <Button x:Name="CloseFileButton" />
-      </WrapPanel>
-    </Grid>
-    <TextBlock Grid.Row="1" Grid.ColumnSpan="3" x:Name="FileNotice" TextWrapping="Wrap" IsVisible="False" />
-    <TreeView Grid.Row="2" x:Name="FileTree" />
-    <GridSplitter Grid.Row="2" Grid.Column="1" ResizeDirection="Columns" Background="Transparent" />
-    <Grid Grid.Row="2" Grid.Column="2">
-      <TextBlock x:Name="PreviewMessage" HorizontalAlignment="Center" VerticalAlignment="Center"
-                 Margin="14" TextWrapping="Wrap" />
-      <edit:TextEditor x:Name="Editor" IsReadOnly="True" ShowLineNumbers="True" IsVisible="False"
-                       FontFamily="Cascadia Code,Consolas,Menlo,monospace" FontSize="13" />
-    </Grid>
+  <Grid ColumnDefinitions="200,6,*" RowDefinitions="Auto,Auto,*" RowSpacing="8">
+    <Border Grid.ColumnSpan="3" Classes="strip-bar" Margin="8,8,8,0">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+        <TextBlock x:Name="FileLocation" Classes="path" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+          <Button x:Name="SaveFileButton" Classes="quiet icon compact">
+            <ui:LineIcon Data="{x:Static ui:IconGeometry.Save}" />
+          </Button>
+          <Button x:Name="OpenExternalButton" Classes="quiet icon compact subtle">
+            <ui:LineIcon Data="{x:Static ui:IconGeometry.External}" />
+          </Button>
+          <Button x:Name="ReloadFileButton" Classes="quiet icon compact subtle">
+            <ui:LineIcon Data="{x:Static ui:IconGeometry.Reload}" />
+          </Button>
+          <Button x:Name="CloseFileButton" Classes="quiet icon compact subtle">
+            <ui:LineIcon Data="{x:Static ui:IconGeometry.Close}" />
+          </Button>
+        </StackPanel>
+      </Grid>
+    </Border>
+    <TextBlock Grid.Row="1" Grid.ColumnSpan="3" x:Name="FileNotice" Classes="warning" TextWrapping="Wrap" IsVisible="False" />
+    <Border Grid.Row="2" Padding="4,0,0,8" Margin="4,0,0,0" ClipToBounds="True">
+      <TreeView x:Name="FileTree" />
+    </Border>
+    <GridSplitter Grid.Row="2" Grid.Column="1" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext"
+                  Background="Transparent" />
+    <Border Grid.Row="2" Grid.Column="2" Classes="surface" ClipToBounds="True" Margin="0,0,8,8">
+      <Grid Margin="{StaticResource ParleyGutter}">
+        <TextBlock x:Name="PreviewMessage" Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center"
+                   Margin="14" TextWrapping="Wrap" TextAlignment="Center" />
+        <edit:TextEditor x:Name="Editor" IsReadOnly="True" ShowLineNumbers="True" IsVisible="False"
+                         Background="{DynamicResource ParleySurfaceBrush}" Foreground="{DynamicResource ParleyTextBrush}"
+                         FontFamily="{StaticResource ParleyMono}" FontSize="{StaticResource ParleyTextBody}" />
+      </Grid>
+    </Border>
   </Grid>
 </UserControl>

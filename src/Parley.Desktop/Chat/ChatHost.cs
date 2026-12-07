@@ -4,12 +4,19 @@ namespace Parley.Desktop.Chat;
 
 internal sealed class ChatHost(
     Func<SessionEvent, ValueTask> publish,
-    Func<PendingApproval, bool, ValueTask> updateApproval) : ISessionHost
+    Func<PendingApproval, bool, ValueTask> updateApproval,
+    Func<ToolCall, bool>? automaticallyApprove = null) : ISessionHost
 {
     public ValueTask PublishAsync(SessionEvent message) => publish(message);
 
     public async ValueTask<ApprovalDecision> RequestApprovalAsync(ApprovalRequest request, CancellationToken token)
     {
+        token.ThrowIfCancellationRequested();
+        if (automaticallyApprove?.Invoke(request.Call) == true)
+        {
+            return new ApprovalDecision(true);
+        }
+
         var pending = new PendingApproval(request);
         await updateApproval(pending, true);
         try

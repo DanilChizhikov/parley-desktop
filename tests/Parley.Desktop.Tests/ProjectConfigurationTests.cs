@@ -4,6 +4,7 @@ using Parley.Core;
 using Parley.Core.Mcp;
 using Parley.Core.Skills;
 using Parley.Desktop.Configuration;
+using Parley.Desktop.Infrastructure;
 
 namespace Parley.Desktop.Tests;
 
@@ -45,6 +46,60 @@ public sealed class ProjectConfigurationTests
         CollectionAssert.AreEqual(new[] { "current" }, secrets.Keys);
         var server = hub.Statuses.Single();
         Assert.AreEqual(McpServerState.Ready, server.State, server.Code);
+    }
+
+    [TestMethod]
+    public async Task ImportKeepsSkillFilesTogetherAndRejectsAnExistingDestination()
+    {
+        using var temp = new TemporaryDirectory();
+        await WriteSkillAsync(temp.Path, "Read references/details.md.");
+        var source = Path.Combine(temp.Path, "skills", "fixture");
+        var references = Directory.CreateDirectory(Path.Combine(source, "references"));
+        var document = Path.Combine(references.FullName, "details.md");
+        await File.WriteAllTextAsync(document, "Reference");
+        var libraryPath = Path.Combine(temp.Path, "library");
+        var library = new ConfigurationLibrary(libraryPath, new OperatingSystemSessionFileLocks());
+
+        var imported = await library.ImportSkillAsync(source, default);
+        Assert.AreEqual("fixture", imported);
+        var copied = Path.Combine(libraryPath, "skills", imported, "references", "details.md");
+        Assert.AreEqual("Reference", await File.ReadAllTextAsync(copied));
+
+        await File.WriteAllTextAsync(document, "Changed");
+        await Assert.ThrowsAsync<IOException>(() => library.ImportSkillAsync(source, default));
+        Assert.AreEqual("Reference", await File.ReadAllTextAsync(copied));
+        Assert.HasCount(0, Directory.GetDirectories(libraryPath, ".skill-import-*"));
+    }
+
+    [TestMethod]
+    public async Task FilteringUsesTheMcpConfigurationThatWasShownForConsent()
+    {
+        using var temp = new TemporaryDirectory();
+        var local = Directory.CreateDirectory(Path.Combine(temp.Path, ".parley"));
+        var configPath = Path.Combine(local.FullName, "mcp.json");
+        await File.WriteAllTextAsync(configPath, """
+            {"mcpServers":{"keep":{"transport":"stdio","command":"original"},"skip":{"transport":"stdio","command":"unused"}}}
+            """);
+        var transports = new Transport();
+        var secrets = new Secrets();
+        var service = new ProjectConfigurations(temp.Path, secrets, transports);
+        var original = await service.LoadAsync(temp.Path, default);
+        var revision = original.McpSnapshot!.Revision;
+        await File.WriteAllTextAsync(configPath, """
+            {"mcpServers":{"keep":{"transport":"stdio","command":"updated"}}}
+            """);
+
+        var disabled = new[] { "skip" };
+        var selected = await original.McpSnapshot.LoadAsync(disabled, default);
+        CollectionAssert.AreEqual(new[] { "keep" }, selected.ServerNames.ToArray());
+        var progress = new Progress<McpServerStatus>();
+        var scope = (temp.Path, PermissionMode.Manual, (IProgress<McpServerStatus>)progress);
+        await using var hub = await service.ConnectAsync(selected, scope, default);
+        Assert.AreEqual("original", transports.Launch?.Process?.FileName);
+
+        var updated = await service.LoadAsync(temp.Path, default);
+        Assert.AreNotEqual(revision, updated.McpSnapshot!.Revision);
+        CollectionAssert.AreEqual(new[] { "keep" }, updated.Servers.ToArray());
     }
 
     private static Task WriteSkillAsync(string scope, string body)

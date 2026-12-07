@@ -1,82 +1,374 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:files="using:Parley.Desktop.Files"
+        xmlns:ui="using:Parley.Desktop.Appearance"
+        xmlns:shell="using:Parley.Desktop.Shell"
         x:Class="Parley.Desktop.MainWindow"
-        Width="1100" Height="740" MinWidth="700" MinHeight="520">
-  <Grid ColumnDefinitions="248,*">
-    <Border Grid.Column="0" Padding="16" BorderThickness="0,0,1,0"
-            Background="{DynamicResource SystemControlBackgroundAltMediumLowBrush}"
-            BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
-      <Grid RowDefinitions="Auto,Auto,Auto,*,Auto,Auto" RowSpacing="8">
-        <TextBlock x:Name="WorkspaceHeading" FontSize="19" FontWeight="SemiBold" />
-        <Button Grid.Row="1" x:Name="AddProjectButton" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" />
-        <Button Grid.Row="2" x:Name="PaletteButton" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" />
-        <ScrollViewer Grid.Row="3">
-          <StackPanel x:Name="ProjectRows" Spacing="4" />
+        Icon="avares://Parley.Desktop/Assets/Brand/AppIcon.png"
+        Width="1240" Height="800" MinWidth="760" MinHeight="520">
+  <Grid x:Name="ShellGrid" RowDefinitions="36,*,Auto" ColumnDefinitions="Auto,*">
+    <Border x:Name="SidebarPane" Grid.RowSpan="2" Width="{StaticResource ParleySidebarWidth}"
+            Background="{DynamicResource ParleySidebarBrush}"
+            BorderBrush="{DynamicResource ParleyBorderBrush}" BorderThickness="0,0,1,0">
+      <Grid RowDefinitions="36,Auto,Auto,*,Auto">
+        <Border x:Name="SidebarTitleBar" Background="Transparent">
+          <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,0,6,0">
+            <Border x:Name="TrafficLightPad" Width="0" />
+            <TextBlock Grid.Column="1" x:Name="WorkspaceHeading" Classes="label muted" Margin="10,0,0,0"
+                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            <Button Grid.Column="2" x:Name="CollapseSidebarButton" Classes="quiet icon subtle" VerticalAlignment="Center">
+              <ui:LineIcon Data="{x:Static ui:IconGeometry.PanelLeft}" />
+            </Button>
+          </Grid>
+        </Border>
+        <Button Grid.Row="1" x:Name="PaletteButton" Classes="quiet sidebar-search" Margin="8,4,8,6"
+                HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+            <ui:LineIcon Data="{x:Static ui:IconGeometry.Search}" Classes="muted" Width="14" Height="14" />
+            <TextBlock Grid.Column="1" x:Name="PaletteLabel" Classes="muted" VerticalAlignment="Center" />
+            <Border Grid.Column="2" Classes="keycap">
+              <TextBlock x:Name="PaletteShortcutLabel" />
+            </Border>
+          </Grid>
+        </Button>
+        <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Margin="16,6,8,2" Height="28">
+          <TextBlock x:Name="ProjectsHeading" Classes="section-label" VerticalAlignment="Center" />
+          <Button Grid.Column="1" x:Name="AddProjectButton" Classes="quiet icon compact subtle">
+            <ui:LineIcon Data="{x:Static ui:IconGeometry.Add}" />
+          </Button>
+        </Grid>
+        <ScrollViewer Grid.Row="3" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel x:Name="ProjectRows" Spacing="2" Margin="8,0,8,8" />
         </ScrollViewer>
-        <Button Grid.Row="4" x:Name="PreferencesButton" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" />
-        <Button Grid.Row="5" x:Name="UpdateButton" IsVisible="False"
-                HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" />
+        <StackPanel Grid.Row="4" Spacing="2" Margin="8,6,8,8">
+          <Button x:Name="UpdateButton" Classes="quiet navigation sidebar-update" IsVisible="False">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+              <ui:LineIcon Data="{x:Static ui:IconGeometry.Gift}" Classes="success" Width="15" Height="15" />
+              <TextBlock Grid.Column="1" x:Name="UpdateButtonLabel" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            </Grid>
+          </Button>
+          <Button x:Name="PreferencesButton" Classes="quiet navigation">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+              <ui:LineIcon Data="{x:Static ui:IconGeometry.Settings}" Classes="muted" Width="15" Height="15" />
+              <TextBlock Grid.Column="1" x:Name="PreferencesLabel" VerticalAlignment="Center" />
+            </Grid>
+          </Button>
+        </StackPanel>
       </Grid>
     </Border>
-    <Grid Grid.Column="1" RowDefinitions="Auto,Auto,*" Margin="22" RowSpacing="12">
-      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-        <StackPanel Spacing="4">
-          <TextBlock x:Name="ProjectTitle" FontSize="23" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-          <TextBlock x:Name="ProjectLocation" Opacity="0.72" TextTrimming="CharacterEllipsis" />
-        </StackPanel>
-        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-          <Button x:Name="ConfigurationButton" />
-          <Button x:Name="SettingsButton" />
-          <Button x:Name="NewChatButton" Classes="accent" />
-        </StackPanel>
-      </Grid>
-      <TextBlock Grid.Row="1" x:Name="WorkspaceError" IsVisible="False" TextWrapping="Wrap" />
-      <Grid Grid.Row="2">
-        <TextBlock x:Name="EmptyState" HorizontalAlignment="Center" VerticalAlignment="Center"
-                   TextWrapping="Wrap" FontSize="16" Opacity="0.8" />
-        <TabControl x:Name="ProjectPane" IsVisible="False">
-          <TabItem x:Name="ChatTab">
-            <Grid Margin="0,8,0,0">
-              <TextBlock x:Name="EmptyChat" HorizontalAlignment="Center" VerticalAlignment="Center"
-                         TextWrapping="Wrap" FontSize="16" Opacity="0.8" />
-              <Grid x:Name="ChatPane" RowDefinitions="Auto,*,Auto,Auto" RowSpacing="12" IsVisible="False">
-                <StackPanel Spacing="6">
-                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                    <ComboBox x:Name="SessionPicker" MinWidth="210" HorizontalAlignment="Left" MaxWidth="470" />
-                    <ComboBox Grid.Column="1" x:Name="ModePicker" MinWidth="135" />
-                  </Grid>
-                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                    <TextBlock x:Name="WorktreeStatus" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
-                      <Button x:Name="ReviewWorktreeButton" />
-                      <Button x:Name="OpenWorktreeButton" />
-                      <Button x:Name="RemoveWorktreeButton" />
-                    </StackPanel>
-                  </Grid>
-                  <StackPanel x:Name="AutoMergeOptions" Orientation="Horizontal" Spacing="8">
-                    <TextBlock x:Name="AutoMergeLabel" VerticalAlignment="Center" />
-                    <ComboBox x:Name="AutoMergePicker" MinWidth="145" />
-                  </StackPanel>
-                </StackPanel>
-                <ScrollViewer Grid.Row="1" x:Name="TranscriptScroll">
-                  <StackPanel x:Name="Messages" Spacing="16" Margin="4,12,12,16" />
-                </ScrollViewer>
-                <StackPanel Grid.Row="2" x:Name="Interaction" Spacing="8" />
-                <Grid Grid.Row="3" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
-                  <TextBox x:Name="PromptInput" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="62" MaxHeight="160" />
-                  <Button Grid.Column="1" x:Name="SendButton" Classes="accent" VerticalAlignment="Bottom" />
-                  <Button Grid.Column="2" x:Name="CancelTurnButton" VerticalAlignment="Bottom" />
-                  <Button Grid.Column="3" x:Name="ForceStopButton" VerticalAlignment="Bottom" />
-                </Grid>
-              </Grid>
-            </Grid>
-          </TabItem>
-          <TabItem x:Name="FilesTab">
-            <files:FileBrowser x:Name="FilePane" Margin="0,8,0,0" />
-          </TabItem>
-        </TabControl>
-      </Grid>
+
+    <Grid x:Name="TitleBar" Grid.Column="1" ColumnDefinitions="Auto,Auto,*,Auto,Auto"
+          Background="{DynamicResource ParleyCanvasBrush}">
+      <Border x:Name="TitleBarDrag" Grid.ColumnSpan="5" Background="Transparent" />
+      <StackPanel Orientation="Horizontal" Spacing="2" Margin="6,0,0,0" VerticalAlignment="Center">
+        <Border x:Name="CollapsedTrafficLightPad" Width="0" />
+        <Button x:Name="ExpandSidebarButton" Classes="quiet icon subtle" IsVisible="False">
+          <ui:LineIcon Data="{x:Static ui:IconGeometry.PanelLeft}" />
+        </Button>
+      </StackPanel>
+      <ScrollViewer Grid.Column="1" x:Name="SessionTabsScroll" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled"
+                    Margin="6,0,0,0" VerticalAlignment="Center">
+        <StackPanel x:Name="SessionTabs" Spacing="4" Orientation="Horizontal" />
+      </ScrollViewer>
+      <StackPanel Grid.Column="2" x:Name="NewChatActions" Orientation="Horizontal" Spacing="0" Margin="4,0,0,0"
+                  VerticalAlignment="Center" HorizontalAlignment="Left">
+        <Button x:Name="NewChatButton" Classes="quiet icon subtle">
+          <ui:LineIcon Data="{x:Static ui:IconGeometry.Add}" />
+        </Button>
+        <Button x:Name="NewRoleButton" Classes="quiet icon compact subtle">
+          <ui:LineIcon Data="{x:Static ui:IconGeometry.ChevronDown}" />
+          <Button.Flyout>
+            <MenuFlyout Placement="BottomEdgeAlignedLeft" />
+          </Button.Flyout>
+        </Button>
+      </StackPanel>
+      <StackPanel Grid.Column="3" x:Name="TitleActions" Orientation="Horizontal" Spacing="2" Margin="0,0,8,0" VerticalAlignment="Center">
+        <Button x:Name="PreviewScenariosButton" Classes="quiet pill" IsVisible="False">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <ui:LineIcon Data="{x:Static ui:IconGeometry.Sparkles}" Classes="plan" Width="14" Height="14" />
+            <TextBlock x:Name="PreviewScenariosLabel" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button x:Name="TitleUpdateButton" Classes="quiet pill" IsVisible="False">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <ui:LineIcon Data="{x:Static ui:IconGeometry.Gift}" Classes="success" Width="14" Height="14" />
+            <TextBlock x:Name="TitleUpdateLabel" Classes="success" VerticalAlignment="Center" />
+          </StackPanel>
+          <Button.Flyout>
+            <MenuFlyout Placement="BottomEdgeAlignedRight">
+              <MenuItem x:Name="WhatsNewItem" />
+              <MenuItem x:Name="RestartToUpdateItem" />
+            </MenuFlyout>
+          </Button.Flyout>
+        </Button>
+        <Button x:Name="HistoryButton" Classes="quiet icon subtle">
+          <ui:LineIcon Data="{x:Static ui:IconGeometry.History}" />
+        </Button>
+        <Button x:Name="ChatDetailsButton" Classes="quiet icon subtle">
+          <ui:LineIcon Data="{x:Static ui:IconGeometry.PanelRight}" />
+        </Button>
+      </StackPanel>
+      <shell:CaptionButtons Grid.Column="4" x:Name="WindowCaptionButtons" IsVisible="False" />
     </Grid>
+
+    <Grid x:Name="WorkspaceView" Grid.Row="1" Grid.Column="1" ColumnDefinitions="*,Auto,Auto"
+          Background="{DynamicResource ParleyCanvasBrush}">
+      <Border x:Name="MainCard" Classes="pane-card" Margin="6,0,6,6">
+        <Grid>
+          <Grid x:Name="EmptyWorkspacePane">
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="14" Margin="24" MaxWidth="360">
+              <Border Classes="empty-icon" HorizontalAlignment="Center">
+                <ui:LineIcon Data="{x:Static ui:IconGeometry.FolderOpen}" Width="22" Height="22" Classes="muted" />
+              </Border>
+              <TextBlock x:Name="EmptyState" Classes="heading" TextWrapping="Wrap" TextAlignment="Center" />
+              <TextBlock x:Name="EmptyStateHint" Classes="muted" TextWrapping="Wrap" TextAlignment="Center" />
+              <Button x:Name="EmptyWorkspaceAction" Classes="primary" HorizontalAlignment="Center" />
+            </StackPanel>
+          </Grid>
+          <TabControl x:Name="ProjectPane" Classes="workspace" IsVisible="False">
+            <TabItem x:Name="ChatTab" Classes="workspace-tab">
+              <Grid x:Name="ChatSurface">
+                <Grid x:Name="ChatPane" RowDefinitions="Auto,*,Auto,Auto" IsVisible="False">
+                  <StackPanel x:Name="ChatBanners" Spacing="6" Margin="12,10,12,0">
+                    <Border x:Name="WorktreeBar" Classes="strip-bar" MaxWidth="{StaticResource ParleyChatWidth}">
+                      <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
+                        <ui:LineIcon Data="{x:Static ui:IconGeometry.GitBranch}" Classes="muted" Width="14" Height="14" />
+                        <TextBlock Grid.Column="1" x:Name="WorktreeStatus" Classes="path" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        <StackPanel Grid.Column="2" x:Name="AutoMergeOptions" Orientation="Horizontal" Spacing="4">
+                          <TextBlock x:Name="AutoMergeLabel" Classes="caption" VerticalAlignment="Center" />
+                          <ComboBox x:Name="AutoMergePicker" MinWidth="120" Classes="quiet" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="3" x:Name="WorktreeActions" Orientation="Horizontal" Spacing="0">
+                          <Button x:Name="ReviewWorktreeButton" Classes="quiet icon compact subtle">
+                            <ui:LineIcon Data="{x:Static ui:IconGeometry.GitCompare}" />
+                          </Button>
+                          <Button x:Name="OpenWorktreeButton" Classes="quiet icon compact subtle">
+                            <ui:LineIcon Data="{x:Static ui:IconGeometry.External}" />
+                          </Button>
+                          <Button x:Name="RemoveWorktreeButton" Classes="quiet icon compact danger">
+                            <ui:LineIcon Data="{x:Static ui:IconGeometry.Trash}" />
+                          </Button>
+                        </StackPanel>
+                      </Grid>
+                    </Border>
+                    <StackPanel x:Name="ChatBannerHost" Spacing="6" MaxWidth="{StaticResource ParleyChatWidth}" />
+                    <Button x:Name="DelegationBarButton" Classes="quiet navigation strip-button" IsVisible="False"
+                            MaxWidth="{StaticResource ParleyChatWidth}">
+                      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                        <ui:LineIcon Data="{x:Static ui:IconGeometry.Network}" Classes="plan" Width="14" Height="14" />
+                        <TextBlock Grid.Column="1" x:Name="DelegationBarLabel" Classes="small" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        <ui:LineIcon Grid.Column="2" Data="{x:Static ui:IconGeometry.ChevronRight}" Classes="muted" Width="14" Height="14" />
+                      </Grid>
+                    </Button>
+                  </StackPanel>
+                  <Grid Grid.Row="1">
+                    <ScrollViewer x:Name="TranscriptScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                      <StackPanel x:Name="Messages" Spacing="18" MaxWidth="{StaticResource ParleyChatWidth}" Margin="20,16,20,16" />
+                    </ScrollViewer>
+                    <Button x:Name="JumpToLatestButton" Classes="icon transcript-jump" IsVisible="False"
+                            HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,10">
+                      <ui:LineIcon Data="{x:Static ui:IconGeometry.ArrowDown}" />
+                    </Button>
+                  </Grid>
+                  <Border Grid.Row="2" x:Name="InteractionCard" Classes="interaction-card" IsVisible="False"
+                          MaxWidth="{StaticResource ParleyChatWidth}" Margin="16,0,16,8">
+                    <ScrollViewer x:Name="InteractionScroll" MaxHeight="440" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                      <StackPanel x:Name="Interaction" Spacing="10" Margin="0,0,6,0" />
+                    </ScrollViewer>
+                  </Border>
+                  <Border Grid.Row="2" x:Name="ComposerSuggestionsPanel" Classes="popover" MaxWidth="{StaticResource ParleyChatWidth}"
+                          IsVisible="False" Margin="16,0,16,6" Padding="6">
+                    <ScrollViewer MaxHeight="280">
+                      <StackPanel x:Name="ComposerSuggestions" Spacing="1" />
+                    </ScrollViewer>
+                  </Border>
+                  <Border Grid.Row="3" x:Name="ComposerCard" Classes="composer" MaxWidth="{StaticResource ParleyChatWidth}"
+                          Margin="16,0,16,14" Padding="8">
+                    <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="6">
+                      <WrapPanel x:Name="AttachmentList" ItemSpacing="6" LineSpacing="6" IsVisible="False" Margin="4,2,4,0" />
+                      <Border Grid.Row="1" x:Name="PreparedContextBar" Classes="callout info" Padding="10,4,4,4" IsVisible="False">
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                          <ui:LineIcon Data="{x:Static ui:IconGeometry.Layers}" Classes="info" Width="14" Height="14" />
+                          <TextBlock Grid.Column="1" x:Name="PreparedContextLabel" Classes="small" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                          <Button Grid.Column="2" x:Name="RemovePreparedContext" Classes="quiet icon compact subtle">
+                            <ui:LineIcon Data="{x:Static ui:IconGeometry.Close}" />
+                          </Button>
+                        </Grid>
+                      </Border>
+                      <TextBox x:Name="PromptInput" AcceptsReturn="True" TextWrapping="Wrap"
+                               Grid.Row="2" Classes="composer-input" MinHeight="44" MaxHeight="220" Padding="6,4" />
+                      <Grid x:Name="ManualModelPanel" Grid.Row="3" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="2" IsVisible="False">
+                        <TextBox x:Name="ManualModelInput" Classes="compact" />
+                        <Button Grid.Column="1" x:Name="SaveManualModelButton" Classes="quiet icon">
+                          <ui:LineIcon Data="{x:Static ui:IconGeometry.Check}" />
+                        </Button>
+                        <Button Grid.Column="2" x:Name="CloseManualModelButton" Classes="quiet icon subtle">
+                          <ui:LineIcon Data="{x:Static ui:IconGeometry.Close}" />
+                        </Button>
+                      </Grid>
+                      <Grid Grid.Row="4" ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="2">
+                        <WrapPanel ItemSpacing="2" LineSpacing="4" VerticalAlignment="Center">
+                          <Button x:Name="AttachButton" Classes="quiet icon subtle">
+                            <ui:LineIcon Data="{x:Static ui:IconGeometry.Attach}" />
+                          </Button>
+                          <ComboBox x:Name="ProviderPicker" Classes="quiet composer-picker" MaxWidth="150" />
+                          <ComboBox x:Name="ModelPicker" Classes="quiet composer-picker" MaxWidth="180" />
+                          <ComboBox x:Name="EffortPicker" Classes="quiet composer-picker" MaxWidth="140" />
+                          <ComboBox x:Name="ModePicker" Classes="quiet composer-picker mode-picker" MaxWidth="170" />
+                        </WrapPanel>
+                        <Button Grid.Column="1" x:Name="UsageStatusButton" Classes="quiet icon subtle" VerticalAlignment="Bottom">
+                          <Grid>
+                            <ui:LineIcon x:Name="UsageStatusIcon" Data="{x:Static ui:IconGeometry.Gauge}" />
+                            <ui:UsageLimitRing x:Name="UsageLimits" IsVisible="False" />
+                          </Grid>
+                        </Button>
+                        <Button Grid.Column="2" x:Name="ComposerOptionsButton" Classes="quiet icon subtle" VerticalAlignment="Bottom">
+                          <ui:LineIcon Data="{x:Static ui:IconGeometry.More}" />
+                          <Button.Flyout>
+                            <MenuFlyout>
+                              <MenuItem x:Name="RefreshModelsItem" />
+                              <MenuItem x:Name="ManualModelItem" />
+                              <MenuItem x:Name="ComposerSettingsItem" />
+                            </MenuFlyout>
+                          </Button.Flyout>
+                        </Button>
+                        <Button Grid.Column="3" x:Name="CancelTurnButton" Classes="quiet icon subtle" VerticalAlignment="Bottom">
+                          <ui:LineIcon Data="{x:Static ui:IconGeometry.Stop}" />
+                        </Button>
+                        <Button Grid.Column="4" x:Name="ForceStopButton" Classes="quiet icon danger" VerticalAlignment="Bottom">
+                          <ui:LineIcon Data="{x:Static ui:IconGeometry.ForceStop}" />
+                        </Button>
+                        <Button Grid.Column="5" x:Name="SendButton" Classes="primary icon round" VerticalAlignment="Bottom" Margin="4,0,0,0">
+                          <ui:LineIcon Data="{x:Static ui:IconGeometry.Send}" StrokeWidth="2.25" />
+                        </Button>
+                      </Grid>
+                    </Grid>
+                  </Border>
+                  <Grid Grid.Row="3" x:Name="UsageStatusBar" IsVisible="False">
+                    <TextBlock x:Name="ContextStatusLabel" IsVisible="False" />
+                  </Grid>
+                </Grid>
+                <StackPanel x:Name="EmptyChatPane" HorizontalAlignment="Center" VerticalAlignment="Center"
+                            Spacing="12" Margin="24,24,24,150" MaxWidth="420">
+                  <Border Classes="empty-icon" HorizontalAlignment="Center">
+                    <ui:LineIcon Data="{x:Static ui:IconGeometry.MessageSquareText}" Width="22" Height="22" Classes="muted" />
+                  </Border>
+                  <TextBlock x:Name="EmptyChat" Classes="heading" TextWrapping="Wrap" TextAlignment="Center" />
+                  <TextBlock x:Name="EmptyChatHint" Classes="muted" TextWrapping="Wrap" TextAlignment="Center" />
+                  <StackPanel x:Name="EmptyChatTips" Spacing="6" Margin="0,8,0,0" HorizontalAlignment="Center" />
+                </StackPanel>
+              </Grid>
+            </TabItem>
+            <TabItem x:Name="FilesTab" Classes="workspace-tab">
+              <files:FileBrowser x:Name="FilePane" />
+            </TabItem>
+          </TabControl>
+          <Grid x:Name="ProjectHeader" Height="40" VerticalAlignment="Top" ColumnDefinitions="*,Auto" ColumnSpacing="8"
+                Margin="160,0,12,0" IsVisible="False">
+            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" ClipToBounds="True">
+              <TextBlock x:Name="ProjectTitle" Classes="label" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="220" />
+              <TextBlock x:Name="ProjectLocation" Classes="path" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" IsVisible="False" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" x:Name="ChatHeaderActions" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+              <Button x:Name="McpQuickButton" Classes="quiet pill subtle">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <ui:LineIcon Data="{x:Static ui:IconGeometry.Plug}" Width="14" Height="14" />
+                  <TextBlock x:Name="McpQuickLabel" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+              <Button x:Name="SkillsQuickButton" Classes="quiet pill subtle">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <ui:LineIcon Data="{x:Static ui:IconGeometry.Sparkles}" Width="14" Height="14" />
+                  <TextBlock x:Name="SkillsQuickLabel" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+              <Button x:Name="PresetQuickButton" Classes="quiet pill subtle">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <ui:LineIcon Data="{x:Static ui:IconGeometry.Layers}" Width="14" Height="14" />
+                  <TextBlock x:Name="PresetQuickLabel" VerticalAlignment="Center" MaxWidth="140" TextTrimming="CharacterEllipsis" />
+                  <ui:LineIcon Data="{x:Static ui:IconGeometry.ChevronDown}" Width="12" Height="12" />
+                </StackPanel>
+                <Button.Flyout>
+                  <MenuFlyout Placement="BottomEdgeAlignedRight" />
+                </Button.Flyout>
+              </Button>
+              <Button x:Name="SendContextButton" Classes="quiet icon subtle">
+                <ui:LineIcon Data="{x:Static ui:IconGeometry.ArrowUpRight}" />
+              </Button>
+              <Button x:Name="ProjectActionsButton" Classes="quiet icon subtle">
+                <ui:LineIcon Data="{x:Static ui:IconGeometry.More}" />
+                <Button.Flyout>
+                  <MenuFlyout Placement="BottomEdgeAlignedRight">
+                    <MenuItem x:Name="SettingsButton" />
+                    <MenuItem x:Name="ConfigurationButton" />
+                  </MenuFlyout>
+                </Button.Flyout>
+              </Button>
+            </StackPanel>
+          </Grid>
+          <Border x:Name="WorkspaceErrorBar" Classes="callout danger toast-inline" IsVisible="{Binding #WorkspaceError.IsVisible}"
+                  VerticalAlignment="Top" HorizontalAlignment="Center" Margin="16,46,16,0" MaxWidth="560" Padding="12,8,6,8">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+              <ui:LineIcon Data="{x:Static ui:IconGeometry.CircleAlert}" Classes="danger" Width="15" Height="15" VerticalAlignment="Top" Margin="0,2,0,0" />
+              <TextBlock Grid.Column="1" x:Name="WorkspaceError" Classes="danger" IsVisible="False" TextWrapping="Wrap" VerticalAlignment="Center" />
+              <Button Grid.Column="2" x:Name="DismissErrorButton" Classes="quiet icon compact subtle" VerticalAlignment="Top">
+                <ui:LineIcon Data="{x:Static ui:IconGeometry.Close}" />
+              </Button>
+            </Grid>
+          </Border>
+        </Grid>
+      </Border>
+      <GridSplitter Grid.Column="1" x:Name="SidePanelSplitter" Width="6" Background="Transparent" IsVisible="False"
+                    ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" Margin="-6,0,0,6" />
+      <Border Grid.Column="2" x:Name="SidePanel" Classes="pane-card" Width="{StaticResource ParleySidePanelWidth}"
+              Margin="0,0,6,6" IsVisible="False" MinWidth="260" MaxWidth="560">
+        <Grid RowDefinitions="Auto,Auto,*">
+          <Grid ColumnDefinitions="*,Auto" Margin="12,8,8,0">
+            <shell:SidePanelTabStrip x:Name="DetailsTabs" />
+            <Button Grid.Column="1" x:Name="CloseDetailsButton" Classes="quiet icon compact subtle" VerticalAlignment="Top">
+              <ui:LineIcon Data="{x:Static ui:IconGeometry.Close}" />
+            </Button>
+          </Grid>
+          <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="12,8,12,0">
+            <TextBlock x:Name="DetailsTitle" Classes="heading" VerticalAlignment="Center" />
+            <StackPanel Grid.Column="1" x:Name="DetailsActions" Orientation="Horizontal" Spacing="2" />
+          </Grid>
+          <Grid Grid.Row="2" RowDefinitions="Auto,*">
+            <TextBox x:Name="ChatDetailsSearch" Classes="search" IsVisible="False" Margin="12,8,12,0" />
+            <ScrollViewer Grid.Row="1" x:Name="ChatDetailsScroll" HorizontalScrollBarVisibility="Disabled">
+              <StackPanel x:Name="ChatDetailsContent" Spacing="8" Margin="12,10,12,14" />
+            </ScrollViewer>
+          </Grid>
+        </Grid>
+      </Border>
+      <shell:ToastHost Grid.ColumnSpan="3" x:Name="Toasts" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,18,18" />
+    </Grid>
+
+    <Grid x:Name="SettingsView" Grid.Row="1" Grid.ColumnSpan="2" ColumnDefinitions="Auto,*" IsVisible="False"
+          Background="{DynamicResource ParleyCanvasBrush}">
+      <Border Width="{StaticResource ParleySidebarWidth}" Background="{DynamicResource ParleySidebarBrush}"
+              BorderBrush="{DynamicResource ParleyBorderBrush}" BorderThickness="0,0,1,0">
+        <StackPanel Spacing="2" Margin="8,4,8,8">
+          <Button x:Name="CloseSettingsButton" Classes="quiet navigation">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+              <ui:LineIcon Data="{x:Static ui:IconGeometry.Back}" Classes="muted" Width="15" Height="15" />
+              <TextBlock Grid.Column="1" x:Name="CloseSettingsLabel" VerticalAlignment="Center" />
+            </Grid>
+          </Button>
+          <TextBlock x:Name="SettingsHeading" Classes="section-label" Margin="8,14,0,6" />
+          <ListBox x:Name="SettingsCategories" Classes="settings-nav" />
+        </StackPanel>
+      </Border>
+      <Border Grid.Column="1" Classes="pane-card" Margin="6,0,6,6">
+        <ScrollViewer x:Name="SettingsScroll" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel x:Name="SettingsPage" MaxWidth="720" Margin="40,32,40,40" Spacing="20" HorizontalAlignment="Stretch">
+            <TextBlock x:Name="SettingsSectionHeading" Classes="title" />
+            <ContentControl x:Name="SettingsContent" HorizontalContentAlignment="Stretch" />
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+    </Grid>
+
+    <shell:StatusBar Grid.Row="2" Grid.ColumnSpan="2" x:Name="AppStatusBar" />
   </Grid>
 </Window>

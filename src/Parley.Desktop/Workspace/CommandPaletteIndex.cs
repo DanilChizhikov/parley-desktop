@@ -32,7 +32,7 @@ internal sealed class CommandPaletteIndex
             {
                 var session = project.Sessions[j];
                 var status = running is { } chat && chat.Id == session.Id ? chat.Status : ProjectStatus.Idle;
-                var backend = BackendSettingsDialog.BackendName(session.Profile.Kind);
+                var backend = session.Profile.DisplayName;
                 var detail = $"{project.Name}  ·  {backend}  ·  {UiText.Get("Status" + status)}";
                 var title = SessionLabel(session);
                 var item = new CommandPaletteItem(title, detail) { Project = project.Root, Session = session.Id };
@@ -49,7 +49,7 @@ internal sealed class CommandPaletteIndex
 
     internal static string SessionLabel(SavedSession session)
     {
-        var backend = BackendSettingsDialog.BackendName(session.Profile.Kind);
+        var backend = session.Profile.DisplayName;
         return session.Title ?? backend + "  ·  " + session.CreatedAt.ToLocalTime().ToString("g");
     }
 

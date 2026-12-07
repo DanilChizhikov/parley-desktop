@@ -6,7 +6,7 @@ using Parley.Core.Skills;
 namespace Parley.Desktop.Chat;
 
 internal sealed class ConfiguredSessionTools(
-    DesktopSessionTools builtIn, SkillCatalog skills, (SessionCapabilitySnapshot Snapshot, McpHub? Mcp) configuration)
+    DesktopSessionTools builtIn, SkillCatalog skills, (SessionCapabilitySnapshot Snapshot, McpHub? Mcp, IReadOnlyList<string> Disabled) configuration)
     : IToolProvider, IBoundedToolExecutor
 {
     internal const string LoadSkill = "load_skill";
@@ -20,7 +20,7 @@ internal sealed class ConfiguredSessionTools(
         .Concat(configuration.Mcp?.Tools ?? []).ToArray();
 
     public bool ValidateArguments(ToolCall call) => call.Name == LoadSkill
-        ? ReadInvocation(call) is not null
+        ? ReadInvocation(call) is { } skill && !configuration.Disabled.Contains(skill.Name, StringComparer.Ordinal)
         : configuration.Mcp?.ValidateArguments(call) == true || builtIn.ValidateArguments(call);
 
     public ValueTask<ToolCompleted> ExecuteAsync(BoundedToolInvocation invocation, CancellationToken cancellationToken)
@@ -29,7 +29,7 @@ internal sealed class ConfiguredSessionTools(
         {
             cancellationToken.ThrowIfCancellationRequested();
             var selected = ReadInvocation(invocation.Call);
-            if (selected is not null)
+            if (selected is not null && !configuration.Disabled.Contains(selected.Name, StringComparer.Ordinal))
             {
                 try
                 {

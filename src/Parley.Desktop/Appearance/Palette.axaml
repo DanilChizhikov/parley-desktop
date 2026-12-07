@@ -1,0 +1,556 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:settings="using:Parley.Desktop.Settings">
+  <x:Double x:Key="TextControlPlaceholderOpacity">1</x:Double>
+  <ResourceDictionary.ThemeDictionaries>
+    <ResourceDictionary x:Key="Light">
+      <Color x:Key="ParleyCanvasColor">#FAFAFA</Color>
+      <Color x:Key="ParleySidebarColor">#F5F5F5</Color>
+      <Color x:Key="ParleySidebarAccentColor">#EAEAEA</Color>
+      <Color x:Key="ParleySidebarHoverColor">#0F0A0A0A</Color>
+      <Color x:Key="ParleySurfaceColor">#FFFFFF</Color>
+      <Color x:Key="ParleyPopoverColor">#FFFFFF</Color>
+      <Color x:Key="ParleySubtleColor">#F5F5F5</Color>
+      <Color x:Key="ParleyBorderColor">#E5E5E5</Color>
+      <Color x:Key="ParleyInputColor">#E5E5E5</Color>
+      <Color x:Key="ParleyStripBorderColor">#140A0A0A</Color>
+      <Color x:Key="ParleyTextColor">#0A0A0A</Color>
+      <Color x:Key="ParleyStrongColor">#0A0A0A</Color>
+      <Color x:Key="ParleyMutedColor">#696969</Color>
+      <Color x:Key="ParleyFaintColor">#8F8F8F</Color>
+      <Color x:Key="ParleyHoverColor">#F0F0F0</Color>
+      <Color x:Key="ParleySelectedColor">#E7E7E7</Color>
+      <Color x:Key="ParleyPressedColor">#E0E0E0</Color>
+      <Color x:Key="SystemAccentColor">#171717</Color>
+      <Color x:Key="ParleyAccentTextColor">#FAFAFA</Color>
+      <Color x:Key="ParleyAccentHoverColor">#2E2E2E</Color>
+      <Color x:Key="ParleyFocusColor">#A1A1A1</Color>
+      <Color x:Key="ParleyInfoColor">#0969DA</Color>
+      <Color x:Key="ParleySuccessColor">#147638</Color>
+      <Color x:Key="ParleyWarningColor">#B7791F</Color>
+      <Color x:Key="ParleyDangerColor">#E40014</Color>
+      <Color x:Key="ParleyPlanColor">#8250DF</Color>
+      <Color x:Key="ParleyUnreadColor">#3B82F6</Color>
+      <Color x:Key="ParleyInfoTintColor">#140969DA</Color>
+      <Color x:Key="ParleySuccessTintColor">#1A147638</Color>
+      <Color x:Key="ParleyWarningTintColor">#1ACA8A04</Color>
+      <Color x:Key="ParleyDangerTintColor">#14E40014</Color>
+      <Color x:Key="ParleyPlanTintColor">#148250DF</Color>
+      <Color x:Key="ParleyInfoEdgeColor">#400969DA</Color>
+      <Color x:Key="ParleySuccessEdgeColor">#40147638</Color>
+      <Color x:Key="ParleyWarningEdgeColor">#40CA8A04</Color>
+      <Color x:Key="ParleyDangerEdgeColor">#40E40014</Color>
+      <Color x:Key="ParleyPlanEdgeColor">#408250DF</Color>
+      <Color x:Key="ParleyDiffAddColor">#1F2DA44E</Color>
+      <Color x:Key="ParleyDiffRemoveColor">#1FE40014</Color>
+      <Color x:Key="ParleyDiffHunkColor">#120969DA</Color>
+      <Color x:Key="ParleyToolTipColor">#171717</Color>
+      <Color x:Key="ParleyToolTipTextColor">#FAFAFA</Color>
+      <Color x:Key="ParleyMenuBorderColor">#12000000</Color>
+      <Color x:Key="ParleyMenuRowColor">#14000000</Color>
+      <Color x:Key="ParleyScrimColor">#8C000000</Color>
+      <Color x:Key="ParleyUserBubbleColor">#F5F5F5</Color>
+      <Color x:Key="ParleyUserBorderColor">#120A0A0A</Color>
+      <Color x:Key="ParleyCodeSurfaceColor">#F8F8F8</Color>
+      <Color x:Key="ParleyInlineCodeColor">#F0F0F0</Color>
+      <Color x:Key="ParleyCloseHoverColor">#C42B1C</Color>
+      <Color x:Key="ParleyRingSessionColor">#4D8CF5</Color>
+      <Color x:Key="ParleyRingWeeklyColor">#9C80F0</Color>
+      <Color x:Key="ParleyToastColor">#FFFFFF</Color>
+      <Color x:Key="SystemAccentColorLight1">#2E2E2E</Color>
+      <Color x:Key="SystemAccentColorDark1">#171717</Color>
+      <SolidColorBrush x:Key="ParleyCanvasBrush" Color="{StaticResource ParleyCanvasColor}" />
+      <SolidColorBrush x:Key="ParleySidebarBrush" Color="{StaticResource ParleySidebarColor}" />
+      <SolidColorBrush x:Key="ParleySidebarAccentBrush" Color="{StaticResource ParleySidebarAccentColor}" />
+      <SolidColorBrush x:Key="ParleySidebarHoverBrush" Color="{StaticResource ParleySidebarHoverColor}" />
+      <SolidColorBrush x:Key="ParleySurfaceBrush" Color="{StaticResource ParleySurfaceColor}" />
+      <SolidColorBrush x:Key="ParleyPopoverBrush" Color="{StaticResource ParleyPopoverColor}" />
+      <SolidColorBrush x:Key="ParleySubtleBrush" Color="{StaticResource ParleySubtleColor}" />
+      <SolidColorBrush x:Key="ParleyBorderBrush" Color="{StaticResource ParleyBorderColor}" />
+      <SolidColorBrush x:Key="ParleyInputBrush" Color="{StaticResource ParleyInputColor}" />
+      <SolidColorBrush x:Key="ParleyStripBorderBrush" Color="{StaticResource ParleyStripBorderColor}" />
+      <SolidColorBrush x:Key="ParleyTextBrush" Color="{StaticResource ParleyTextColor}" />
+      <SolidColorBrush x:Key="ParleyStrongBrush" Color="{StaticResource ParleyStrongColor}" />
+      <SolidColorBrush x:Key="ParleyMutedBrush" Color="{StaticResource ParleyMutedColor}" />
+      <SolidColorBrush x:Key="ParleyFaintBrush" Color="{StaticResource ParleyFaintColor}" />
+      <SolidColorBrush x:Key="ParleyHoverBrush" Color="{StaticResource ParleyHoverColor}" />
+      <SolidColorBrush x:Key="ParleySelectedBrush" Color="{StaticResource ParleySelectedColor}" />
+      <SolidColorBrush x:Key="ParleyPressedBrush" Color="{StaticResource ParleyPressedColor}" />
+      <SolidColorBrush x:Key="ParleyAccentBrush" Color="{StaticResource SystemAccentColor}" />
+      <SolidColorBrush x:Key="ParleyAccentTextBrush" Color="{StaticResource ParleyAccentTextColor}" />
+      <SolidColorBrush x:Key="ParleyAccentHoverBrush" Color="{StaticResource ParleyAccentHoverColor}" />
+      <SolidColorBrush x:Key="ParleyFocusBrush" Color="{StaticResource ParleyFocusColor}" />
+      <SolidColorBrush x:Key="ParleyInfoBrush" Color="{StaticResource ParleyInfoColor}" />
+      <SolidColorBrush x:Key="ParleySuccessBrush" Color="{StaticResource ParleySuccessColor}" />
+      <SolidColorBrush x:Key="ParleyWarningBrush" Color="{StaticResource ParleyWarningColor}" />
+      <SolidColorBrush x:Key="ParleyDangerBrush" Color="{StaticResource ParleyDangerColor}" />
+      <SolidColorBrush x:Key="ParleyPlanBrush" Color="{StaticResource ParleyPlanColor}" />
+      <SolidColorBrush x:Key="ParleyUnreadBrush" Color="{StaticResource ParleyUnreadColor}" />
+      <SolidColorBrush x:Key="ParleyInfoTintBrush" Color="{StaticResource ParleyInfoTintColor}" />
+      <SolidColorBrush x:Key="ParleySuccessTintBrush" Color="{StaticResource ParleySuccessTintColor}" />
+      <SolidColorBrush x:Key="ParleyWarningTintBrush" Color="{StaticResource ParleyWarningTintColor}" />
+      <SolidColorBrush x:Key="ParleyDangerTintBrush" Color="{StaticResource ParleyDangerTintColor}" />
+      <SolidColorBrush x:Key="ParleyPlanTintBrush" Color="{StaticResource ParleyPlanTintColor}" />
+      <SolidColorBrush x:Key="ParleyInfoEdgeBrush" Color="{StaticResource ParleyInfoEdgeColor}" />
+      <SolidColorBrush x:Key="ParleySuccessEdgeBrush" Color="{StaticResource ParleySuccessEdgeColor}" />
+      <SolidColorBrush x:Key="ParleyWarningEdgeBrush" Color="{StaticResource ParleyWarningEdgeColor}" />
+      <SolidColorBrush x:Key="ParleyDangerEdgeBrush" Color="{StaticResource ParleyDangerEdgeColor}" />
+      <SolidColorBrush x:Key="ParleyPlanEdgeBrush" Color="{StaticResource ParleyPlanEdgeColor}" />
+      <SolidColorBrush x:Key="ParleyDiffAddBrush" Color="{StaticResource ParleyDiffAddColor}" />
+      <SolidColorBrush x:Key="ParleyDiffRemoveBrush" Color="{StaticResource ParleyDiffRemoveColor}" />
+      <SolidColorBrush x:Key="ParleyDiffHunkBrush" Color="{StaticResource ParleyDiffHunkColor}" />
+      <SolidColorBrush x:Key="ParleyToolTipBrush" Color="{StaticResource ParleyToolTipColor}" />
+      <SolidColorBrush x:Key="ParleyToolTipTextBrush" Color="{StaticResource ParleyToolTipTextColor}" />
+      <SolidColorBrush x:Key="ParleyMenuBorderBrush" Color="{StaticResource ParleyMenuBorderColor}" />
+      <SolidColorBrush x:Key="ParleyMenuRowBrush" Color="{StaticResource ParleyMenuRowColor}" />
+      <SolidColorBrush x:Key="ParleyScrimBrush" Color="{StaticResource ParleyScrimColor}" />
+      <SolidColorBrush x:Key="ParleyUserBubbleBrush" Color="{StaticResource ParleyUserBubbleColor}" />
+      <SolidColorBrush x:Key="ParleyUserBorderBrush" Color="{StaticResource ParleyUserBorderColor}" />
+      <SolidColorBrush x:Key="ParleyCodeSurfaceBrush" Color="{StaticResource ParleyCodeSurfaceColor}" />
+      <SolidColorBrush x:Key="ParleyInlineCodeBrush" Color="{StaticResource ParleyInlineCodeColor}" />
+      <SolidColorBrush x:Key="ParleyCloseHoverBrush" Color="{StaticResource ParleyCloseHoverColor}" />
+      <SolidColorBrush x:Key="ParleyRingSessionBrush" Color="{StaticResource ParleyRingSessionColor}" />
+      <SolidColorBrush x:Key="ParleyRingWeeklyBrush" Color="{StaticResource ParleyRingWeeklyColor}" />
+      <SolidColorBrush x:Key="ParleyToastBrush" Color="{StaticResource ParleyToastColor}" />
+      <BoxShadows x:Key="ParleyMenuShadow">0 1 2 0 #0A000000, 0 8 24 0 #14000000</BoxShadows>
+      <BoxShadows x:Key="ParleyDialogShadow">0 20 60 0 #47000000</BoxShadows>
+      <BoxShadows x:Key="ParleyToastShadow">0 16 40 -8 #47000000, 0 3 8 0 #1F000000</BoxShadows>
+      <BoxShadows x:Key="ParleyCardShadow">0 1 2 0 #0D000000</BoxShadows>
+      <SolidColorBrush x:Key="SystemRegionBrush" Color="{StaticResource ParleySurfaceColor}" />
+      <SolidColorBrush x:Key="SystemControlBackgroundAltHighBrush" Color="{StaticResource ParleySurfaceColor}" />
+      <SolidColorBrush x:Key="SystemControlBackgroundAltMediumLowBrush" Color="{StaticResource ParleySubtleColor}" />
+      <SolidColorBrush x:Key="SystemControlBackgroundBaseLowBrush" Color="{StaticResource ParleyBorderColor}" />
+      <SolidColorBrush x:Key="SystemControlForegroundBaseLowBrush" Color="{StaticResource ParleyBorderColor}" />
+      <SolidColorBrush x:Key="SystemControlForegroundBaseMediumBrush" Color="{StaticResource ParleyMutedColor}" />
+      <SolidColorBrush x:Key="SystemControlForegroundBaseHighBrush" Color="{StaticResource ParleyTextColor}" />
+      <SolidColorBrush x:Key="TextControlBackground" Color="{StaticResource ParleySurfaceColor}" />
+      <SolidColorBrush x:Key="TextControlForeground" Color="{StaticResource ParleyTextColor}" />
+      <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="{StaticResource ParleyMutedColor}" />
+      <SolidColorBrush x:Key="TextControlBorderBrush" Color="{StaticResource ParleyInputColor}" />
+      <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="{StaticResource ParleySurfaceColor}" />
+      <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="{StaticResource ParleyFocusColor}" />
+      <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="{StaticResource ParleySurfaceColor}" />
+      <SolidColorBrush x:Key="TextControlForegroundFocused" Color="{StaticResource ParleyTextColor}" />
+      <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="{StaticResource ParleyFocusColor}" />
+      <SolidColorBrush x:Key="TextSelectionHighlightColor" Color="{StaticResource ParleySelectedColor}" />
+      <SolidColorBrush x:Key="TextSelectionHighlightForeground" Color="{StaticResource ParleyTextColor}" />
+      <SolidColorBrush x:Key="SystemControlFocusVisualPrimaryBrush" Color="{StaticResource ParleyFocusColor}" />
+      <SolidColorBrush x:Key="SystemControlFocusVisualSecondaryBrush" Color="{StaticResource ParleySurfaceColor}" />
+      <SolidColorBrush x:Key="ComboBoxBackground" Color="{StaticResource ParleySurfaceColor}" />
+      <SolidColorBrush x:Key="ComboBoxBackgroundPointerOver" Color="{StaticResource ParleyHoverColor}" />
+      <SolidColorBrush x:Key="ComboBoxBackgroundPressed" Color="{StaticResource ParleyPressedColor}" />
+      <SolidColorBrush x:Key="ComboBoxBorderBrush" Color="{StaticResource ParleyInputColor}" />
+      <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver" Color="{StaticResource ParleyFocusColor}" />
+      <SolidColorBrush x:Key="ComboBoxForeground" Color="{StaticResource ParleyTextColor}" />
+      <SolidColorBrush x:Key="ComboBoxDropDownBackground" Color="{StaticResource ParleyPopoverColor}" />
+      <SolidColorBrush x:Key="ComboBoxDropDownBorderBrush" Color="{StaticResource ParleyMenuBorderColor}" />
+      <SolidColorBrush x:Key="ComboBoxItemBackgroundPointerOver" Color="{StaticResource ParleyMenuRowColor}" />
+      <SolidColorBrush x:Key="ComboBoxItemBackgroundSelected" Color="{StaticResource ParleySelectedColor}" />
+      <SolidColorBrush x:Key="ComboBoxItemBackgroundSelectedPointerOver" Color="{StaticResource ParleySelectedColor}" />
+      <SolidColorBrush x:Key="ComboBoxItemForegroundSelected" Color="{StaticResource ParleyTextColor}" />
+      <SolidColorBrush x:Key="ComboBoxDropDownGlyphForeground" Color="{StaticResource ParleyMutedColor}" />
+      <SolidColorBrush x:Key="MenuFlyoutPresenterBackground" Color="{StaticResource ParleyPopoverColor}" />
+      <SolidColorBrush x:Key="MenuFlyoutPresenterBorderBrush" Color="{StaticResource ParleyMenuBorderColor}" />
+      <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPointerOver" Color="{StaticResource ParleyMenuRowColor}" />
+      <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPressed" Color="{StaticResource ParleyMenuRowColor}" />
+      <SolidColorBrush x:Key="MenuFlyoutSubItemBackgroundPointerOver" Color="{StaticResource ParleyMenuRowColor}" />
+      <SolidColorBrush x:Key="MenuFlyoutSubItemBackgroundOpen" Color="{StaticResource ParleyMenuRowColor}" />
+      <SolidColorBrush x:Key="MenuFlyoutItemKeyboardAcceleratorTextForeground" Color="{StaticResource ParleyMutedColor}" />
+      <SolidColorBrush x:Key="MenuFlyoutSeparatorBackground" Color="{StaticResource ParleyMenuBorderColor}" />
+      <SolidColorBrush x:Key="FlyoutPresenterBackground" Color="{StaticResource ParleyPopoverColor}" />
+      <SolidColorBrush x:Key="FlyoutBorderThemeBrush" Color="{StaticResource ParleyMenuBorderColor}" />
+      <SolidColorBrush x:Key="ToolTipBackground" Color="{StaticResource ParleyToolTipColor}" />
+      <SolidColorBrush x:Key="ToolTipForeground" Color="{StaticResource ParleyToolTipTextColor}" />
+      <SolidColorBrush x:Key="ToolTipBorderBrush" Color="{StaticResource ParleyToolTipColor}" />
+      <SolidColorBrush x:Key="TreeViewItemBackgroundPointerOver" Color="{StaticResource ParleyHoverColor}" />
+      <SolidColorBrush x:Key="TreeViewItemBackgroundSelected" Color="{StaticResource ParleySelectedColor}" />
+      <SolidColorBrush x:Key="TreeViewItemBackgroundSelectedPointerOver" Color="{StaticResource ParleySelectedColor}" />
+      <SolidColorBrush x:Key="TreeViewItemBackgroundSelectedPressed" Color="{StaticResource ParleySelectedColor}" />
+      <SolidColorBrush x:Key="TreeViewItemForegroundSelected" Color="{StaticResource ParleyTextColor}" />
+      <SolidColorBrush x:Key="TreeViewItemForegroundSelectedPointerOver" Color="{StaticResource ParleyTextColor}" />
+      <SolidColorBrush x:Key="TreeViewItemForegroundSelectedPressed" Color="{StaticResource ParleyTextColor}" />
+      <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillChecked" Color="{StaticResource SystemAccentColor}" />
+      <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" Color="{StaticResource ParleyAccentHoverColor}" />
+      <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundChecked" Color="{StaticResource ParleyAccentTextColor}" />
+      <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeUnchecked" Color="{StaticResource ParleyInputColor}" />
+      <SolidColorBrush x:Key="ToggleSwitchFillOn" Color="{StaticResource ParleyTextColor}" />
+      <SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="{StaticResource ParleyStrongColor}" />
+      <SolidColorBrush x:Key="ToggleSwitchKnobFillOn" Color="{StaticResource ParleySurfaceColor}" />
+      <SolidColorBrush x:Key="ToggleSwitchFillOff" Color="{StaticResource ParleySubtleColor}" />
+      <SolidColorBrush x:Key="ToggleSwitchStrokeOff" Color="{StaticResource ParleyInputColor}" />
+      <SolidColorBrush x:Key="ToggleSwitchKnobFillOff" Color="{StaticResource ParleyMutedColor}" />
+      <SolidColorBrush x:Key="ScrollBarThumbFill" Color="{StaticResource ParleyFaintColor}" />
+      <SolidColorBrush x:Key="ScrollBarPanningThumbBackground" Color="{StaticResource ParleyFaintColor}" />
+      <SolidColorBrush x:Key="SliderTrackValueFill" Color="{StaticResource ParleyTextColor}" />
+      <SolidColorBrush x:Key="SliderThumbBackground" Color="{StaticResource ParleyTextColor}" />
+      <SolidColorBrush x:Key="ProgressBarForeground" Color="{StaticResource ParleyTextColor}" />
+      <SolidColorBrush x:Key="ProgressBarBackground" Color="{StaticResource ParleySubtleColor}" />
+    </ResourceDictionary>
+    <ResourceDictionary x:Key="Dark">
+      <Color x:Key="ParleyCanvasColor">#101010</Color>
+      <Color x:Key="ParleySidebarColor">#2A2A2A</Color>
+      <Color x:Key="ParleySidebarAccentColor">#353535</Color>
+      <Color x:Key="ParleySidebarHoverColor">#0FF0F0F0</Color>
+      <Color x:Key="ParleySurfaceColor">#171717</Color>
+      <Color x:Key="ParleyPopoverColor">#1C1C1C</Color>
+      <Color x:Key="ParleySubtleColor">#262626</Color>
+      <Color x:Key="ParleyBorderColor">#12FFFFFF</Color>
+      <Color x:Key="ParleyInputColor">#26FFFFFF</Color>
+      <Color x:Key="ParleyStripBorderColor">#0FF0F0F0</Color>
+      <Color x:Key="ParleyTextColor">#F0F0F0</Color>
+      <Color x:Key="ParleyStrongColor">#FAFAFA</Color>
+      <Color x:Key="ParleyMutedColor">#ACACAC</Color>
+      <Color x:Key="ParleyFaintColor">#8A8A8A</Color>
+      <Color x:Key="ParleyHoverColor">#262626</Color>
+      <Color x:Key="ParleySelectedColor">#353535</Color>
+      <Color x:Key="ParleyPressedColor">#404040</Color>
+      <Color x:Key="SystemAccentColor">#E5E5E5</Color>
+      <Color x:Key="ParleyAccentTextColor">#171717</Color>
+      <Color x:Key="ParleyAccentHoverColor">#CFCFCF</Color>
+      <Color x:Key="ParleyFocusColor">#737373</Color>
+      <Color x:Key="ParleyInfoColor">#4493F8</Color>
+      <Color x:Key="ParleySuccessColor">#86EFAC</Color>
+      <Color x:Key="ParleyWarningColor">#EAB308</Color>
+      <Color x:Key="ParleyDangerColor">#FF6568</Color>
+      <Color x:Key="ParleyPlanColor">#AB7DF8</Color>
+      <Color x:Key="ParleyUnreadColor">#60A5FA</Color>
+      <Color x:Key="ParleyInfoTintColor">#1A4493F8</Color>
+      <Color x:Key="ParleySuccessTintColor">#1A86EFAC</Color>
+      <Color x:Key="ParleyWarningTintColor">#1AEAB308</Color>
+      <Color x:Key="ParleyDangerTintColor">#1AFF6568</Color>
+      <Color x:Key="ParleyPlanTintColor">#1AAB7DF8</Color>
+      <Color x:Key="ParleyInfoEdgeColor">#404493F8</Color>
+      <Color x:Key="ParleySuccessEdgeColor">#4086EFAC</Color>
+      <Color x:Key="ParleyWarningEdgeColor">#40EAB308</Color>
+      <Color x:Key="ParleyDangerEdgeColor">#40FF6568</Color>
+      <Color x:Key="ParleyPlanEdgeColor">#40AB7DF8</Color>
+      <Color x:Key="ParleyDiffAddColor">#2686EFAC</Color>
+      <Color x:Key="ParleyDiffRemoveColor">#26FF6568</Color>
+      <Color x:Key="ParleyDiffHunkColor">#1A4493F8</Color>
+      <Color x:Key="ParleyToolTipColor">#F0F0F0</Color>
+      <Color x:Key="ParleyToolTipTextColor">#171717</Color>
+      <Color x:Key="ParleyMenuBorderColor">#17FFFFFF</Color>
+      <Color x:Key="ParleyMenuRowColor">#24FFFFFF</Color>
+      <Color x:Key="ParleyScrimColor">#8C000000</Color>
+      <Color x:Key="ParleyUserBubbleColor">#252525</Color>
+      <Color x:Key="ParleyUserBorderColor">#0FF0F0F0</Color>
+      <Color x:Key="ParleyCodeSurfaceColor">#1B1B1B</Color>
+      <Color x:Key="ParleyInlineCodeColor">#262626</Color>
+      <Color x:Key="ParleyCloseHoverColor">#C42B1C</Color>
+      <Color x:Key="ParleyRingSessionColor">#4D8CF5</Color>
+      <Color x:Key="ParleyRingWeeklyColor">#9C80F0</Color>
+      <Color x:Key="ParleyToastColor">#2A2A2A</Color>
+      <Color x:Key="SystemAccentColorLight1">#CFCFCF</Color>
+      <Color x:Key="SystemAccentColorDark1">#E5E5E5</Color>
+      <SolidColorBrush x:Key="ParleyCanvasBrush" Color="{StaticResource ParleyCanvasColor}" />
+      <SolidColorBrush x:Key="ParleySidebarBrush" Color="{StaticResource ParleySidebarColor}" />
+      <SolidColorBrush x:Key="ParleySidebarAccentBrush" Color="{StaticResource ParleySidebarAccentColor}" />
+      <SolidColorBrush x:Key="ParleySidebarHoverBrush" Color="{StaticResource ParleySidebarHoverColor}" />
+      <SolidColorBrush x:Key="ParleySurfaceBrush" Color="{StaticResource ParleySurfaceColor}" />
+      <SolidColorBrush x:Key="ParleyPopoverBrush" Color="{StaticResource ParleyPopoverColor}" />
+      <SolidColorBrush x:Key="ParleySubtleBrush" Color="{StaticResource ParleySubtleColor}" />
+      <SolidColorBrush x:Key="ParleyBorderBrush" Color="{StaticResource ParleyBorderColor}" />
+      <SolidColorBrush x:Key="ParleyInputBrush" Color="{StaticResource ParleyInputColor}" />
+      <SolidColorBrush x:Key="ParleyStripBorderBrush" Color="{StaticResource ParleyStripBorderColor}" />
+      <SolidColorBrush x:Key="ParleyTextBrush" Color="{StaticResource ParleyTextColor}" />
+      <SolidColorBrush x:Key="ParleyStrongBrush" Color="{StaticResource ParleyStrongColor}" />
+      <SolidColorBrush x:Key="ParleyMutedBrush" Color="{StaticResource ParleyMutedColor}" />
+      <SolidColorBrush x:Key="ParleyFaintBrush" Color="{StaticResource ParleyFaintColor}" />
+      <SolidColorBrush x:Key="ParleyHoverBrush" Color="{StaticResource ParleyHoverColor}" />
+      <SolidColorBrush x:Key="ParleySelectedBrush" Color="{StaticResource ParleySelectedColor}" />
+      <SolidColorBrush x:Key="ParleyPressedBrush" Color="{StaticResource ParleyPressedColor}" />
+      <SolidColorBrush x:Key="ParleyAccentBrush" Color="{StaticResource SystemAccentColor}" />
+      <SolidColorBrush x:Key="ParleyAccentTextBrush" Color="{StaticResource ParleyAccentTextColor}" />
+      <SolidColorBrush x:Key="ParleyAccentHoverBrush" Color="{StaticResource ParleyAccentHoverColor}" />
+      <SolidColorBrush x:Key="ParleyFocusBrush" Color="{StaticResource ParleyFocusColor}" />
+      <SolidColorBrush x:Key="ParleyInfoBrush" Color="{StaticResource ParleyInfoColor}" />
+      <SolidColorBrush x:Key="ParleySuccessBrush" Color="{StaticResource ParleySuccessColor}" />
+      <SolidColorBrush x:Key="ParleyWarningBrush" Color="{StaticResource ParleyWarningColor}" />
+      <SolidColorBrush x:Key="ParleyDangerBrush" Color="{StaticResource ParleyDangerColor}" />
+      <SolidColorBrush x:Key="ParleyPlanBrush" Color="{StaticResource ParleyPlanColor}" />
+      <SolidColorBrush x:Key="ParleyUnreadBrush" Color="{StaticResource ParleyUnreadColor}" />
+      <SolidColorBrush x:Key="ParleyInfoTintBrush" Color="{StaticResource ParleyInfoTintColor}" />
+      <SolidColorBrush x:Key="ParleySuccessTintBrush" Color="{StaticResource ParleySuccessTintColor}" />
+      <SolidColorBrush x:Key="ParleyWarningTintBrush" Color="{StaticResource ParleyWarningTintColor}" />
+      <SolidColorBrush x:Key="ParleyDangerTintBrush" Color="{StaticResource ParleyDangerTintColor}" />
+      <SolidColorBrush x:Key="ParleyPlanTintBrush" Color="{StaticResource ParleyPlanTintColor}" />
+      <SolidColorBrush x:Key="ParleyInfoEdgeBrush" Color="{StaticResource ParleyInfoEdgeColor}" />
+      <SolidColorBrush x:Key="ParleySuccessEdgeBrush" Color="{StaticResource ParleySuccessEdgeColor}" />
+      <SolidColorBrush x:Key="ParleyWarningEdgeBrush" Color="{StaticResource ParleyWarningEdgeColor}" />
+      <SolidColorBrush x:Key="ParleyDangerEdgeBrush" Color="{StaticResource ParleyDangerEdgeColor}" />
+      <SolidColorBrush x:Key="ParleyPlanEdgeBrush" Color="{StaticResource ParleyPlanEdgeColor}" />
+      <SolidColorBrush x:Key="ParleyDiffAddBrush" Color="{StaticResource ParleyDiffAddColor}" />
+      <SolidColorBrush x:Key="ParleyDiffRemoveBrush" Color="{StaticResource ParleyDiffRemoveColor}" />
+      <SolidColorBrush x:Key="ParleyDiffHunkBrush" Color="{StaticResource ParleyDiffHunkColor}" />
+      <SolidColorBrush x:Key="ParleyToolTipBrush" Color="{StaticResource ParleyToolTipColor}" />
+      <SolidColorBrush x:Key="ParleyToolTipTextBrush" Color="{StaticResource ParleyToolTipTextColor}" />
+      <SolidColorBrush x:Key="ParleyMenuBorderBrush" Color="{StaticResource ParleyMenuBorderColor}" />
+      <SolidColorBrush x:Key="ParleyMenuRowBrush" Color="{StaticResource ParleyMenuRowColor}" />
+      <SolidColorBrush x:Key="ParleyScrimBrush" Color="{StaticResource ParleyScrimColor}" />
+      <SolidColorBrush x:Key="ParleyUserBubbleBrush" Color="{StaticResource ParleyUserBubbleColor}" />
+      <SolidColorBrush x:Key="ParleyUserBorderBrush" Color="{StaticResource ParleyUserBorderColor}" />
+      <SolidColorBrush x:Key="ParleyCodeSurfaceBrush" Color="{StaticResource ParleyCodeSurfaceColor}" />
+      <SolidColorBrush x:Key="ParleyInlineCodeBrush" Color="{StaticResource ParleyInlineCodeColor}" />
+      <SolidColorBrush x:Key="ParleyCloseHoverBrush" Color="{StaticResource ParleyCloseHoverColor}" />
+      <SolidColorBrush x:Key="ParleyRingSessionBrush" Color="{StaticResource ParleyRingSessionColor}" />
+      <SolidColorBrush x:Key="ParleyRingWeeklyBrush" Color="{StaticResource ParleyRingWeeklyColor}" />
+      <SolidColorBrush x:Key="ParleyToastBrush" Color="{StaticResource ParleyToastColor}" />
+      <BoxShadows x:Key="ParleyMenuShadow">0 12 32 0 #73000000</BoxShadows>
+      <BoxShadows x:Key="ParleyDialogShadow">0 24 72 0 #8C000000</BoxShadows>
+      <BoxShadows x:Key="ParleyToastShadow">0 16 40 -8 #8C000000</BoxShadows>
+      <BoxShadows x:Key="ParleyCardShadow">0 1 2 0 #33000000</BoxShadows>
+      <SolidColorBrush x:Key="SystemRegionBrush" Color="{StaticResource ParleySurfaceColor}" />
+      <SolidColorBrush x:Key="SystemControlBackgroundAltHighBrush" Color="{StaticResource ParleySurfaceColor}" />
+      <SolidColorBrush x:Key="SystemControlBackgroundAltMediumLowBrush" Color="{StaticResource ParleySubtleColor}" />
+      <SolidColorBrush x:Key="SystemControlBackgroundBaseLowBrush" Color="{StaticResource ParleyBorderColor}" />
+      <SolidColorBrush x:Key="SystemControlForegroundBaseLowBrush" Color="{StaticResource ParleyBorderColor}" />
+      <SolidColorBrush x:Key="SystemControlForegroundBaseMediumBrush" Color="{StaticResource ParleyMutedColor}" />
+      <SolidColorBrush x:Key="SystemControlForegroundBaseHighBrush" Color="{StaticResource ParleyTextColor}" />
+      <SolidColorBrush x:Key="TextControlBackground" Color="{StaticResource ParleySurfaceColor}" />
+      <SolidColorBrush x:Key="TextControlForeground" Color="{StaticResource ParleyTextColor}" />
+      <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="{StaticResource ParleyMutedColor}" />
+      <SolidColorBrush x:Key="TextControlBorderBrush" Color="{StaticResource ParleyInputColor}" />
+      <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="{StaticResource ParleySurfaceColor}" />
+      <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="{StaticResource ParleyFocusColor}" />
+      <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="{StaticResource ParleySurfaceColor}" />
+      <SolidColorBrush x:Key="TextControlForegroundFocused" Color="{StaticResource ParleyTextColor}" />
+      <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="{StaticResource ParleyFocusColor}" />
+      <SolidColorBrush x:Key="TextSelectionHighlightColor" Color="{StaticResource ParleySelectedColor}" />
+      <SolidColorBrush x:Key="TextSelectionHighlightForeground" Color="{StaticResource ParleyTextColor}" />
+      <SolidColorBrush x:Key="SystemControlFocusVisualPrimaryBrush" Color="{StaticResource ParleyFocusColor}" />
+      <SolidColorBrush x:Key="SystemControlFocusVisualSecondaryBrush" Color="{StaticResource ParleySurfaceColor}" />
+      <SolidColorBrush x:Key="ComboBoxBackground" Color="{StaticResource ParleySurfaceColor}" />
+      <SolidColorBrush x:Key="ComboBoxBackgroundPointerOver" Color="{StaticResource ParleyHoverColor}" />
+      <SolidColorBrush x:Key="ComboBoxBackgroundPressed" Color="{StaticResource ParleyPressedColor}" />
+      <SolidColorBrush x:Key="ComboBoxBorderBrush" Color="{StaticResource ParleyInputColor}" />
+      <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver" Color="{StaticResource ParleyFocusColor}" />
+      <SolidColorBrush x:Key="ComboBoxForeground" Color="{StaticResource ParleyTextColor}" />
+      <SolidColorBrush x:Key="ComboBoxDropDownBackground" Color="{StaticResource ParleyPopoverColor}" />
+      <SolidColorBrush x:Key="ComboBoxDropDownBorderBrush" Color="{StaticResource ParleyMenuBorderColor}" />
+      <SolidColorBrush x:Key="ComboBoxItemBackgroundPointerOver" Color="{StaticResource ParleyMenuRowColor}" />
+      <SolidColorBrush x:Key="ComboBoxItemBackgroundSelected" Color="{StaticResource ParleySelectedColor}" />
+      <SolidColorBrush x:Key="ComboBoxItemBackgroundSelectedPointerOver" Color="{StaticResource ParleySelectedColor}" />
+      <SolidColorBrush x:Key="ComboBoxItemForegroundSelected" Color="{StaticResource ParleyTextColor}" />
+      <SolidColorBrush x:Key="ComboBoxDropDownGlyphForeground" Color="{StaticResource ParleyMutedColor}" />
+      <SolidColorBrush x:Key="MenuFlyoutPresenterBackground" Color="{StaticResource ParleyPopoverColor}" />
+      <SolidColorBrush x:Key="MenuFlyoutPresenterBorderBrush" Color="{StaticResource ParleyMenuBorderColor}" />
+      <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPointerOver" Color="{StaticResource ParleyMenuRowColor}" />
+      <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPressed" Color="{StaticResource ParleyMenuRowColor}" />
+      <SolidColorBrush x:Key="MenuFlyoutSubItemBackgroundPointerOver" Color="{StaticResource ParleyMenuRowColor}" />
+      <SolidColorBrush x:Key="MenuFlyoutSubItemBackgroundOpen" Color="{StaticResource ParleyMenuRowColor}" />
+      <SolidColorBrush x:Key="MenuFlyoutItemKeyboardAcceleratorTextForeground" Color="{StaticResource ParleyMutedColor}" />
+      <SolidColorBrush x:Key="MenuFlyoutSeparatorBackground" Color="{StaticResource ParleyMenuBorderColor}" />
+      <SolidColorBrush x:Key="FlyoutPresenterBackground" Color="{StaticResource ParleyPopoverColor}" />
+      <SolidColorBrush x:Key="FlyoutBorderThemeBrush" Color="{StaticResource ParleyMenuBorderColor}" />
+      <SolidColorBrush x:Key="ToolTipBackground" Color="{StaticResource ParleyToolTipColor}" />
+      <SolidColorBrush x:Key="ToolTipForeground" Color="{StaticResource ParleyToolTipTextColor}" />
+      <SolidColorBrush x:Key="ToolTipBorderBrush" Color="{StaticResource ParleyToolTipColor}" />
+      <SolidColorBrush x:Key="TreeViewItemBackgroundPointerOver" Color="{StaticResource ParleyHoverColor}" />
+      <SolidColorBrush x:Key="TreeViewItemBackgroundSelected" Color="{StaticResource ParleySelectedColor}" />
+      <SolidColorBrush x:Key="TreeViewItemBackgroundSelectedPointerOver" Color="{StaticResource ParleySelectedColor}" />
+      <SolidColorBrush x:Key="TreeViewItemBackgroundSelectedPressed" Color="{StaticResource ParleySelectedColor}" />
+      <SolidColorBrush x:Key="TreeViewItemForegroundSelected" Color="{StaticResource ParleyTextColor}" />
+      <SolidColorBrush x:Key="TreeViewItemForegroundSelectedPointerOver" Color="{StaticResource ParleyTextColor}" />
+      <SolidColorBrush x:Key="TreeViewItemForegroundSelectedPressed" Color="{StaticResource ParleyTextColor}" />
+      <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillChecked" Color="{StaticResource SystemAccentColor}" />
+      <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" Color="{StaticResource ParleyAccentHoverColor}" />
+      <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundChecked" Color="{StaticResource ParleyAccentTextColor}" />
+      <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeUnchecked" Color="{StaticResource ParleyInputColor}" />
+      <SolidColorBrush x:Key="ToggleSwitchFillOn" Color="{StaticResource ParleyTextColor}" />
+      <SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="{StaticResource ParleyStrongColor}" />
+      <SolidColorBrush x:Key="ToggleSwitchKnobFillOn" Color="{StaticResource ParleySurfaceColor}" />
+      <SolidColorBrush x:Key="ToggleSwitchFillOff" Color="{StaticResource ParleySubtleColor}" />
+      <SolidColorBrush x:Key="ToggleSwitchStrokeOff" Color="{StaticResource ParleyInputColor}" />
+      <SolidColorBrush x:Key="ToggleSwitchKnobFillOff" Color="{StaticResource ParleyMutedColor}" />
+      <SolidColorBrush x:Key="ScrollBarThumbFill" Color="{StaticResource ParleyFaintColor}" />
+      <SolidColorBrush x:Key="ScrollBarPanningThumbBackground" Color="{StaticResource ParleyFaintColor}" />
+      <SolidColorBrush x:Key="SliderTrackValueFill" Color="{StaticResource ParleyTextColor}" />
+      <SolidColorBrush x:Key="SliderThumbBackground" Color="{StaticResource ParleyTextColor}" />
+      <SolidColorBrush x:Key="ProgressBarForeground" Color="{StaticResource ParleyTextColor}" />
+      <SolidColorBrush x:Key="ProgressBarBackground" Color="{StaticResource ParleySubtleColor}" />
+    </ResourceDictionary>
+    <ResourceDictionary x:Key="{x:Static settings:DesktopThemes.Dracula}">
+      <Color x:Key="ParleyCanvasColor">#21222C</Color>
+      <Color x:Key="ParleySidebarColor">#252634</Color>
+      <Color x:Key="ParleySidebarAccentColor">#383B50</Color>
+      <Color x:Key="ParleySidebarHoverColor">#14F8F8F2</Color>
+      <Color x:Key="ParleySurfaceColor">#282A36</Color>
+      <Color x:Key="ParleyPopoverColor">#2C2E3C</Color>
+      <Color x:Key="ParleySubtleColor">#323446</Color>
+      <Color x:Key="ParleyBorderColor">#3A3D52</Color>
+      <Color x:Key="ParleyInputColor">#50536A</Color>
+      <Color x:Key="ParleyStripBorderColor">#14F8F8F2</Color>
+      <Color x:Key="ParleyTextColor">#F8F8F2</Color>
+      <Color x:Key="ParleyStrongColor">#FFFFFF</Color>
+      <Color x:Key="ParleyMutedColor">#BCBED4</Color>
+      <Color x:Key="ParleyFaintColor">#9A9CB8</Color>
+      <Color x:Key="ParleyHoverColor">#343746</Color>
+      <Color x:Key="ParleySelectedColor">#44475A</Color>
+      <Color x:Key="ParleyPressedColor">#4D5066</Color>
+      <Color x:Key="SystemAccentColor">#BD93F9</Color>
+      <Color x:Key="ParleyAccentTextColor">#282A36</Color>
+      <Color x:Key="ParleyAccentHoverColor">#D1B5FC</Color>
+      <Color x:Key="ParleyFocusColor">#BD93F9</Color>
+      <Color x:Key="ParleyInfoColor">#8BE9FD</Color>
+      <Color x:Key="ParleySuccessColor">#50FA7B</Color>
+      <Color x:Key="ParleyWarningColor">#F1FA8C</Color>
+      <Color x:Key="ParleyDangerColor">#FF5555</Color>
+      <Color x:Key="ParleyPlanColor">#FF79C6</Color>
+      <Color x:Key="ParleyUnreadColor">#8BE9FD</Color>
+      <Color x:Key="ParleyInfoTintColor">#1A8BE9FD</Color>
+      <Color x:Key="ParleySuccessTintColor">#1A50FA7B</Color>
+      <Color x:Key="ParleyWarningTintColor">#1AF1FA8C</Color>
+      <Color x:Key="ParleyDangerTintColor">#1AFF5555</Color>
+      <Color x:Key="ParleyPlanTintColor">#1AFF79C6</Color>
+      <Color x:Key="ParleyInfoEdgeColor">#408BE9FD</Color>
+      <Color x:Key="ParleySuccessEdgeColor">#4050FA7B</Color>
+      <Color x:Key="ParleyWarningEdgeColor">#40F1FA8C</Color>
+      <Color x:Key="ParleyDangerEdgeColor">#40FF5555</Color>
+      <Color x:Key="ParleyPlanEdgeColor">#40FF79C6</Color>
+      <Color x:Key="ParleyDiffAddColor">#2650FA7B</Color>
+      <Color x:Key="ParleyDiffRemoveColor">#26FF5555</Color>
+      <Color x:Key="ParleyDiffHunkColor">#1A8BE9FD</Color>
+      <Color x:Key="ParleyToolTipColor">#F8F8F2</Color>
+      <Color x:Key="ParleyToolTipTextColor">#282A36</Color>
+      <Color x:Key="ParleyMenuBorderColor">#3A3D52</Color>
+      <Color x:Key="ParleyMenuRowColor">#44475A</Color>
+      <Color x:Key="ParleyScrimColor">#8C000000</Color>
+      <Color x:Key="ParleyUserBubbleColor">#323446</Color>
+      <Color x:Key="ParleyUserBorderColor">#3A3D52</Color>
+      <Color x:Key="ParleyCodeSurfaceColor">#21222C</Color>
+      <Color x:Key="ParleyInlineCodeColor">#323446</Color>
+      <Color x:Key="ParleyCloseHoverColor">#C42B1C</Color>
+      <Color x:Key="ParleyRingSessionColor">#8BE9FD</Color>
+      <Color x:Key="ParleyRingWeeklyColor">#BD93F9</Color>
+      <Color x:Key="ParleyToastColor">#343746</Color>
+      <Color x:Key="SystemAccentColorLight1">#D1B5FC</Color>
+      <Color x:Key="SystemAccentColorDark1">#BD93F9</Color>
+      <SolidColorBrush x:Key="ParleyCanvasBrush" Color="{StaticResource ParleyCanvasColor}" />
+      <SolidColorBrush x:Key="ParleySidebarBrush" Color="{StaticResource ParleySidebarColor}" />
+      <SolidColorBrush x:Key="ParleySidebarAccentBrush" Color="{StaticResource ParleySidebarAccentColor}" />
+      <SolidColorBrush x:Key="ParleySidebarHoverBrush" Color="{StaticResource ParleySidebarHoverColor}" />
+      <SolidColorBrush x:Key="ParleySurfaceBrush" Color="{StaticResource ParleySurfaceColor}" />
+      <SolidColorBrush x:Key="ParleyPopoverBrush" Color="{StaticResource ParleyPopoverColor}" />
+      <SolidColorBrush x:Key="ParleySubtleBrush" Color="{StaticResource ParleySubtleColor}" />
+      <SolidColorBrush x:Key="ParleyBorderBrush" Color="{StaticResource ParleyBorderColor}" />
+      <SolidColorBrush x:Key="ParleyInputBrush" Color="{StaticResource ParleyInputColor}" />
+      <SolidColorBrush x:Key="ParleyStripBorderBrush" Color="{StaticResource ParleyStripBorderColor}" />
+      <SolidColorBrush x:Key="ParleyTextBrush" Color="{StaticResource ParleyTextColor}" />
+      <SolidColorBrush x:Key="ParleyStrongBrush" Color="{StaticResource ParleyStrongColor}" />
+      <SolidColorBrush x:Key="ParleyMutedBrush" Color="{StaticResource ParleyMutedColor}" />
+      <SolidColorBrush x:Key="ParleyFaintBrush" Color="{StaticResource ParleyFaintColor}" />
+      <SolidColorBrush x:Key="ParleyHoverBrush" Color="{StaticResource ParleyHoverColor}" />
+      <SolidColorBrush x:Key="ParleySelectedBrush" Color="{StaticResource ParleySelectedColor}" />
+      <SolidColorBrush x:Key="ParleyPressedBrush" Color="{StaticResource ParleyPressedColor}" />
+      <SolidColorBrush x:Key="ParleyAccentBrush" Color="{StaticResource SystemAccentColor}" />
+      <SolidColorBrush x:Key="ParleyAccentTextBrush" Color="{StaticResource ParleyAccentTextColor}" />
+      <SolidColorBrush x:Key="ParleyAccentHoverBrush" Color="{StaticResource ParleyAccentHoverColor}" />
+      <SolidColorBrush x:Key="ParleyFocusBrush" Color="{StaticResource ParleyFocusColor}" />
+      <SolidColorBrush x:Key="ParleyInfoBrush" Color="{StaticResource ParleyInfoColor}" />
+      <SolidColorBrush x:Key="ParleySuccessBrush" Color="{StaticResource ParleySuccessColor}" />
+      <SolidColorBrush x:Key="ParleyWarningBrush" Color="{StaticResource ParleyWarningColor}" />
+      <SolidColorBrush x:Key="ParleyDangerBrush" Color="{StaticResource ParleyDangerColor}" />
+      <SolidColorBrush x:Key="ParleyPlanBrush" Color="{StaticResource ParleyPlanColor}" />
+      <SolidColorBrush x:Key="ParleyUnreadBrush" Color="{StaticResource ParleyUnreadColor}" />
+      <SolidColorBrush x:Key="ParleyInfoTintBrush" Color="{StaticResource ParleyInfoTintColor}" />
+      <SolidColorBrush x:Key="ParleySuccessTintBrush" Color="{StaticResource ParleySuccessTintColor}" />
+      <SolidColorBrush x:Key="ParleyWarningTintBrush" Color="{StaticResource ParleyWarningTintColor}" />
+      <SolidColorBrush x:Key="ParleyDangerTintBrush" Color="{StaticResource ParleyDangerTintColor}" />
+      <SolidColorBrush x:Key="ParleyPlanTintBrush" Color="{StaticResource ParleyPlanTintColor}" />
+      <SolidColorBrush x:Key="ParleyInfoEdgeBrush" Color="{StaticResource ParleyInfoEdgeColor}" />
+      <SolidColorBrush x:Key="ParleySuccessEdgeBrush" Color="{StaticResource ParleySuccessEdgeColor}" />
+      <SolidColorBrush x:Key="ParleyWarningEdgeBrush" Color="{StaticResource ParleyWarningEdgeColor}" />
+      <SolidColorBrush x:Key="ParleyDangerEdgeBrush" Color="{StaticResource ParleyDangerEdgeColor}" />
+      <SolidColorBrush x:Key="ParleyPlanEdgeBrush" Color="{StaticResource ParleyPlanEdgeColor}" />
+      <SolidColorBrush x:Key="ParleyDiffAddBrush" Color="{StaticResource ParleyDiffAddColor}" />
+      <SolidColorBrush x:Key="ParleyDiffRemoveBrush" Color="{StaticResource ParleyDiffRemoveColor}" />
+      <SolidColorBrush x:Key="ParleyDiffHunkBrush" Color="{StaticResource ParleyDiffHunkColor}" />
+      <SolidColorBrush x:Key="ParleyToolTipBrush" Color="{StaticResource ParleyToolTipColor}" />
+      <SolidColorBrush x:Key="ParleyToolTipTextBrush" Color="{StaticResource ParleyToolTipTextColor}" />
+      <SolidColorBrush x:Key="ParleyMenuBorderBrush" Color="{StaticResource ParleyMenuBorderColor}" />
+      <SolidColorBrush x:Key="ParleyMenuRowBrush" Color="{StaticResource ParleyMenuRowColor}" />
+      <SolidColorBrush x:Key="ParleyScrimBrush" Color="{StaticResource ParleyScrimColor}" />
+      <SolidColorBrush x:Key="ParleyUserBubbleBrush" Color="{StaticResource ParleyUserBubbleColor}" />
+      <SolidColorBrush x:Key="ParleyUserBorderBrush" Color="{StaticResource ParleyUserBorderColor}" />
+      <SolidColorBrush x:Key="ParleyCodeSurfaceBrush" Color="{StaticResource ParleyCodeSurfaceColor}" />
+      <SolidColorBrush x:Key="ParleyInlineCodeBrush" Color="{StaticResource ParleyInlineCodeColor}" />
+      <SolidColorBrush x:Key="ParleyCloseHoverBrush" Color="{StaticResource ParleyCloseHoverColor}" />
+      <SolidColorBrush x:Key="ParleyRingSessionBrush" Color="{StaticResource ParleyRingSessionColor}" />
+      <SolidColorBrush x:Key="ParleyRingWeeklyBrush" Color="{StaticResource ParleyRingWeeklyColor}" />
+      <SolidColorBrush x:Key="ParleyToastBrush" Color="{StaticResource ParleyToastColor}" />
+      <BoxShadows x:Key="ParleyMenuShadow">0 12 32 0 #73000000</BoxShadows>
+      <BoxShadows x:Key="ParleyDialogShadow">0 24 72 0 #8C000000</BoxShadows>
+      <BoxShadows x:Key="ParleyToastShadow">0 16 40 -8 #8C000000</BoxShadows>
+      <BoxShadows x:Key="ParleyCardShadow">0 1 2 0 #33000000</BoxShadows>
+      <SolidColorBrush x:Key="SystemRegionBrush" Color="{StaticResource ParleySurfaceColor}" />
+      <SolidColorBrush x:Key="SystemControlBackgroundAltHighBrush" Color="{StaticResource ParleySurfaceColor}" />
+      <SolidColorBrush x:Key="SystemControlBackgroundAltMediumLowBrush" Color="{StaticResource ParleySubtleColor}" />
+      <SolidColorBrush x:Key="SystemControlBackgroundBaseLowBrush" Color="{StaticResource ParleyBorderColor}" />
+      <SolidColorBrush x:Key="SystemControlForegroundBaseLowBrush" Color="{StaticResource ParleyBorderColor}" />
+      <SolidColorBrush x:Key="SystemControlForegroundBaseMediumBrush" Color="{StaticResource ParleyMutedColor}" />
+      <SolidColorBrush x:Key="SystemControlForegroundBaseHighBrush" Color="{StaticResource ParleyTextColor}" />
+      <SolidColorBrush x:Key="TextControlBackground" Color="{StaticResource ParleySurfaceColor}" />
+      <SolidColorBrush x:Key="TextControlForeground" Color="{StaticResource ParleyTextColor}" />
+      <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="{StaticResource ParleyMutedColor}" />
+      <SolidColorBrush x:Key="TextControlBorderBrush" Color="{StaticResource ParleyInputColor}" />
+      <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="{StaticResource ParleySurfaceColor}" />
+      <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="{StaticResource ParleyFocusColor}" />
+      <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="{StaticResource ParleySurfaceColor}" />
+      <SolidColorBrush x:Key="TextControlForegroundFocused" Color="{StaticResource ParleyTextColor}" />
+      <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="{StaticResource ParleyFocusColor}" />
+      <SolidColorBrush x:Key="TextSelectionHighlightColor" Color="{StaticResource ParleySelectedColor}" />
+      <SolidColorBrush x:Key="TextSelectionHighlightForeground" Color="{StaticResource ParleyTextColor}" />
+      <SolidColorBrush x:Key="SystemControlFocusVisualPrimaryBrush" Color="{StaticResource ParleyFocusColor}" />
+      <SolidColorBrush x:Key="SystemControlFocusVisualSecondaryBrush" Color="{StaticResource ParleySurfaceColor}" />
+      <SolidColorBrush x:Key="ComboBoxBackground" Color="{StaticResource ParleySurfaceColor}" />
+      <SolidColorBrush x:Key="ComboBoxBackgroundPointerOver" Color="{StaticResource ParleyHoverColor}" />
+      <SolidColorBrush x:Key="ComboBoxBackgroundPressed" Color="{StaticResource ParleyPressedColor}" />
+      <SolidColorBrush x:Key="ComboBoxBorderBrush" Color="{StaticResource ParleyInputColor}" />
+      <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver" Color="{StaticResource ParleyFocusColor}" />
+      <SolidColorBrush x:Key="ComboBoxForeground" Color="{StaticResource ParleyTextColor}" />
+      <SolidColorBrush x:Key="ComboBoxDropDownBackground" Color="{StaticResource ParleyPopoverColor}" />
+      <SolidColorBrush x:Key="ComboBoxDropDownBorderBrush" Color="{StaticResource ParleyMenuBorderColor}" />
+      <SolidColorBrush x:Key="ComboBoxItemBackgroundPointerOver" Color="{StaticResource ParleyMenuRowColor}" />
+      <SolidColorBrush x:Key="ComboBoxItemBackgroundSelected" Color="{StaticResource ParleySelectedColor}" />
+      <SolidColorBrush x:Key="ComboBoxItemBackgroundSelectedPointerOver" Color="{StaticResource ParleySelectedColor}" />
+      <SolidColorBrush x:Key="ComboBoxItemForegroundSelected" Color="{StaticResource ParleyTextColor}" />
+      <SolidColorBrush x:Key="ComboBoxDropDownGlyphForeground" Color="{StaticResource ParleyMutedColor}" />
+      <SolidColorBrush x:Key="MenuFlyoutPresenterBackground" Color="{StaticResource ParleyPopoverColor}" />
+      <SolidColorBrush x:Key="MenuFlyoutPresenterBorderBrush" Color="{StaticResource ParleyMenuBorderColor}" />
+      <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPointerOver" Color="{StaticResource ParleyMenuRowColor}" />
+      <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPressed" Color="{StaticResource ParleyMenuRowColor}" />
+      <SolidColorBrush x:Key="MenuFlyoutSubItemBackgroundPointerOver" Color="{StaticResource ParleyMenuRowColor}" />
+      <SolidColorBrush x:Key="MenuFlyoutSubItemBackgroundOpen" Color="{StaticResource ParleyMenuRowColor}" />
+      <SolidColorBrush x:Key="MenuFlyoutItemKeyboardAcceleratorTextForeground" Color="{StaticResource ParleyMutedColor}" />
+      <SolidColorBrush x:Key="MenuFlyoutSeparatorBackground" Color="{StaticResource ParleyMenuBorderColor}" />
+      <SolidColorBrush x:Key="FlyoutPresenterBackground" Color="{StaticResource ParleyPopoverColor}" />
+      <SolidColorBrush x:Key="FlyoutBorderThemeBrush" Color="{StaticResource ParleyMenuBorderColor}" />
+      <SolidColorBrush x:Key="ToolTipBackground" Color="{StaticResource ParleyToolTipColor}" />
+      <SolidColorBrush x:Key="ToolTipForeground" Color="{StaticResource ParleyToolTipTextColor}" />
+      <SolidColorBrush x:Key="ToolTipBorderBrush" Color="{StaticResource ParleyToolTipColor}" />
+      <SolidColorBrush x:Key="TreeViewItemBackgroundPointerOver" Color="{StaticResource ParleyHoverColor}" />
+      <SolidColorBrush x:Key="TreeViewItemBackgroundSelected" Color="{StaticResource ParleySelectedColor}" />
+      <SolidColorBrush x:Key="TreeViewItemBackgroundSelectedPointerOver" Color="{StaticResource ParleySelectedColor}" />
+      <SolidColorBrush x:Key="TreeViewItemBackgroundSelectedPressed" Color="{StaticResource ParleySelectedColor}" />
+      <SolidColorBrush x:Key="TreeViewItemForegroundSelected" Color="{StaticResource ParleyTextColor}" />
+      <SolidColorBrush x:Key="TreeViewItemForegroundSelectedPointerOver" Color="{StaticResource ParleyTextColor}" />
+      <SolidColorBrush x:Key="TreeViewItemForegroundSelectedPressed" Color="{StaticResource ParleyTextColor}" />
+      <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillChecked" Color="{StaticResource SystemAccentColor}" />
+      <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" Color="{StaticResource ParleyAccentHoverColor}" />
+      <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundChecked" Color="{StaticResource ParleyAccentTextColor}" />
+      <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeUnchecked" Color="{StaticResource ParleyInputColor}" />
+      <SolidColorBrush x:Key="ToggleSwitchFillOn" Color="{StaticResource ParleyTextColor}" />
+      <SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="{StaticResource ParleyStrongColor}" />
+      <SolidColorBrush x:Key="ToggleSwitchKnobFillOn" Color="{StaticResource ParleySurfaceColor}" />
+      <SolidColorBrush x:Key="ToggleSwitchFillOff" Color="{StaticResource ParleySubtleColor}" />
+      <SolidColorBrush x:Key="ToggleSwitchStrokeOff" Color="{StaticResource ParleyInputColor}" />
+      <SolidColorBrush x:Key="ToggleSwitchKnobFillOff" Color="{StaticResource ParleyMutedColor}" />
+      <SolidColorBrush x:Key="ScrollBarThumbFill" Color="{StaticResource ParleyFaintColor}" />
+      <SolidColorBrush x:Key="ScrollBarPanningThumbBackground" Color="{StaticResource ParleyFaintColor}" />
+      <SolidColorBrush x:Key="SliderTrackValueFill" Color="{StaticResource ParleyTextColor}" />
+      <SolidColorBrush x:Key="SliderThumbBackground" Color="{StaticResource ParleyTextColor}" />
+      <SolidColorBrush x:Key="ProgressBarForeground" Color="{StaticResource ParleyTextColor}" />
+      <SolidColorBrush x:Key="ProgressBarBackground" Color="{StaticResource ParleySubtleColor}" />
+    </ResourceDictionary>
+  </ResourceDictionary.ThemeDictionaries>
+</ResourceDictionary>

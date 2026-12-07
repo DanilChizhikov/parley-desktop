@@ -6,50 +6,60 @@ internal sealed class ProjectChatCache
 {
     private const int InactiveLimit = 3;
 
-    private readonly Dictionary<string, ProjectChat> _chats = new(WorkspacePaths.Comparer);
-    private readonly List<string> _recent = [];
+    private readonly Dictionary<Guid, ProjectChat> _chats = [];
+    private readonly List<Guid> _recent = [];
 
     internal IEnumerable<ProjectChat> Values => _chats.Values;
 
-    internal ProjectChat? Find(string root) => _chats.GetValueOrDefault(root);
+    internal ProjectChat? Find(Guid id) => _chats.GetValueOrDefault(id);
+
+    internal ProjectChat? Find(string root) => _recent.Select(id => _chats[id])
+        .FirstOrDefault(chat => WorkspacePaths.Equal(root, chat.Root));
 
     internal void Add(ProjectChat chat)
     {
-        _chats.Add(chat.Root, chat);
-        Touch(chat.Root);
+        var id = chat.Session.Id;
+        _chats.Add(id, chat);
+        Touch(id);
     }
 
     internal void Touch(string root)
     {
-        var index = _recent.FindIndex(item => WorkspacePaths.Equal(item, root));
-        if (index >= 0)
+        if (Find(root) is { } chat)
         {
-            _recent.RemoveAt(index);
+            Touch(chat.Session.Id);
         }
-
-        _recent.Insert(0, root);
     }
 
-    internal ProjectChat? Remove(string root)
+    internal void Touch(Guid id)
     {
-        if (!_chats.Remove(root, out var chat))
+        _recent.Remove(id);
+        _recent.Insert(0, id);
+    }
+
+    internal ProjectChat? Remove(Guid id)
+    {
+        if (!_chats.Remove(id, out var chat))
         {
             return null;
         }
 
-        _recent.Remove(chat.Root);
+        _recent.Remove(id);
         return chat;
     }
 
-    internal IReadOnlyList<ProjectChat> TakeEvictions(string? selected)
+    internal IReadOnlyList<ProjectChat> TakeEvictions(string? selected) =>
+        TakeEvictions(selected is null ? null : Find(selected)?.Session.Id);
+
+    internal IReadOnlyList<ProjectChat> TakeEvictions(Guid? selected)
     {
         var inactive = 0;
         var evicted = new List<ProjectChat>();
         for (var index = 0; index < _recent.Count; index++)
         {
-            var root = _recent[index];
-            var chat = _chats[root];
-            if (WorkspacePaths.Equal(root, selected) || chat.IsRunning || ++inactive <= InactiveLimit)
+            var id = _recent[index];
+            var chat = _chats[id];
+            if (id == selected || chat.IsRunning || ++inactive <= InactiveLimit)
             {
                 continue;
             }
@@ -59,7 +69,7 @@ internal sealed class ProjectChatCache
 
         for (var index = 0; index < evicted.Count; index++)
         {
-            Remove(evicted[index].Root);
+            Remove(evicted[index].Session.Id);
         }
 
         return evicted;

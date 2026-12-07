@@ -12,7 +12,13 @@ internal static class DesktopThemes
     {
         if (Application.Current is { } app)
         {
-            app.RequestedThemeVariant = theme == DesktopTheme.Dracula ? Dracula : ThemeVariant.Default;
+            app.RequestedThemeVariant = theme switch
+            {
+                DesktopTheme.Light => ThemeVariant.Light,
+                DesktopTheme.Dark => ThemeVariant.Dark,
+                DesktopTheme.Dracula => Dracula,
+                _ => ThemeVariant.Default,
+            };
         }
     }
 }

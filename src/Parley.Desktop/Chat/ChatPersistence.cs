@@ -11,7 +11,7 @@ internal sealed class ChatPersistence(string root, ISessionFileLocks locks, GitW
     private readonly FileSessionStore _files = new(root, DesktopFileSystem.Instance);
 
     internal async Task<SavedSession> CreateAsync(BackendProfile profile, CancellationToken token,
-        (SkillCatalog? Skills, bool SkipWorktree) options = default)
+        (SkillCatalog? Skills, bool SkipWorktree, bool ScopedLease) options = default)
     {
         ProjectStoragePaths.Validate(root, null);
         await ProjectGitIgnore.EnsureAsync(root, worktrees?.Commands, token);
@@ -24,10 +24,10 @@ internal sealed class ChatPersistence(string root, ISessionFileLocks locks, GitW
         try
         {
             var snapshot = CreateSnapshot(profile.Kind, (cwd is not null, options.Skills));
-            var request = new SessionCreateRequest(cwd ?? root, backend, snapshot);
+            var request = new SessionCreateRequest(cwd ?? root, backend, snapshot) { UseSessionScopedLease = options.ScopedLease };
             var metadata = new SessionMetadata(id, DateTimeOffset.UtcNow, request);
             await _files.ImportAsync(metadata, [], token);
-            return new SavedSession(metadata.Id, profile, metadata.CreatedAt);
+            return new SavedSession(metadata.Id, profile, metadata.CreatedAt) { ScopedLease = options.ScopedLease };
         }
         catch
         {
@@ -45,17 +45,17 @@ internal sealed class ChatPersistence(string root, ISessionFileLocks locks, GitW
     internal static bool HasWorktree(SessionMetadata metadata) =>
         metadata.Capabilities.Features.Contains(SessionToolPolicy.WorktreeCapability, StringComparer.Ordinal);
 
-    internal Task<bool> VerifyWorktreeAsync(SessionMetadata metadata, CancellationToken token) =>
+    internal Task<bool> VerifyWorktreeAsync(SessionMetadata metadata, CancellationToken token, Guid? logicalId = null) =>
         worktrees is not null && HasWorktree(metadata)
-            ? worktrees.VerifyAsync(root, (metadata.Id, metadata.WorkingDirectory), token)
+            ? worktrees.VerifyAsync(root, (logicalId ?? metadata.Id, metadata.WorkingDirectory), token)
             : Task.FromResult(false);
 
-    internal IDisposable LockWorktree(SessionMetadata metadata) =>
-        worktrees?.Lock(root, metadata.Id)
+    internal IDisposable LockWorktree(SessionMetadata metadata, Guid? logicalId = null) =>
+        worktrees?.Lock(root, logicalId ?? metadata.Id)
             ?? throw new AgentBackendException("worktree_unavailable", "Worktree management is unavailable.");
 
-    internal Task RemoveWorktreeAsync(SessionMetadata metadata, CancellationToken token) =>
-        worktrees?.RemoveAsync(root, (metadata.Id, metadata.WorkingDirectory), token)
+    internal Task RemoveWorktreeAsync(SessionMetadata metadata, CancellationToken token, Guid? logicalId = null) =>
+        worktrees?.RemoveAsync(root, (logicalId ?? metadata.Id, metadata.WorkingDirectory), token)
             ?? throw new AgentBackendException("worktree_unavailable", "Worktree management is unavailable.");
 
     private static SessionCapabilitySnapshot CreateSnapshot(BackendKind backend, (bool Worktree, SkillCatalog? Skills) options)
@@ -84,17 +84,17 @@ internal sealed class ChatPersistence(string root, ISessionFileLocks locks, GitW
 
     internal async Task<SessionAccess> AcquireAsync(SavedSession saved, CancellationToken token)
     {
-        ProjectStoragePaths.Validate(root, saved.Id);
-        var metadata = await _files.OpenAsync(saved.Id, token);
+        ProjectStoragePaths.Validate(root, saved.ActiveRuntime);
+        var metadata = await _files.OpenAsync(saved.ActiveRuntime, token);
         var backend = BackendFactory.Id(saved.Profile.Kind);
-        if (metadata.Backend != backend || !MatchesProject(metadata, saved.Profile.Kind) ||
-            metadata.Configuration.UseSessionScopedLease)
+        if (metadata.Backend != backend || !MatchesProject(metadata, saved.Id) ||
+            metadata.Configuration.UseSessionScopedLease != saved.ScopedLease)
         {
             throw new InvalidDataException("The saved session does not belong to this Desktop project.");
         }
 
         var project = new ProjectSessionStore(_files, locks);
-        return await project.AcquireAsync(saved.Id, token);
+        return await project.AcquireAsync(saved.ActiveRuntime, token);
     }
 
     internal async Task<SessionAccess> TakeoverAsync(SessionLeaseInfo expected, CancellationToken token)
@@ -104,17 +104,177 @@ internal sealed class ChatPersistence(string root, ISessionFileLocks locks, GitW
         return await project.TakeoverAsync(expected, token);
     }
 
-    private bool MatchesProject(SessionMetadata metadata, BackendKind backend)
+    internal async Task<SavedSession> CreateRuntimeAsync(SavedSession saved,
+        (BackendProfile Profile, SessionMetadata Previous, SkillCatalog Skills, string? Context) target, CancellationToken token)
+    {
+        var id = Guid.NewGuid();
+        ProjectStoragePaths.Validate(root, id);
+        var snapshot = CreateSnapshot(target.Profile.Kind, (HasWorktree(target.Previous), target.Skills));
+        var backend = BackendFactory.Id(target.Profile.Kind);
+        var request = new SessionCreateRequest(target.Previous.WorkingDirectory, backend, snapshot) { UseSessionScopedLease = true };
+        var metadata = new SessionMetadata(id, DateTimeOffset.UtcNow, request);
+        await _files.ImportAsync(metadata, [], token);
+        return saved with
+        {
+            Profile = target.Profile,
+            NextProfile = null,
+            RuntimeId = id,
+            PreviousRuntimes = [.. saved.PreviousRuntimes, saved.ActiveRuntime],
+            PendingContext = target.Context,
+            ForkBackendSessionId = null,
+            ScopedLease = true,
+            Mode = saved.Mode == PermissionMode.BypassPermissions ? PermissionMode.Manual : saved.Mode
+        };
+    }
+
+    internal IAsyncEnumerable<SessionHistoryEntry> ReadArchiveAsync(Guid id, CancellationToken token)
+    {
+        ProjectStoragePaths.Validate(root, id);
+        return _files.ReadHistoryAsync(id, cancellationToken: token);
+    }
+
+    internal async Task<SavedSession> CopyHistoryAsync(SavedSession source, SavedSession target, CancellationToken token)
+    {
+        var targetMetadata = await _files.OpenAsync(target.ActiveRuntime, token);
+        var archives = new List<Guid>();
+        foreach (var id in source.PreviousRuntimes.Append(source.ActiveRuntime))
+        {
+            var archive = Guid.NewGuid();
+            var metadata = targetMetadata with { Id = archive };
+            var records = new List<SessionRecord>();
+            var activeLocal = id == source.ActiveRuntime && target.Profile.Kind == BackendKind.OpenAi;
+            await foreach (var entry in ReadArchiveAsync(id, token))
+            {
+                var record = entry.Record;
+                if (activeLocal)
+                {
+                    await _files.AppendAsync(target.ActiveRuntime, record, token);
+                    continue;
+                }
+
+                if (record.Kind is not ("backend_session_started" or "backend_session_pending" or "approval_requested" or "approval_settled" or "openai_round"))
+                {
+                    records.Add(record);
+                }
+            }
+
+            if (records.Count != 0)
+            {
+                await _files.ImportAsync(metadata, records, token);
+                archives.Add(archive);
+            }
+        }
+
+        return target with { PreviousRuntimes = archives };
+    }
+
+    internal async Task DeleteHistoryAsync(SavedSession saved, Func<Task> forget, CancellationToken token)
+    {
+        var ids = saved.PreviousRuntimes.Append(saved.ActiveRuntime).Distinct().ToArray();
+        var accesses = new List<SessionAccess>(ids.Length);
+        var staged = new List<(string Original, string Removed)>();
+        var project = new ProjectSessionStore(_files, locks);
+        var completed = false;
+        try
+        {
+            for (var index = 0; index < ids.Length; index++)
+            {
+                var id = ids[index];
+                ProjectStoragePaths.Validate(root, id);
+                var access = await project.AcquireAsync(id, token);
+                accesses.Add(access);
+                if (!MatchesProject(access.Metadata, saved.Id))
+                {
+                    throw new InvalidDataException("The saved history does not belong to this project.");
+                }
+
+                await access.EnsureWritableAsync(token);
+            }
+
+            for (var index = 0; index < ids.Length; index++)
+            {
+                await accesses[index].EnsureWritableAsync(token);
+                var folder = Path.Combine(root, ".parley", "sessions", ids[index].ToString("D"));
+                StageRemoval(Path.Combine(folder, "meta.json"), staged);
+                StageRemoval(Path.Combine(folder, "messages.jsonl"), staged);
+            }
+
+            await forget();
+            completed = true;
+        }
+        finally
+        {
+            try
+            {
+                for (var index = staged.Count - 1; index >= 0; index--)
+                {
+                    var (original, removed) = staged[index];
+                    if (completed)
+                    {
+                        File.Delete(removed);
+                    }
+                    else
+                    {
+                        File.Move(removed, original);
+                    }
+                }
+            }
+            finally
+            {
+                for (var index = accesses.Count - 1; index >= 0; index--)
+                {
+                    await accesses[index].DisposeAsync();
+                }
+            }
+        }
+    }
+
+    private static void StageRemoval(string path, List<(string Original, string Removed)> staged)
+    {
+        if (File.Exists(path))
+        {
+            var removed = path + ".deleting-" + Guid.NewGuid().ToString("N");
+            File.Move(path, removed);
+            staged.Add((path, removed));
+        }
+    }
+
+    internal async Task<IDisposable> LockProjectTurnAsync(CancellationToken token)
+    {
+        ProjectStoragePaths.Validate(root, null);
+        var path = Path.Combine(root, ".parley", "desktop-turn.lock");
+        try
+        {
+            _ = RegularPath.Check(path, directory: false);
+        }
+        catch (FileNotFoundException)
+        {
+        }
+
+        while (true)
+        {
+            token.ThrowIfCancellationRequested();
+            var handle = locks.TryAcquire(path);
+            if (handle is not null)
+            {
+                return handle;
+            }
+
+            await Task.Delay(75, token);
+        }
+    }
+
+    private bool MatchesProject(SessionMetadata metadata, Guid logicalId)
     {
         if (!HasWorktree(metadata))
         {
             return WorkspacePaths.Equal(metadata.WorkingDirectory, root);
         }
 
-        var folder = GitWorktrees.WorktreeFolder(root, metadata.Id);
+        var folder = GitWorktrees.WorktreeFolder(root, logicalId);
         var cwd = metadata.WorkingDirectory;
         var relative = Path.GetRelativePath(folder, cwd);
-        return CanUseWorktree(backend) && WorkspacePaths.Equal(cwd, WorkspacePaths.Normalize(cwd)) &&
+        return WorkspacePaths.Equal(cwd, WorkspacePaths.Normalize(cwd)) &&
             !Path.IsPathRooted(relative) && relative != ".." && !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal);
     }
 }
