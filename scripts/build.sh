@@ -35,8 +35,8 @@ if [[ $# -ne 0 || ( -n "$version" && -z "$runtime" ) ]]; then
   exit 2
 fi
 
-core_version=0.5.1
-core_sha256=96b1f27b4d5ad5c0f7ffb4df6afe26b8af4aa3edb8376044535cf94baca9331f
+core_version=0.5.2
+core_sha256=7995b8fc1e205a4885d238e5dbc2f9480ce0e291eaecfaa030c12609e46e9de7
 package="Parley.Core.$core_version.nupkg"
 feed="$root/.local/nuget"
 
