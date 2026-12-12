@@ -10,7 +10,7 @@ internal sealed class PreviewBackend(BackendKind kind) : IAgentBackend
     public async Task RunTurnAsync(TurnRequest request, IAgentSink sink, CancellationToken cancellationToken)
     {
         var scenario = ReadScenario(request.Prompt);
-        if (scenario is PreviewScenario.Permission or PreviewScenario.Question or PreviewScenario.Plan)
+        if (scenario is PreviewScenario.Permission or PreviewScenario.Question or PreviewScenario.Plan or PreviewScenario.EnterPlan)
         {
             await ReviewAsync(scenario, sink, cancellationToken);
             return;
@@ -86,6 +86,46 @@ internal sealed class PreviewBackend(BackendKind kind) : IAgentBackend
 
     private static BackendEvent[] Events(PreviewScenario scenario) => scenario switch
     {
+        PreviewScenario.Showcase =>
+        [
+            new ToolStarted(new ToolCall("preview-outline", "TodoWrite", """
+                {"todos":[
+                  {"content":"Audit composer pickers","status":"completed"},
+                  {"content":"Create shared picker styling","status":"completed"},
+                  {"content":"Style the permission modes","status":"completed"},
+                  {"content":"Update tooltips","status":"in_progress"},
+                  {"content":"Run composer UI tests","status":"pending"},
+                  {"content":"Check all three themes","status":"pending"}
+                ]}
+                """)),
+            new ToolCompleted("preview-outline", "Updated 6 items.", false),
+            new ToolStarted(new ToolCall("preview-read-composer", "read_file", """{"path":"ModePicker.cs"}""")),
+            new ToolCompleted("preview-read-composer", "The picker sets classes for each permission mode.", false),
+            new ToolStarted(new ToolCall("preview-search-style", "grep", """{"pattern":"composer-picker"}""")),
+            new ToolCompleted("preview-search-style", "Found the composer picker styles.", false),
+            new TextDelta("The picker shares the footer styling and highlights the active permission mode."),
+            new ToolStarted(new ToolCall("preview-edit-mode", "edit", """{"path":"ModePicker.cs"}""")),
+            new ToolCompleted("preview-edit-mode", """
+                --- a/ModePicker.cs
+                +++ b/ModePicker.cs
+                @@ -5,4 +5,7 @@
+                 internal static class ModePicker
+                 {
+                -    public static string Label(bool planning) => planning ? "Plan mode" : "Manual";
+                +    public static string Label(bool planning)
+                +    {
+                +        return planning ? "Plan mode" : "Manual";
+                +    }
+                 }
+                """, false),
+            new ToolStarted(new ToolCall("preview-build", "Bash", """{"command":"dotnet build Parley.slnx -c Release"}""")),
+            new ToolCompleted("preview-build", "Build succeeded.\n    0 Warning(s)\n    0 Error(s)", false),
+            new TextDelta("The picker updates the active mode in `ModePicker.cs:5`. The Release build is clean."),
+            new UsageReported(12000, 3400),
+            new ContextUsageReported(72000, 200000),
+            new PlanLimitsReported(new PlanLimitWindow(42, DateTimeOffset.UtcNow.AddHours(2.8)),
+                new PlanLimitWindow(59, DateTimeOffset.UtcNow.AddDays(4.25))),
+        ],
         PreviewScenario.Markdown =>
         [
             new TextDelta("## Project status\n\n- [x] Read `README.md:3`\n- [ ] Run the build\n\n"),
@@ -184,6 +224,7 @@ internal sealed class PreviewBackend(BackendKind kind) : IAgentBackend
                     {"label":"Files"},{"label":"Usage"},{"label":"Tasks"}]}
                 ]}
                 """),
+            PreviewScenario.EnterPlan => new ToolCall("preview-enter-plan", "EnterPlanMode", """{"reason":"Compare the options before making UI changes."}"""),
             _ => new ToolCall("preview-plan", "ExitPlanMode", """{"plan":"## Review the workspace\n\n1. Read the README.\n2. Inspect the project files.\n3. Share a summary."}""") { IsPlanReview = true },
         };
         await sink.PublishAsync(new ToolStarted(call), token);
