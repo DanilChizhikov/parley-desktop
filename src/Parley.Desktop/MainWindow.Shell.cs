@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Chrome;
 using Avalonia.Input;
 using Avalonia.Layout;
+using Parley.Core;
 using Parley.Core.Mcp;
 using Parley.Desktop.Appearance;
 using Parley.Desktop.Chat;
@@ -39,6 +40,37 @@ public sealed partial class MainWindow
     private void BindShell()
     {
         ConfigureChrome();
+        LineIcon.Label(WorkspaceRailButton, UiText.Get("WorkspaceScreen"));
+        LineIcon.Label(AgentsRailButton, UiText.Get("AgentGraph"));
+        LineIcon.Label(HelpRailButton, UiText.Get("Help"));
+        LineIcon.Label(PreferencesRailButton, UiText.Get("Preferences"));
+        LineIcon.Label(FilterProjectsButton, UiText.Get("FilterProjects"));
+        AttentionLabel.Text = UiText.Get("NeedsAttention");
+        SidebarAgentsLabel.Text = UiText.Get("Agents");
+        EmptySidebarLabel.Text = UiText.Get("EmptySidebar");
+        EmptySidebarAction.Content = UiText.Get("AddProject");
+        PreferencesShortcutLabel.Text = OperatingSystem.IsMacOS() ? "⌘," : "Ctrl+,";
+        PreferencesTitle.Text = UiText.Get("Preferences");
+        WorkspaceRailButton.Click += (_, _) => ShowWorkspaceScreen();
+        AgentsRailButton.Click += (_, _) => ShowAgentGraph();
+        SidebarAgentsButton.Click += (_, _) => ShowAgentGraph();
+        PreferencesRailButton.Click += (_, _) => OpenSettings(SettingsCategory.Appearance);
+        HelpRailButton.Click += (_, _) => OpenSettings(SettingsCategory.Shortcuts);
+        AttentionButton.Click += (_, _) => ToggleAttentionFilter();
+        FilterProjectsButton.Click += (_, _) => ToggleAttentionFilter();
+        EmptySidebarAction.Click += (_, _) => RunAsync(AddProjectAsync);
+        ProjectPreferencesItem.Header = UiText.Get("SettingsProject");
+        ProjectPreferencesItem.Click += (_, _) => OpenSettings(SettingsCategory.Project);
+        OpenProjectFolderItem.Header = UiText.Get("OpenFolder");
+        OpenProjectFolderItem.Click += (_, _) =>
+        {
+            if (Project is { } project)
+            {
+                RunAsync(() => OpenProjectFolderAsync(project.Root));
+            }
+        };
+        SizeChanged += (_, _) => UpdateShellWidths();
+        MainCard.SizeChanged += (_, _) => UpdateCardHeaderDensity();
         LineIcon.Label(CollapseSidebarButton, UiText.Get("CollapseSidebar"));
         LineIcon.Label(ExpandSidebarButton, UiText.Get("ExpandSidebar"));
         LineIcon.Label(DismissErrorButton, UiText.Get("Dismiss"));
@@ -66,9 +98,60 @@ public sealed partial class MainWindow
         RestartToUpdateItem.Click += (_, _) => RestartForUpdate();
         WhatsNewItem.Click += (_, _) => ShowWhatsNew();
         AppStatusBar.UsageRequested += () => ShowDetails(ChatDetailsSection.Usage);
-        AppStatusBar.LimitsRequested += () => ShowDetails(ChatDetailsSection.Usage);
-        RenderEmptyChatTips();
         BindPresets();
+    }
+
+    private void ToggleAttentionFilter()
+    {
+        _attentionOnly = !_attentionOnly;
+        AttentionButton.Classes.Set("selected", _attentionOnly);
+        FilterProjectsButton.Classes.Set("selected", _attentionOnly);
+        RenderWorkspace();
+    }
+
+    private void UpdateSidebarCounts()
+    {
+        var attention = _chats.Values.Count(chat => StatusGlyph.NeedsAttention(chat.Status));
+        var running = _chats.Values.Count(chat => chat.IsRunning);
+        SidebarNavigation.IsVisible = _workspace.Projects.Count > 0;
+        EmptySidebar.IsVisible = !SidebarNavigation.IsVisible;
+        AttentionCount.Text = attention.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        RunningAgentsCount.Text = UiText.Format("RunningAgentsCount", running);
+    }
+
+    private void UpdateShellWidths()
+    {
+        var compact = Bounds.Width is > 0 and < 1100;
+        if (Bounds.Width is > 0 and < 920 && (IsSplit || _detailsRequested == true))
+        {
+            _sidebarCollapsed = true;
+        }
+        SidebarPane.Width = SettingsSidebar.Width = compact ? 236 : 272;
+        SidePanel.Width = compact ? 280 : 324;
+        TitleBar.Classes.Set("compact-window", compact);
+        UpdateScreenChrome();
+        UpdateDetailsVisibility();
+        RenderChatDetails(Chat);
+    }
+
+    private void UpdateScreenChrome()
+    {
+        var preferences = SettingsView.IsVisible;
+        var graph = AgentGraphHost.IsVisible && !preferences;
+        var collapsed = !preferences && _sidebarCollapsed;
+        SidebarPane.IsVisible = !preferences && !collapsed;
+        WorkspaceMark.IsVisible = WorkspaceHeading.IsVisible = !collapsed;
+        CollapseSidebarButton.IsVisible = !preferences && !collapsed;
+        ExpandSidebarButton.IsVisible = collapsed;
+        SidebarTitleBar.Width = collapsed ? double.NaN : SidebarPane.Width + 44;
+        PreferencesTitle.IsVisible = preferences;
+        SessionTabsScroll.IsVisible = !preferences && SessionTabs.Children.Count > 0;
+        NewChatActions.IsVisible = !preferences;
+        HistoryButton.IsVisible = ChatDetailsButton.IsVisible = !preferences && _workspace.Projects.Count > 0;
+        WorkspaceRailButton.Classes.Set("selected", !preferences && !graph);
+        AgentsRailButton.Classes.Set("selected", graph);
+        SidebarAgentsButton.Classes.Set("selected", graph);
+        PreferencesRailButton.Classes.Set("selected", preferences);
     }
 
     private void ConfigureChrome()
@@ -76,13 +159,13 @@ public sealed partial class MainWindow
         if (OperatingSystem.IsMacOS())
         {
             ExtendClientAreaToDecorationsHint = true;
-            ExtendClientAreaTitleBarHeightHint = 36;
+            ExtendClientAreaTitleBarHeightHint = 38;
             TrafficLightPad.Width = MacTrafficLightWidth;
         }
-        else if (OperatingSystem.IsWindows())
+        else
         {
             ExtendClientAreaToDecorationsHint = true;
-            ExtendClientAreaTitleBarHeightHint = 36;
+            ExtendClientAreaTitleBarHeightHint = 38;
             WindowDecorations = WindowDecorations.BorderOnly;
             WindowCaptionButtons.IsVisible = true;
         }
@@ -112,9 +195,11 @@ public sealed partial class MainWindow
     private void SetSidebarCollapsed(bool collapsed)
     {
         _sidebarCollapsed = collapsed;
-        SidebarPane.IsVisible = !collapsed;
-        ExpandSidebarButton.IsVisible = collapsed;
-        CollapsedTrafficLightPad.Width = collapsed && OperatingSystem.IsMacOS() ? MacTrafficLightWidth : 0;
+        if (!collapsed && Bounds.Width is > 0 and < 920 && SidePanel.IsVisible)
+        {
+            SetChatDetailsOpen(false);
+        }
+        UpdateScreenChrome();
         if (!collapsed)
         {
             Motion.EnterFromBelow(SidebarPane);
@@ -125,7 +210,7 @@ public sealed partial class MainWindow
     {
         UpdateButtonLabel.Text = UiText.Format("RestartForUpdate", version);
         UpdateButton.IsVisible = true;
-        TitleUpdateLabel.Text = UiText.Get("UpdateAvailable");
+        TitleUpdateLabel.Text = UiText.Format("UpdatePill", version);
         ToolTip.SetTip(TitleUpdateButton, UiText.Format("UpdateAvailableVersion", version));
         TitleUpdateButton.IsVisible = true;
         var toast = new Toast(ToastLevel.Success, UiText.Get("UpdateAvailable"))
@@ -145,11 +230,9 @@ public sealed partial class MainWindow
             return;
         }
 
-        var window = new WhatsNewWindow((update.Version.ToString(), update.NotesMarkdown), RestartForUpdate)
-        {
-            WindowStartupLocation = WindowStartupLocation.CenterOwner
-        };
-        window.Show(this);
+        var release = (update.Version.ToString(), update.NotesMarkdown);
+        var dialog = new WhatsNewWindow(release, RestartForUpdate);
+        _ = dialog.ShowDialog(this);
     }
 
     private void ShowToast(Toast toast)
@@ -160,33 +243,27 @@ public sealed partial class MainWindow
         }
     }
 
-    private void RenderEmptyChatTips()
+    private void UpdateCardHeaderDensity()
     {
-        var primary = OperatingSystem.IsMacOS() ? "⌘" : "Ctrl+";
-        (string Key, string Text)[] tips =
-        [
-            ("@", UiText.Get("TipMention")),
-            ("/", UiText.Get("TipCommands")),
-            (primary + "K", UiText.Get("TipPalette")),
-            ("⇧ Enter", UiText.Get("TipNewLine")),
-        ];
-        EmptyChatTips.Children.Clear();
-        for (var index = 0; index < tips.Length; index++)
-        {
-            var tip = tips[index];
-            var key = new TextBlock { Text = tip.Key };
-            var keycap = new Border { Child = key, HorizontalAlignment = HorizontalAlignment.Right };
-            keycap.Classes.Add("keycap");
-            var text = Typography.Text(tip.Text, "muted small");
-            Grid.SetColumn(text, 1);
-            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("64,*"), ColumnSpacing = 10, Children = { keycap, text } };
-            EmptyChatTips.Children.Add(row);
-        }
+        var width = MainCard.Bounds.Width;
+        var hasSpace = width >= 580;
+        McpQuickLabel.IsVisible = SkillsQuickLabel.IsVisible = PresetQuickLabel.IsVisible = hasSpace;
+        ProjectLocation.IsVisible = width >= 660;
+        ProjectTitle.MaxWidth = Math.Clamp(width - (hasSpace ? 490 : 374), 0, 220);
     }
 
     private void RenderStatusBar(WorkspaceProject? project, ProjectChat? chat)
     {
-        if (project is null)
+        if (SettingsView.IsVisible)
+        {
+            var settings = new StatusBarModel(ProjectStatus.Idle, UiText.Get("Preferences"))
+            {
+                Location = PathDisplay.Shorten(WorkspacePaths.SettingsDirectory())
+            };
+            AppStatusBar.Show(settings);
+            return;
+        }
+        if (project is null || chat is null)
         {
             AppStatusBar.Show(null);
             return;
@@ -206,10 +283,6 @@ public sealed partial class MainWindow
         if (usage is not null && usage.Input + usage.Output > 0)
         {
             tokens = StatusBarFormatter.TokenSummary(usage.Input + usage.CacheRead + usage.CacheWrite, usage.Output);
-            if (usage.Cost is { } cost)
-            {
-                tokens += " · " + Parley.Desktop.Chat.Usage.CostText.Format(cost.Amount, cost.Estimated);
-            }
         }
 
         if (usage?.Context is { WindowTokens: > 0 } window)
@@ -221,10 +294,49 @@ public sealed partial class MainWindow
 
         var model = new StatusBarModel(status, text)
         {
-            Account = profile.DisplayName, Location = location, Tokens = tokens, Context = context,
-            ContextWarning = warning, Details = details
+            Account = profile.DisplayName, Provider = profile.Kind, Location = location, Tokens = tokens, Context = context,
+            ContextWarning = warning, Details = details, Limits = StatusLimits(project, profile)
         };
         AppStatusBar.Show(model);
+    }
+
+    private IReadOnlyList<ProviderLimitSummary> StatusLimits(WorkspaceProject project, BackendProfile current)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var providers = new List<ProviderLimitSummary>(2);
+        BackendKind[] kinds = [BackendKind.Claude, BackendKind.Codex];
+        var profiles = _workspace.ProfilesFor(project);
+        for (var index = 0; index < kinds.Length; index++)
+        {
+            var kind = kinds[index];
+            var candidates = profiles.Where(profile => profile.Kind == kind);
+            if (current.Kind == kind)
+            {
+                candidates = candidates.Prepend(current);
+            }
+            var report = candidates.Select(_planLimits.Find).FirstOrDefault(limits => limits is { Unavailable: false });
+            if (report is null || report.Session is null && report.Weekly is null)
+            {
+                continue;
+            }
+            var session = LimitChipText(report.Session, now);
+            var weekly = LimitChipText(report.Weekly, now);
+            var text = string.Join(" · ", new[] { session, weekly }.OfType<string>());
+            var primary = report.Session ?? report.Weekly;
+            providers.Add(new ProviderLimitSummary(kind, text, 1 - LimitRemaining(primary, now) / 100d));
+        }
+        return providers;
+    }
+
+    private static string? LimitChipText(PlanLimitWindow? limit, DateTimeOffset now)
+    {
+        if (limit is null)
+        {
+            return null;
+        }
+        var display = $"{100 - LimitRemaining(limit, now):0}%";
+        return limit.ResetsAt is { } date && date > now
+            ? $"{display} · {Parley.Desktop.Chat.Presentation.DurationText.Until(date - now)}" : display;
     }
 
     private void UpdateDetailCounts(ProjectChat? chat)
@@ -232,7 +344,8 @@ public sealed partial class MainWindow
         var transcript = chat?.Transcript;
         var todos = transcript?.Todos ?? [];
         var done = todos.Count(todo => todo.Status == ChatTodoStatus.Completed);
-        DetailsTabs.SetCount(ChatDetailsSection.Todos, todos.Count == 0 ? null : $"{done}/{todos.Count}");
+        DetailsProgress.Text = DetailsTabs.Selected == ChatDetailsSection.Todos && todos.Count > 0
+            ? UiText.Format("TodosProgress", done, todos.Count) : null;
         var tasks = (chat?.IsRunning == true ? 1 : 0) + (chat?.QueuedCount ?? 0);
         DetailsTabs.SetCount(ChatDetailsSection.Tasks, tasks == 0 ? null : tasks.ToString(System.Globalization.CultureInfo.InvariantCulture));
         var agents = chat is null ? 0 : CountRelatedChats(chat);

@@ -9,7 +9,7 @@ namespace Parley.Desktop.Shell;
 
 internal sealed class SidePanelTabStrip : UserControl
 {
-    private readonly WrapPanel _panel = new() { ItemSpacing = 2, LineSpacing = 2 };
+    private readonly Avalonia.Controls.Primitives.UniformGrid _panel = new() { Rows = 1, Columns = 8 };
     private readonly Dictionary<ChatDetailsSection, (Button Button, TextBlock Count, string Label)> _tabs = [];
 
     internal ChatDetailsSection Selected { get; private set; } = ChatDetailsSection.Todos;
@@ -30,8 +30,12 @@ internal sealed class SidePanelTabStrip : UserControl
             var section = sections[index];
             var label = UiText.Get("Details" + section);
             var icon = new LineIcon { Data = Icon(section), Width = 15, Height = 15 };
-            var count = new TextBlock { IsVisible = false, VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeight.Medium };
-            var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Children = { icon, count } };
+            icon.HorizontalAlignment = HorizontalAlignment.Center;
+            icon.VerticalAlignment = VerticalAlignment.Center;
+            var count = new TextBlock { IsVisible = false, HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Top, FontWeight = FontWeight.Medium };
+            count.Classes.Add("activity-count");
+            var content = new Grid { Width = 30, Height = 30, Children = { icon, count } };
             var button = new Button { Content = content };
             button.Classes.Add("side-tab");
             LineIcon.Label(button, label);
@@ -81,6 +85,7 @@ internal sealed class SidePanelTabStrip : UserControl
         ChatDetailsSection.Plan => IconGeometry.Map,
         ChatDetailsSection.Tasks => IconGeometry.Activity,
         ChatDetailsSection.Agents => IconGeometry.Network,
+        ChatDetailsSection.Changes => IconGeometry.GitCompare,
         ChatDetailsSection.Mcp => IconGeometry.Plug,
         ChatDetailsSection.Skills => IconGeometry.Sparkles,
         ChatDetailsSection.Usage => IconGeometry.Usage,

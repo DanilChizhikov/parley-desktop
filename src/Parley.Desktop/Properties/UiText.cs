@@ -14,4 +14,10 @@ internal static class UiText
         var format = Get(name);
         return string.Format(CultureInfo.CurrentCulture, format, value);
     }
+
+    internal static string Format(string name, object first, object second)
+    {
+        var format = Get(name);
+        return string.Format(CultureInfo.CurrentCulture, format, first, second);
+    }
 }

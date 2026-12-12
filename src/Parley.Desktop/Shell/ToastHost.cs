@@ -10,9 +10,10 @@ namespace Parley.Desktop.Shell;
 
 internal sealed class ToastHost : UserControl
 {
-    private const int MaximumToasts = 4;
+    private const int MaximumToasts = 3;
 
-    private static readonly TimeSpan Lifetime = TimeSpan.FromSeconds(4.5);
+    private static readonly TimeSpan Lifetime = TimeSpan.FromSeconds(4.2);
+    private static readonly TimeSpan ActionLifetime = TimeSpan.FromSeconds(7);
 
     private readonly StackPanel _stack = new() { Spacing = 8, VerticalAlignment = VerticalAlignment.Bottom };
 
@@ -32,7 +33,7 @@ internal sealed class ToastHost : UserControl
         }
 
         Motion.EnterFromRight(card);
-        DispatcherTimer.RunOnce(() => Dismiss(card), Lifetime);
+        DispatcherTimer.RunOnce(() => Dismiss(card), toast.Action is null ? Lifetime : ActionLifetime);
     }
 
     private static Geometry Icon(ToastLevel level) => level switch
@@ -55,7 +56,7 @@ internal sealed class ToastHost : UserControl
     {
         var icon = new LineIcon { Data = Icon(toast.Level), Width = 16, Height = 16, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 0, 0) };
         icon.Classes.Add(IconClass(toast.Level));
-        var title = new TextBlock { Text = toast.Title, TextWrapping = TextWrapping.Wrap, FontWeight = FontWeight.Medium };
+        var title = new TextBlock { Text = toast.Title, TextWrapping = TextWrapping.Wrap, FontWeight = FontWeight.SemiBold };
         var text = new StackPanel { Spacing = 2, Children = { title } };
         if (!string.IsNullOrWhiteSpace(toast.Message))
         {
@@ -96,6 +97,12 @@ internal sealed class ToastHost : UserControl
     {
         if (!_stack.Children.Contains(card))
         {
+            return;
+        }
+
+        if (Motion.Reduced)
+        {
+            _stack.Children.Remove(card);
             return;
         }
 

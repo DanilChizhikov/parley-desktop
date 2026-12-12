@@ -2,14 +2,149 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:ui="using:Parley.Desktop.Appearance">
   <Style Selector="Border.pane-card">
-    <Setter Property="Background" Value="{DynamicResource ParleySurfaceBrush}" />
+    <Setter Property="Background" Value="{DynamicResource ParleyCardBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource ParleyBorderBrush}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="{StaticResource ParleyRadiusLarge}" />
+    <Setter Property="CornerRadius" Value="{StaticResource ParleyRadius}" />
     <Setter Property="ClipToBounds" Value="True" />
   </Style>
-  <Style Selector="Border.pane-card#SidePanel">
+  <Style Selector="Border.app-mark">
+    <Setter Property="Width" Value="18" />
+    <Setter Property="Height" Value="18" />
+    <Setter Property="CornerRadius" Value="5" />
+    <Setter Property="Background" Value="{DynamicResource ParleyTextBrush}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.app-mark ui|LineIcon">
+    <Setter Property="Foreground" Value="{DynamicResource ParleyFrameBrush}" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="StrokeWidth" Value="2.4" />
+  </Style>
+  <Style Selector="Button.rail-item">
+    <Setter Property="Width" Value="32" />
+    <Setter Property="Height" Value="32" />
+    <Setter Property="CornerRadius" Value="8" />
+  </Style>
+  <Style Selector="Button.rail-item.selected /template/ ContentPresenter#PART_ContentPresenter, Button.side-tab.selected /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource ParleyFrameSelectedBrush}" />
+  </Style>
+  <Style Selector="Border.sidebar-empty">
+    <Setter Property="Padding" Value="16" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ParleyFrameLineBrush}" />
+    <Setter Property="CornerRadius" Value="10" />
+  </Style>
+  <Style Selector="Border.worktree-group">
+    <Setter Property="Padding" Value="3" />
+    <Setter Property="CornerRadius" Value="10" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+  </Style>
+  <Style Selector="Border.worktree-group.selected">
+    <Setter Property="Background" Value="{DynamicResource ParleyWorktreeSelectedBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ParleyBorderBrush}" />
+  </Style>
+  <Style Selector="TextBlock.question">
+    <Setter Property="Foreground" Value="{DynamicResource ParleyQuestionBrush}" />
+  </Style>
+  <Style Selector="ui|LoadingSpinner.status-running">
+    <Setter Property="Foreground" Value="{DynamicResource ParleyWorkingBrush}" />
+  </Style>
+  <Style Selector="Border.status-dot.done">
+    <Setter Property="Background" Value="{DynamicResource ParleyDoneBrush}" />
+  </Style>
+  <Style Selector="Border.status-dot.working, Border.working">
+    <Setter Property="Background" Value="{DynamicResource ParleyWorkingBrush}" />
+  </Style>
+  <Style Selector="Border.session-limit-fill">
+    <Setter Property="Background" Value="{DynamicResource ParleyRingSessionBrush}" />
+  </Style>
+  <Style Selector="Border.session-limit-track">
+    <Setter Property="Background" Value="{DynamicResource ParleyLine2Brush}" />
+  </Style>
+  <Style Selector="Border.split-header">
+    <Setter Property="Height" Value="32" />
+    <Setter Property="Padding" Value="10,0,5,0" />
+    <Setter Property="Background" Value="{DynamicResource ParleySurface2Brush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ParleyBorderBrush}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+  </Style>
+  <Style Selector="Border.split-header.selected">
+    <Setter Property="Background" Value="{DynamicResource ParleyRaisedBrush}" />
+  </Style>
+  <Style Selector="Border.compact-pane Button#UsageStatusButton">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+  <Style Selector="Border.compact-pane TextBlock#CancelTurnLabel">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+  <Style Selector="TextBlock.activity-count, Border.activity-count-frame TextBlock">
+    <Setter Property="FontSize" Value="9" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Padding" Value="2,0" />
+    <Setter Property="Background" Value="{DynamicResource ParleyRaisedBrush}" />
+  </Style>
+  <Style Selector="Border.activity-count-frame">
+    <Setter Property="Background" Value="{DynamicResource ParleyRaisedBrush}" />
+    <Setter Property="CornerRadius" Value="7" />
+    <Setter Property="HorizontalAlignment" Value="Right" />
+    <Setter Property="VerticalAlignment" Value="Top" />
+  </Style>
+  <Style Selector="Border.chat-tab:pointerover TextBlock.tab-unread, Border.chat-tab.selected TextBlock.tab-unread">
+    <Setter Property="Opacity" Value="0" />
+  </Style>
+  <Style Selector="Border.graph-details">
+    <Setter Property="Background" Value="{DynamicResource ParleySurface2Brush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ParleyBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1,0,0,0" />
+  </Style>
+  <Style Selector="Button.graph-switch">
+    <Setter Property="FontWeight" Value="Normal" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Padding" Value="7,0" />
+  </Style>
+  <Style Selector="Button.settings-item">
+    <Setter Property="MinHeight" Value="32" />
+  </Style>
+  <Style Selector="Button.settings-item.selected">
+    <Setter Property="Background" Value="{DynamicResource ParleyFrameSelectedBrush}" />
+  </Style>
+  <Style Selector="Border.settings-list">
     <Setter Property="Background" Value="{DynamicResource ParleySurfaceBrush}" />
+    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ParleyBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
+  <Style Selector="Grid.settings-row">
+    <Setter Property="MinHeight" Value="34" />
+    <Setter Property="Margin" Value="14,10" />
+  </Style>
+  <Style Selector="Button.provider-profile">
+    <Setter Property="MinHeight" Value="54" />
+    <Setter Property="Padding" Value="10,8" />
+    <Setter Property="CornerRadius" Value="8" />
+  </Style>
+  <Style Selector="Button.provider-profile.selected /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource ParleyRaisedBrush}" />
+  </Style>
+  <Style Selector="Border.status-dot.attention-halo">
+    <Setter Property="BoxShadow" Value="0 0 0 3 #38F97316" />
+  </Style>
+  <Style Selector="ui|ProviderBadge.provider-claude">
+    <Setter Property="Background" Value="#D97757" />
+  </Style>
+  <Style Selector="ui|ProviderBadge.provider-local">
+    <Setter Property="Background" Value="#0EA5A4" />
+  </Style>
+  <Style Selector="ui|ProviderBadge.provider-codex">
+    <Setter Property="Background" Value="{DynamicResource ParleyTextBrush}" />
+  </Style>
+  <Style Selector="ui|ProviderBadge.provider-claude ui|LineIcon, ui|ProviderBadge.provider-local ui|LineIcon">
+    <Setter Property="Foreground" Value="White" />
+  </Style>
+  <Style Selector="ui|ProviderBadge.provider-codex ui|LineIcon">
+    <Setter Property="Foreground" Value="{DynamicResource ParleyFrameBrush}" />
   </Style>
   <Style Selector="Border.empty-icon">
     <Setter Property="Width" Value="44" />
@@ -24,10 +159,13 @@
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
   <Style Selector="Border.strip-bar">
-    <Setter Property="Background" Value="{DynamicResource ParleySubtleBrush}" />
-    <Setter Property="CornerRadius" Value="{StaticResource ParleyRadius}" />
-    <Setter Property="Padding" Value="10,2,4,2" />
-    <Setter Property="MinHeight" Value="32" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ParleyBorderBrush}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="Padding" Value="14,0,8,0" />
+    <Setter Property="Height" Value="34" />
+  </Style>
+  <Style Selector="Border.strip-bar.unavailable">
+    <Setter Property="Background" Value="{DynamicResource ParleyWarningTintBrush}" />
   </Style>
   <Style Selector="Button.strip-button">
     <Setter Property="Background" Value="{DynamicResource ParleyPlanTintBrush}" />
@@ -40,8 +178,11 @@
     <Setter Property="BorderBrush" Value="{DynamicResource ParleyInputBrush}" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="{StaticResource ParleyRadiusCard}" />
-    <Setter Property="BoxShadow" Value="{DynamicResource ParleyCardShadow}" />
-    <Setter Property="Padding" Value="14,12,8,12" />
+    <Setter Property="BoxShadow" Value="0 8 28 0 #2E000000" />
+    <Setter Property="ClipToBounds" Value="True" />
+  </Style>
+  <Style Selector="Border.interaction-card.error">
+    <Setter Property="BorderBrush" Value="{DynamicResource ParleyDangerEdgeBrush}" />
   </Style>
   <Style Selector="Border.interaction-card.attention">
     <Setter Property="BorderBrush" Value="{DynamicResource ParleyWarningEdgeBrush}" />
@@ -50,7 +191,7 @@
     <Setter Property="BorderBrush" Value="{DynamicResource ParleyPlanEdgeBrush}" />
   </Style>
   <Style Selector="Button.sidebar-search">
-    <Setter Property="Background" Value="{DynamicResource ParleySidebarHoverBrush}" />
+    <Setter Property="Background" Value="{DynamicResource ParleySearchSurfaceBrush}" />
     <Setter Property="Padding" Value="8,0" />
     <Setter Property="MinHeight" Value="30" />
     <Setter Property="FontWeight" Value="Medium" />
@@ -82,21 +223,43 @@
   </Style>
   <Style Selector="ComboBox.composer-picker">
     <Setter Property="MinHeight" Value="28" />
-    <Setter Property="Padding" Value="8,0,4,0" />
+    <Setter Property="Padding" Value="4,0,0,0" />
     <Setter Property="FontWeight" Value="Medium" />
   </Style>
   <Style Selector="ComboBox.composer-picker:pointerover /template/ Border#Background">
     <Setter Property="Background" Value="{DynamicResource ParleyHoverBrush}" />
     <Setter Property="BorderBrush" Value="Transparent" />
   </Style>
+  <Style Selector="Border.todo-done">
+    <Setter Property="Background" Value="{DynamicResource ParleyDoneBrush}" />
+  </Style>
+  <Style Selector="Border.todo-done ui|LineIcon">
+    <Setter Property="Foreground" Value="{DynamicResource ParleyCardBrush}" />
+  </Style>
+  <Style Selector="Button.header-action">
+    <Setter Property="BorderBrush" Value="{DynamicResource ParleyBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="7" />
+    <Setter Property="Padding" Value="6,0" />
+  </Style>
+  <Style Selector="ComboBox.mode-picker">
+    <Setter Property="BorderBrush" Value="{DynamicResource ParleyLine2Brush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="999" />
+    <Setter Property="Height" Value="26" />
+    <Setter Property="MinHeight" Value="26" />
+  </Style>
   <Style Selector="ComboBox.mode-picker.plan">
     <Setter Property="Foreground" Value="{DynamicResource ParleyPlanBrush}" />
+    <Setter Property="Background" Value="{DynamicResource ParleyPlanTintBrush}" />
   </Style>
   <Style Selector="ComboBox.mode-picker.auto">
-    <Setter Property="Foreground" Value="{DynamicResource ParleySuccessBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource ParleyInfoBrush}" />
+    <Setter Property="Background" Value="{DynamicResource ParleyInfoTintBrush}" />
   </Style>
   <Style Selector="ComboBox.mode-picker.bypass">
-    <Setter Property="Foreground" Value="{DynamicResource ParleyDangerBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource ParleyWorkingTextBrush}" />
+    <Setter Property="Background" Value="{DynamicResource ParleyWorkingTintBrush}" />
   </Style>
   <Style Selector="Button.chain-node">
     <Setter Property="Background" Value="{DynamicResource ParleySurfaceBrush}" />
@@ -117,7 +280,7 @@
     <Setter Property="Template">
       <ControlTemplate>
         <DockPanel>
-          <Border DockPanel.Dock="Top" Height="40" Padding="12,0" BorderBrush="{DynamicResource ParleyBorderBrush}" BorderThickness="0,0,0,1">
+          <Border DockPanel.Dock="Top" Height="42" Padding="12,0" BorderBrush="{DynamicResource ParleyBorderBrush}" BorderThickness="0,0,0,1">
             <ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}"
                             VerticalAlignment="Center" />
           </Border>
@@ -147,7 +310,8 @@
 
   <Style Selector="Border.chat-tab">
     <Setter Property="CornerRadius" Value="{StaticResource ParleyRadius}" />
-    <Setter Property="Height" Value="{StaticResource ParleyPillHeight}" />
+    <Setter Property="Height" Value="28" />
+    <Setter Property="MaxWidth" Value="210" />
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="Padding" Value="8,0,3,0" />
     <Setter Property="Cursor" Value="Hand" />
@@ -158,7 +322,7 @@
     </Setter>
   </Style>
   <Style Selector="Border.chat-tab:pointerover">
-    <Setter Property="Background" Value="{DynamicResource ParleySidebarHoverBrush}" />
+    <Setter Property="Background" Value="{DynamicResource ParleyTabHoverBrush}" />
   </Style>
   <Style Selector="Border.chat-tab.selected">
     <Setter Property="Background" Value="{DynamicResource ParleySelectedBrush}" />
@@ -219,16 +383,21 @@
   </Style>
   <Style Selector="Button.session-row">
     <Setter Property="Padding" Value="8,3" />
-    <Setter Property="MinHeight" Value="26" />
+    <Setter Property="Height" Value="28" />
+    <Setter Property="MinHeight" Value="28" />
+    <Setter Property="CornerRadius" Value="6" />
     <Setter Property="FontWeight" Value="Normal" />
     <Setter Property="FontSize" Value="{StaticResource ParleyTextSmall}" />
     <Setter Property="Foreground" Value="{DynamicResource ParleyMutedBrush}" />
+  </Style>
+  <Style Selector="Button.session-row.selected /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource ParleyRowSelectedBrush}" />
   </Style>
   <Style Selector="Button.session-row.selected">
     <Setter Property="Foreground" Value="{DynamicResource ParleyTextBrush}" />
   </Style>
   <Style Selector="Grid.session-item Button.session-row">
-    <Setter Property="Padding" Value="8,3,32,3" />
+    <Setter Property="Padding" Value="5,0,5,0" />
   </Style>
   <Style Selector="Grid.session-item:pointerover Button.session-row:not(.selected) /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource ParleyHoverBrush}" />
@@ -245,6 +414,9 @@
       </Transitions>
     </Setter>
   </Style>
+  <Style Selector="Grid.session-item:pointerover TextBlock.session-meta, Grid.session-item:focus-within TextBlock.session-meta">
+    <Setter Property="Opacity" Value="0" />
+  </Style>
   <Style Selector="Grid.session-item Button.session-delete ui|LineIcon">
     <Setter Property="Width" Value="13" />
     <Setter Property="Height" Value="13" />
@@ -255,7 +427,7 @@
 
   <Style Selector="Button.caption-button">
     <Setter Property="Width" Value="{StaticResource ParleyCaptionButtonWidth}" />
-    <Setter Property="Height" Value="36" />
+    <Setter Property="Height" Value="{StaticResource ParleyTitleBarHeight}" />
     <Setter Property="CornerRadius" Value="0" />
     <Setter Property="Padding" Value="0" />
     <Setter Property="Background" Value="Transparent" />
@@ -275,9 +447,11 @@
   </Style>
 
   <Style Selector="Button.side-tab">
-    <Setter Property="Height" Value="28" />
-    <Setter Property="MinHeight" Value="28" />
-    <Setter Property="Padding" Value="7,0" />
+    <Setter Property="Height" Value="30" />
+    <Setter Property="MinHeight" Value="30" />
+    <Setter Property="MaxWidth" Value="36" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="Padding" Value="0" />
     <Setter Property="CornerRadius" Value="{StaticResource ParleyRadius}" />
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderBrush" Value="Transparent" />
@@ -308,7 +482,7 @@
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
   <Style Selector="Border.status-bar TextBlock.warning">
-    <Setter Property="Foreground" Value="{DynamicResource ParleyWarningBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource ParleyWorkingTextBrush}" />
   </Style>
   <Style Selector="Border.status-bar TextBlock.danger">
     <Setter Property="Foreground" Value="{DynamicResource ParleyDangerBrush}" />
