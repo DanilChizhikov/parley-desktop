@@ -11,11 +11,11 @@ public sealed partial class MainWindow
 {
     private async Task ShowHistoryAsync()
     {
-        while (Project is { } project)
+        while (_workspace.Projects.Count > 0)
         {
-            var dialog = new ChatHistoryDialog(project.Sessions);
-            var choice = await dialog.ShowDialog<(Guid? Session, bool Delete)?>(this);
-            if (choice is null)
+            var dialog = new ChatHistoryDialog(_workspace.Projects);
+            var choice = await dialog.ShowDialog(this);
+            if (choice is null || _workspace.Find(choice.Value.Root) is not { } project)
             {
                 return;
             }
@@ -64,8 +64,9 @@ public sealed partial class MainWindow
         var title = UiText.Get("DeleteChat");
         var label = CommandPaletteIndex.SessionLabel(saved);
         var text = UiText.Format("DeleteChatConfirm", label);
-        var confirmed = await ChoiceDialog.ShowAsync(this, (title, text), title, UiText.Get("CancelAction"));
-        if (confirmed != 0 || project.SelectedSession == id && !await FilePane.CloseForWorkspaceChangeAsync(this))
+        var confirmed = await ChoiceDialog.ShowDangerAsync(this, (title, text), title, UiText.Get("CancelAction"));
+        var active = WorkspacePaths.Equal(Project?.Root, project.Root) && project.SelectedSession == id;
+        if (confirmed != 0 || active && !await FilePane.CloseForWorkspaceChangeAsync(this))
         {
             return false;
         }

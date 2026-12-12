@@ -32,7 +32,7 @@ public sealed partial class MainWindow
         var profiles = _workspace.ProfilesFor(project).Where(item => !item.SameAccount(activeProfile)).Prepend(activeProfile).ToArray();
         var dialog = new ContextHandoffDialog((messages, targets, profiles), (parent.HasValue, Unavailable),
             (snapshot, profile, token) => _backend.SummarizeAsync((profile, source.WorkingDirectory, snapshot), token));
-        var choice = await dialog.ShowDialog<ContextHandoffChoice?>(this);
+        var choice = await dialog.ShowDialog(this);
         if (choice is null || !await FilePane.CloseForWorkspaceChangeAsync(this))
         {
             return;
@@ -85,7 +85,7 @@ public sealed partial class MainWindow
             return;
         }
 
-        var persistence = new ChatPersistence(source.Root, _locks, _previewDirectory is null ? _worktrees : null);
+        var persistence = new ChatPersistence(source.Root, _locks, _worktrees);
         var isolation = (source.Configuration.Skills, !_workspace.Preferences.UseWorktrees, true);
         var saved = await persistence.CreateAsync(profile, _lifetime.Token, isolation);
         saved = saved with { PendingContext = snapshot, ParentChat = source.Session.Id, Options = source.Session.Options };
