@@ -68,7 +68,7 @@
         </Grid>
         <TextBlock x:Name="EndpointStatus" Classes="caption" TextWrapping="Wrap" IsVisible="False" />
       </StackPanel>
-      <Grid ColumnDefinitions="*,*,*" ColumnSpacing="12">
+      <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="12">
         <StackPanel Spacing="4">
           <TextBlock x:Name="ContextWindowLabel" Classes="label" />
           <TextBox x:Name="ContextWindowInput" />
@@ -77,20 +77,34 @@
           <TextBlock x:Name="MaxTokensLabel" Classes="label" />
           <TextBox x:Name="MaxTokensInput" />
         </StackPanel>
-        <StackPanel Grid.Column="2" Spacing="4">
+        <StackPanel Grid.Row="1" Spacing="4">
           <TextBlock x:Name="MaxCallsLabel" Classes="label" />
           <TextBox x:Name="MaxCallsInput" />
         </StackPanel>
+        <StackPanel Grid.Row="1" Grid.Column="1" Spacing="4">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock x:Name="TemperatureLabel" Classes="label" />
+            <TextBlock Grid.Column="1" x:Name="TemperatureValue" Classes="caption" />
+          </Grid>
+          <Slider x:Name="TemperatureInput" Minimum="0" Maximum="2" TickFrequency="0.05" IsSnapToTickEnabled="True" />
+        </StackPanel>
       </Grid>
-      <StackPanel Spacing="4">
-        <Grid ColumnDefinitions="*,Auto">
-          <TextBlock x:Name="TemperatureLabel" Classes="label" />
-          <TextBlock Grid.Column="1" x:Name="TemperatureValue" Classes="caption" />
-        </Grid>
-        <Slider x:Name="TemperatureInput" Minimum="0" Maximum="2" TickFrequency="0.05" IsSnapToTickEnabled="True" />
-      </StackPanel>
-      <CheckBox x:Name="VisionOption" />
-      <CheckBox x:Name="TextToolCallsOption" />
+      <Border Classes="settings-list">
+        <StackPanel>
+          <Grid Classes="settings-row" ColumnDefinitions="*,Auto">
+            <TextBlock x:Name="VisionLabel" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,12,0" />
+            <ToggleSwitch Grid.Column="1" x:Name="VisionOption" OnContent="{x:Null}" OffContent="{x:Null}" MinWidth="0" VerticalAlignment="Center" />
+          </Grid>
+          <Border Classes="divider" />
+          <Grid Classes="settings-row" ColumnDefinitions="*,Auto">
+            <StackPanel Spacing="3" VerticalAlignment="Center" Margin="0,0,12,0">
+              <TextBlock x:Name="TextToolCallsLabel" TextWrapping="Wrap" />
+              <TextBlock x:Name="TextToolCallsHint" Classes="muted small" TextWrapping="Wrap" />
+            </StackPanel>
+            <ToggleSwitch Grid.Column="1" x:Name="TextToolCallsOption" OnContent="{x:Null}" OffContent="{x:Null}" MinWidth="0" VerticalAlignment="Center" />
+          </Grid>
+        </StackPanel>
+      </Border>
     </StackPanel>
     <StackPanel x:Name="KeyField" Spacing="4">
       <TextBlock x:Name="KeyLabel" Classes="label" />
@@ -102,9 +116,5 @@
       <CheckBox x:Name="RemoveKey" />
     </StackPanel>
     <TextBlock x:Name="Error" Classes="danger" TextWrapping="Wrap" IsVisible="False" />
-    <TextBlock x:Name="ApplyHint" Classes="caption" TextWrapping="Wrap" />
-    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="6">
-      <Button x:Name="SaveButton" Classes="primary" />
-    </StackPanel>
   </StackPanel>
 </UserControl>

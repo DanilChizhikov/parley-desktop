@@ -2,16 +2,21 @@ using System.Security.Cryptography;
 using Velopack;
 using Velopack.Locators;
 using Velopack.Sources;
+using Parley.Desktop.Workspace;
 
 namespace Parley.Desktop.Updates;
 
-internal sealed class InstalledUpdates(IVelopackLocator locator, IUpdateSource source)
+internal sealed class InstalledUpdates(IVelopackLocator locator, IUpdateSource source, string? channel = null)
 {
     private const string RepositoryUrl = "https://github.com/DanilChizhikov/parley-desktop";
 
-    private readonly UpdateManager _manager = new(source, new UpdateOptions { MaximumDeltasBeforeFallback = -1 }, locator);
+    private readonly UpdateManager _manager = new(source, new UpdateOptions { MaximumDeltasBeforeFallback = -1, ExplicitChannel = channel }, locator);
+    private readonly string? _channel = channel ?? locator.Channel;
 
-    internal static InstalledUpdates? Create()
+    internal DesktopUpdateChannel Channel => _channel?.EndsWith("-beta", StringComparison.Ordinal) == true
+        ? DesktopUpdateChannel.Preview : DesktopUpdateChannel.Stable;
+
+    internal static InstalledUpdates? Create(DesktopUpdateChannel preference = DesktopUpdateChannel.None)
     {
         if (!VelopackLocator.IsCurrentSet ||
             OperatingSystem.IsLinux() && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("APPIMAGE")))
@@ -32,10 +37,16 @@ internal sealed class InstalledUpdates(IVelopackLocator locator, IUpdateSource s
             return null;
         }
 
+        channel = preference switch
+        {
+            DesktopUpdateChannel.Stable => $"{runtime}-stable",
+            DesktopUpdateChannel.Preview => $"{runtime}-beta",
+            _ => channel
+        };
         IUpdateSource? source = channel == $"{runtime}-stable"
             ? new SimpleWebSource(RepositoryUrl + "/releases/latest/download/", timeout: 0.25)
             : channel == $"{runtime}-beta" ? new GithubSource(RepositoryUrl, accessToken: null, prerelease: true) : null;
-        return source is null ? null : new InstalledUpdates(locator, source);
+        return source is null ? null : new InstalledUpdates(locator, source, channel);
     }
 
     internal async Task<VelopackAsset?> DownloadAsync(CancellationToken token)
@@ -79,7 +90,7 @@ internal sealed class InstalledUpdates(IVelopackLocator locator, IUpdateSource s
         var name = asset.FileName;
         if (asset.PackageId != locator.AppId || asset.Type != VelopackAssetType.Full || asset.Size <= 0 ||
             asset.SHA256 is not { Length: 64 } hash || !hash.All(Uri.IsHexDigit) ||
-            asset.Version.IsPrerelease != (locator.Channel?.EndsWith("-beta", StringComparison.Ordinal) == true) ||
+            asset.Version.IsPrerelease != (_channel?.EndsWith("-beta", StringComparison.Ordinal) == true) ||
             !name.StartsWith(asset.PackageId + "-", StringComparison.Ordinal) ||
             !name.EndsWith("-full.nupkg", StringComparison.Ordinal) ||
             !name.All(character => char.IsAsciiLetterOrDigit(character) || character is '.' or '_' or '-'))

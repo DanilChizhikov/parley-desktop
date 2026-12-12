@@ -26,13 +26,15 @@ internal sealed class WorkspaceStore(string directory, ISessionFileLocks locks)
         }
         catch (FileNotFoundException)
         {
-            return new WorkspaceState();
+            return NewWorkspace();
         }
         catch (DirectoryNotFoundException)
         {
-            return new WorkspaceState();
+            return NewWorkspace();
         }
     }
+
+    private static WorkspaceState NewWorkspace() => new() { Preferences = new WorkspacePreferences { Theme = DesktopTheme.Dark } };
 
     internal async Task<WorkspaceState> UpdateAsync(Func<WorkspaceState, WorkspaceState> update, CancellationToken token)
     {

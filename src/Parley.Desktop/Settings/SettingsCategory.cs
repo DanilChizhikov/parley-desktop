@@ -8,4 +8,5 @@ internal enum SettingsCategory : byte
     Project = 3,
     McpAndSkills = 4,
     Updates = 5,
+    Shortcuts = 6,
 }
