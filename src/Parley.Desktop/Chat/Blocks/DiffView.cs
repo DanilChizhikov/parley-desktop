@@ -52,7 +52,9 @@ internal static class DiffView
         };
         var divider = new Border();
         divider.Classes.Add("divider");
-        var content = new StackPanel { Children = { header, divider, scroller } };
+        Grid.SetRow(divider, 1);
+        Grid.SetRow(scroller, 2);
+        var content = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,*"), Children = { header, divider, scroller } };
         var card = new Border { Child = content };
         card.Classes.Add("code-block");
         card.Classes.Add("diff");
@@ -95,7 +97,9 @@ internal static class DiffView
         Grid.SetColumn(newNumber, 1);
         Grid.SetColumn(sign, 2);
         Grid.SetColumn(text, 3);
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("40,40,Auto,*"), Children = { oldNumber, newNumber, sign, text } };
+        text.LineHeight = Typography.BodyLine;
+        sign.LineHeight = Typography.BodyLine;
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("36,36,Auto,*"), Children = { oldNumber, newNumber, sign, text } };
         var row = new Border { Child = grid, Padding = new Thickness(0, 0, 12, 0) };
         row.Classes.Add("diff-row");
         row.Classes.Set("added", line.Kind == DiffLineKind.Added);

@@ -8,19 +8,18 @@ using Parley.Desktop.Workspace;
 
 namespace Parley.Desktop.Chat.Cards;
 
-internal sealed class PermissionCard : StackPanel
+internal sealed class PermissionCard : RequestCard
 {
     internal PermissionCard(PendingApproval pending, RequestCardContext context)
     {
-        Spacing = 10;
         var call = pending.Call;
         var kind = ToolClassifier.Classify(call.Name);
         var name = ToolClassifier.DisplayName(call.Name);
         var header = RequestCardParts.Header(ToolIcons.For(kind), UiText.Format("AllowToolQuestion", name), "warning");
         var summary = ToolSummary.Describe(call.Name, call.ArgumentsJson, context.Root);
-        Children.Add(header);
-        Children.Add(RequestCardParts.Description(summary));
-        Children.Add(Preview(call, kind, context));
+        SetHeader(header);
+        AddContent(RequestCardParts.Description(summary));
+        AddContent(Preview(call, kind, context));
         var actions = RequestCardParts.Actions();
         var deny = RequestCardParts.Action(UiText.Get("Deny"), "danger");
         deny.Click += (_, _) => Respond(pending, new ApprovalDecision(false));
@@ -45,8 +44,8 @@ internal sealed class PermissionCard : StackPanel
         actions.Children.Add(allow);
         var feedback = RequestCardParts.FeedbackRow((UiText.Get("DenyFeedbackPlaceholder"), UiText.Get("DenyWithFeedback")),
             message => Respond(pending, new ApprovalDecision(false, Message: message)));
-        Children.Add(actions);
-        Children.Add(feedback);
+        SetActions(actions);
+        AddContent(feedback);
     }
 
     private static Control Preview(ToolCall call, ToolKind kind, RequestCardContext context)

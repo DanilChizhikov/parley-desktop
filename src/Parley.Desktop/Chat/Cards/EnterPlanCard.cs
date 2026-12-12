@@ -5,13 +5,12 @@ using Parley.Desktop.Properties;
 
 namespace Parley.Desktop.Chat.Cards;
 
-internal sealed class EnterPlanCard : StackPanel
+internal sealed class EnterPlanCard : RequestCard
 {
     internal EnterPlanCard(PendingApproval pending)
     {
-        Spacing = 10;
-        Children.Add(RequestCardParts.Header(IconGeometry.Map, UiText.Get("EnterPlanTitle"), "plan"));
-        Children.Add(RequestCardParts.Description(UiText.Get("EnterPlanMessage")));
+        SetHeader(RequestCardParts.Header(IconGeometry.Map, UiText.Get("EnterPlanTitle"), "plan"));
+        AddContent(RequestCardParts.Description(UiText.Get("EnterPlanMessage")));
         var actions = RequestCardParts.Actions();
         var decline = RequestCardParts.Action(UiText.Get("EnterPlanDecline"), "quiet");
         decline.Click += (_, _) =>
@@ -27,6 +26,6 @@ internal sealed class EnterPlanCard : StackPanel
         };
         actions.Children.Add(decline);
         actions.Children.Add(accept);
-        Children.Add(actions);
+        SetActions(actions);
     }
 }

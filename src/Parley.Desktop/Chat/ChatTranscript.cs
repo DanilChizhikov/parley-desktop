@@ -86,19 +86,23 @@ internal sealed class ChatTranscript
                 {
                     RestoreAttachments(record.TurnId, attachments);
                 }
+                else if (record.Code == "desktop_tool_times" && record.Text is { } times)
+                {
+                    RestoreToolTimes(record.TurnId, times);
+                }
                 else
                 {
                     Add("SpeakerNotice", record.Text, record.Code);
                 }
                 break;
             case "tool_started":
-                StartTool(record.TurnId, (record.CallId, record.Tool, record.ArgumentsJson));
+                StartTool(record.TurnId, (record.CallId, record.Tool, record.ArgumentsJson, null));
                 break;
             case "tool_input":
-                UpdateTool(record.TurnId, (record.CallId, record.ArgumentsJson, false));
+                UpdateTool(record.TurnId, (record.CallId, record.ArgumentsJson, false, null));
                 break;
             case "tool_completed":
-                UpdateTool(record.TurnId, (record.CallId, record.Result, true), record.IsError == true);
+                UpdateTool(record.TurnId, (record.CallId, record.Result, true, null), record.IsError == true);
                 break;
             case "approval_settled" when Enum.TryParse<ApprovalOutcome>(record.Status, true, out var outcome):
                 RecordApproval(record.TurnId, record.CallId, outcome);
@@ -168,7 +172,37 @@ internal sealed class ChatTranscript
             result.Add(new SessionRecord("notice", turn) { Code = "desktop_attachments", Text = attachments });
         }
 
+        var times = _tools.Where(item => item.Key.Turn == turn && item.Value.StartedAt is not null && item.Value.FinishedAt is not null)
+            .ToDictionary(item => item.Key.Id, item => new[] { item.Value.StartedAt!.Value, item.Value.FinishedAt!.Value });
+        if (times.Count > 0)
+        {
+            result.Add(new SessionRecord("notice", turn) { Code = "desktop_tool_times", Text = JsonSerializer.Serialize(times) });
+        }
+
         return result;
+    }
+
+    private void RestoreToolTimes(Guid turn, string json)
+    {
+        try
+        {
+            var times = JsonSerializer.Deserialize<Dictionary<string, DateTimeOffset[]?>>(json);
+            if (times is null)
+            {
+                return;
+            }
+            foreach (var (id, time) in times)
+            {
+                if (time is { Length: 2 } && time[1] >= time[0] && _tools.TryGetValue((turn, id), out var line))
+                {
+                    line.StartedAt = time[0];
+                    line.FinishedAt = time[1];
+                }
+            }
+        }
+        catch (JsonException)
+        {
+        }
     }
 
     internal string? Context()
@@ -279,13 +313,13 @@ internal sealed class ChatTranscript
                 AddReasoning(reasoning.Text);
                 break;
             case BackendEventReceived { Event: ToolStarted tool }:
-                StartTool(message.TurnId, (tool.Call.Id, tool.Call.Name, tool.Call.ArgumentsJson));
+                StartTool(message.TurnId, (tool.Call.Id, tool.Call.Name, tool.Call.ArgumentsJson, DateTimeOffset.UtcNow));
                 break;
             case BackendEventReceived { Event: ToolInputDelta tool }:
-                UpdateTool(message.TurnId, (tool.CallId, tool.PartialJson, false));
+                UpdateTool(message.TurnId, (tool.CallId, tool.PartialJson, false, null));
                 break;
             case BackendEventReceived { Event: ToolCompleted tool }:
-                UpdateTool(message.TurnId, (tool.CallId, tool.Result, true), tool.IsError);
+                UpdateTool(message.TurnId, (tool.CallId, tool.Result, true, DateTimeOffset.UtcNow), tool.IsError);
                 break;
             case BackendEventReceived { Event: UsageReported usage }:
                 _usage.Add(message.TurnId, usage);
@@ -548,7 +582,7 @@ internal sealed class ChatTranscript
         }
     }
 
-    private void StartTool(Guid turn, (string? Id, string? Name, string? Arguments) tool)
+    private void StartTool(Guid turn, (string? Id, string? Name, string? Arguments, DateTimeOffset? StartedAt) tool)
     {
         if (tool.Id is null || tool.Name is null)
         {
@@ -564,7 +598,7 @@ internal sealed class ChatTranscript
         EndThinking();
         var call = new ChatToolCall(tool.Id, tool.Name);
         call.Arguments.Append(tool.Arguments);
-        var line = new ChatLine("SpeakerTool") { Heading = tool.Name, TurnId = turn, Tool = call };
+        var line = new ChatLine("SpeakerTool") { Heading = tool.Name, TurnId = turn, Tool = call, StartedAt = tool.StartedAt };
         line.Content.Append(tool.Arguments);
         _tools.Add(key, line);
         var parentId = ResolveParent?.Invoke(tool.Id);
@@ -589,7 +623,7 @@ internal sealed class ChatTranscript
         }
     }
 
-    private void UpdateTool(Guid turn, (string? Id, string? Text, bool Finished) update, bool failed = false)
+    private void UpdateTool(Guid turn, (string? Id, string? Text, bool Finished, DateTimeOffset? FinishedAt) update, bool failed = false)
     {
         if (update.Id is not { } id || !_tools.TryGetValue((turn, id), out var line))
         {
@@ -616,6 +650,7 @@ internal sealed class ChatTranscript
 
         if (update.Finished)
         {
+            line.FinishedAt = update.FinishedAt;
             line.Failed = failed;
             if (!failed && IsPlanTool(line.Heading))
             {

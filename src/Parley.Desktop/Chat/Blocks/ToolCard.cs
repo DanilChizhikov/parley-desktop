@@ -38,14 +38,19 @@ internal sealed class ToolCard : Border, ITranscriptBlock
         _context = context;
         _kind = ToolClassifier.Classify(_call.Name);
         _expanded = _call.Status != ToolRunStatus.Running && ToolClassifier.ExpandedByDefault(_kind, _call.Status == ToolRunStatus.Failed);
-        _name.Text = ToolClassifier.DisplayName(_call.Name);
+        _name.Text = _kind is ToolKind.Other or ToolKind.Mcp ? ToolClassifier.DisplayName(_call.Name) : _kind.ToString();
+        _name.FontWeight = FontWeight.SemiBold;
+        _summary.FontFamily = Typography.Mono;
         _summary.Classes.Add("muted");
         _summary.Classes.Add("small");
         _outcome.Classes.Add("caption");
         _chevron.Classes.Add("muted");
         _chevron.RenderTransformOrigin = RelativePoint.Center;
         var rotation = new Avalonia.Animation.TransformOperationsTransition { Property = RenderTransformProperty, Duration = TimeSpan.FromMilliseconds(180) };
-        _chevron.Transitions = [rotation];
+        if (!Motion.Reduced)
+        {
+            _chevron.Transitions = [rotation];
+        }
         Grid.SetColumn(_name, 1);
         Grid.SetColumn(_summary, 2);
         Grid.SetColumn(_outcome, 3);
@@ -58,7 +63,7 @@ internal sealed class ToolCard : Border, ITranscriptBlock
         _header.Content = row;
         _header.Classes.Add("tool-header");
         _header.Click += (_, _) => Toggle();
-        _body.Margin = new Thickness(24, 4, 0, 6);
+        _body.Margin = new Thickness(10, 0, 10, 10);
         Child = new StackPanel { Children = { _header, _body } };
         Classes.Add("tool-card");
         Refresh();
@@ -86,8 +91,10 @@ internal sealed class ToolCard : Border, ITranscriptBlock
         _summary.Text = summary;
         ToolTip.SetTip(_summary, string.IsNullOrEmpty(summary) ? null : summary);
         RenderStatus();
-        _outcome.IsVisible = _line.Decision is not null;
-        _outcome.Text = _line.Decision is { } decision ? UiText.Get("ApprovalOutcome" + decision) : null;
+        _outcome.Text = _line.Decision is { } decision ? UiText.Get("ApprovalOutcome" + decision)
+            : _call.Status == ToolRunStatus.Failed ? UiText.Get("ApprovalOutcomeFailed") : null;
+        _outcome.IsVisible = _outcome.Text is not null;
+        _outcome.Classes.Set("danger", _call.Status == ToolRunStatus.Failed);
         var label = $"{_name.Text} · {UiText.Get("ToolStatus" + _call.Status)}";
         AutomationProperties.SetName(_header, string.IsNullOrEmpty(summary) ? label : $"{label} · {summary}");
         RenderBody();
@@ -116,7 +123,7 @@ internal sealed class ToolCard : Border, ITranscriptBlock
         };
         icon.HorizontalAlignment = HorizontalAlignment.Center;
         icon.VerticalAlignment = VerticalAlignment.Center;
-        icon.Classes.Add(_call.Status == ToolRunStatus.Failed ? "danger" : "muted");
+        icon.Classes.Add(_call.Status == ToolRunStatus.Running ? "status-running" : _call.Status == ToolRunStatus.Failed ? "danger" : "muted");
         ToolTip.SetTip(icon, UiText.Get("ToolStatus" + _call.Status));
         _status.Children.Add(icon);
         _name.Classes.Set("danger", _call.Status == ToolRunStatus.Failed);
