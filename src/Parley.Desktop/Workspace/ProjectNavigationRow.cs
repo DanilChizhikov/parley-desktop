@@ -6,6 +6,7 @@ using Avalonia.Media;
 using Parley.Core.Mcp;
 using Parley.Desktop.Appearance;
 using Parley.Desktop.Chat;
+using Parley.Desktop.Infrastructure;
 using Parley.Desktop.Properties;
 
 namespace Parley.Desktop.Workspace;
@@ -17,37 +18,47 @@ internal sealed class ProjectNavigationRow : StackPanel
     private readonly LineIcon _chevron = new() { Data = IconGeometry.ChevronRight, Width = 14, Height = 14 };
     private readonly Button _project = new();
     private readonly MenuItem _remove = new();
-    private readonly TextBlock _title = new() { FontWeight = FontWeight.Medium, TextTrimming = TextTrimming.CharacterEllipsis };
-    private readonly Border _dot = new();
-    private readonly TextBlock _status = new() { FontSize = Typography.Small };
-    private readonly TextBlock _detail = new() { FontSize = Typography.Small, TextTrimming = TextTrimming.CharacterEllipsis };
-    private readonly StackPanel _sessions = new() { Spacing = 1, Margin = new Thickness(18, 2, 0, 4) };
-    private readonly Dictionary<Guid, (Button Button, Border Status, Button Delete)> _buttons = [];
+    private readonly TextBlock _title = new() { FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
+    private readonly StatusGlyph _dot = new();
+    private readonly TextBlock _detail = new() { FontSize = Typography.Caption, VerticalAlignment = VerticalAlignment.Center };
+    private readonly StackPanel _sessions = new() { Spacing = 3, Margin = new Thickness(4, 0, 0, 4) };
+    private readonly Dictionary<Guid, (Grid Row, Button Button, StatusGlyph Status, ProviderBadge Provider, Button Delete, TextBlock Meta)> _buttons = [];
+    private readonly Dictionary<Border, (Guid[] Ids, TextBlock Added, TextBlock Removed)> _groups = [];
+    private readonly Button _newWorktree = new();
 
     internal string Root { get; }
 
     private IReadOnlyList<SavedSession>? _renderedSessions;
     private bool _expanded;
+    private string? _mainBranch;
+    private bool _readingBranch;
+    private TextBlock? _branchLabel;
 
     internal event Action? ProjectRequested;
     internal event Action? RemoveRequested;
     internal event Action<Guid>? SessionRequested;
     internal event Action<Guid>? DeleteRequested;
     internal event Action? ExpansionChanged;
+    internal event Action? NewWorktreeRequested;
+    internal event Action? NewChatRequested;
+    internal event Action? OpenFolderRequested;
+    internal event Action? ProjectSettingsRequested;
+    internal event Action<Guid, string>? WorktreeRequested;
+    internal event Action? BranchRequested;
+    internal Func<SavedSession, ContextMenu>? SessionMenu { get; set; }
 
     internal ProjectNavigationRow(string root)
     {
         Root = root;
         Spacing = 0;
-        _detail.Classes.Add("muted");
-        _status.Classes.Add("muted");
-        _dot.Classes.Add("status-dot");
-        var metadata = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { _dot, _status, _detail } };
-        var labels = new StackPanel { Spacing = 1, Children = { _title, metadata } };
+        _detail.Classes.Add("path");
+        var metadata = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { _dot, _detail } };
+        Grid.SetColumn(metadata, 1);
+        var labels = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 6, Children = { _title, metadata } };
         _project.Content = labels;
         _project.Classes.Add("quiet");
         _project.Classes.Add("navigation");
-        _project.Padding = new Thickness(2, 6, 8, 6);
+        _project.Padding = new Thickness(2, 0, 6, 0);
         _project.Click += (_, _) => ProjectRequested?.Invoke();
         ToolTip.SetTip(_project, root);
 
@@ -56,14 +67,20 @@ internal sealed class ProjectNavigationRow : StackPanel
         _remove.Icon = trash;
         _remove.Classes.Add("danger");
         _remove.Click += (_, _) => RemoveRequested?.Invoke();
-        _project.ContextMenu = new ContextMenu { Items = { _remove } };
+        var context = new ContextMenu();
+        AddMenuItem(context, "NewChat", () => NewChatRequested?.Invoke());
+        AddMenuItem(context, "NewWorktreeChat", () => NewWorktreeRequested?.Invoke());
+        AddMenuItem(context, "OpenFolder", () => OpenFolderRequested?.Invoke());
+        AddMenuItem(context, "SettingsProject", () => ProjectSettingsRequested?.Invoke());
+        context.Items.Add(new Separator());
+        context.Items.Add(_remove);
+        _project.ContextMenu = context;
 
         _expand.Content = _chevron;
         _expand.Classes.Add("quiet");
         _expand.Classes.Add("row-expander");
         _expand.HorizontalContentAlignment = HorizontalAlignment.Center;
-        _expand.VerticalAlignment = VerticalAlignment.Top;
-        _expand.Margin = new Thickness(4, 8, 2, 0);
+        _expand.VerticalAlignment = VerticalAlignment.Center;
         _expand.CornerRadius = new CornerRadius(4);
         _chevron.RenderTransformOrigin = RelativePoint.Center;
         var rotation = new Avalonia.Animation.TransformOperationsTransition
@@ -79,48 +96,45 @@ internal sealed class ProjectNavigationRow : StackPanel
         };
 
         Grid.SetColumn(_project, 1);
-        var header = new Grid { ColumnDefinitions = new ColumnDefinitions("26,*"), Children = { _expand, _project } };
+        var header = new Grid { ColumnDefinitions = new ColumnDefinitions("22,*"), Height = 30, Children = { _expand, _project } };
         _card.Child = header;
         _card.Classes.Add("project-row");
         Children.Add(_card);
         Children.Add(_sessions);
+        var add = new LineIcon { Data = IconGeometry.Add, Width = 12, Height = 12 };
+        var newLabel = Typography.Text(UiText.Get("NewWorktreeChat"), "small muted");
+        _newWorktree.Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { add, newLabel } };
+        _newWorktree.Classes.AddRange(["quiet", "navigation"]);
+        _newWorktree.Click += (_, _) => NewWorktreeRequested?.Invoke();
+        Children.Add(_newWorktree);
     }
 
     internal void Expand() => _expanded = true;
 
-    internal void Update(WorkspaceProject project, Func<Guid, ProjectChat?> find, bool selected)
+    internal void Update(WorkspaceProject project, Func<Guid, ProjectChat?> find,
+        (bool Selected, bool AttentionOnly, IReadOnlySet<Guid> Unread) view)
     {
-        var hasSessions = project.Sessions.Count > 0;
-        _expand.Opacity = hasSessions ? 1 : 0;
-        _expand.IsHitTestVisible = hasSessions;
+        var attention = project.Sessions.Any(session => StatusGlyph.NeedsAttention(find(session.Id)?.Status ?? ProjectStatus.Idle));
+        IsVisible = !view.AttentionOnly || attention;
         var wasVisible = _sessions.IsVisible;
-        _sessions.IsVisible = hasSessions && _expanded;
-        _chevron.RenderTransform = Avalonia.Media.Transformation.TransformOperations.Parse(_expanded ? "rotate(90deg)" : "rotate(0deg)");
+        var expanded = _expanded || view.AttentionOnly;
+        _sessions.IsVisible = expanded && project.Sessions.Count > 0;
+        _newWorktree.IsVisible = expanded && !view.AttentionOnly;
+        _chevron.RenderTransform = Avalonia.Media.Transformation.TransformOperations.Parse(expanded ? "rotate(90deg)" : "rotate(0deg)");
         var expansion = UiText.Format(_expanded ? "CollapseProject" : "ExpandProject", project.Name);
         ToolTip.SetTip(_expand, expansion);
         AutomationProperties.SetName(_expand, expansion);
         _title.Text = project.Name;
-        _card.Classes.Set("selected", selected);
         AutomationProperties.SetName(_project, project.Name);
-        AutomationProperties.SetItemStatus(_project, selected ? UiText.Get("CurrentProject") : string.Empty);
+        AutomationProperties.SetItemStatus(_project, view.Selected ? UiText.Get("CurrentProject") : string.Empty);
         var chat = project.SelectedSession is { } active ? find(active) : null;
         var running = project.Sessions.Any(session => find(session.Id)?.IsRunning == true);
         _remove.IsEnabled = !running;
-        var status = running ? ProjectStatus.Running : chat?.Status ?? ProjectStatus.Idle;
-        _status.Text = UiText.Get("Status" + status);
-        SetStatus(_dot, status);
-
-        var saved = project.Sessions.FirstOrDefault(session => session.Id == project.SelectedSession);
-        var mode = chat?.Session.NextMode ?? saved?.NextMode ?? saved?.Mode ?? project.DraftMode;
-        var detail = "· " + UiText.Get("Mode" + mode);
-        if (chat is { Configuration.Servers.Count: > 0 })
-        {
-            var connected = chat.McpStatuses.Values.Count(server => server.State == McpServerState.Ready);
-            detail += " · " + UiText.Format("McpBadge", $"{connected}/{chat.Configuration.Servers.Count}");
-        }
-
-        _detail.Text = detail;
-        AutomationProperties.SetHelpText(_project, $"{_status.Text} {detail}");
+        var status = running ? ProjectStatus.Running : attention ? ProjectStatus.NeedsInput : ProjectStatus.Idle;
+        _dot.Show(status);
+        _dot.IsVisible = status != ProjectStatus.Idle;
+        var connected = chat?.McpStatuses.Values.Count(server => server.State == McpServerState.Ready) ?? 0;
+        _detail.Text = UiText.Format("McpBadge", $"{connected}/{chat?.Configuration.Servers.Count ?? 0}");
         if (!_sessions.IsVisible)
         {
             return;
@@ -128,7 +142,7 @@ internal sealed class ProjectNavigationRow : StackPanel
 
         if (!ReferenceEquals(_renderedSessions, project.Sessions))
         {
-            RenderSessions(project.Sessions);
+            RenderSessions(project.Sessions, find);
         }
 
         if (!wasVisible)
@@ -138,57 +152,175 @@ internal sealed class ProjectNavigationRow : StackPanel
 
         for (var index = 0; index < project.Sessions.Count; index++)
         {
-            var id = project.Sessions[index].Id;
+            var session = project.Sessions[index];
+            var id = session.Id;
             var row = _buttons[id];
-            row.Delete.IsVisible = find(id)?.IsRunning != true;
-            var current = selected && id == project.SelectedSession;
+            var currentChat = find(id);
+            var profile = currentChat?.Session.NextProfile ?? currentChat?.Session.Profile ?? session.NextProfile ?? session.Profile;
+            row.Provider.Show(profile.Kind);
+            row.Meta.Text = profile.Model is { Length: > 0 } model ? $"{model} · {Age(session.CreatedAt)}" : Age(session.CreatedAt);
+            row.Delete.IsVisible = currentChat?.IsRunning != true;
+            var current = view.Selected && id == project.SelectedSession;
             row.Button.Classes.Set("selected", current);
-            var sessionStatus = find(id)?.Status ?? ProjectStatus.Idle;
-            SetStatus(row.Status, sessionStatus);
+            var sessionStatus = currentChat?.Status ?? ProjectStatus.Idle;
+            row.Row.IsVisible = !view.AttentionOnly || StatusGlyph.NeedsAttention(sessionStatus);
+            row.Status.Show(sessionStatus, !current && view.Unread.Contains(id), currentChat?.LastTurnStatus == Parley.Core.TurnStatus.Completed);
             var statusText = UiText.Get("Status" + sessionStatus);
             var itemStatus = current ? $"{UiText.Get("CurrentSession")} · {statusText}" : statusText;
             AutomationProperties.SetItemStatus(row.Button, itemStatus);
         }
+
+        foreach (var (card, group) in _groups)
+        {
+            var sessions = group.Ids;
+            card.IsVisible = sessions.Any(id => _buttons[id].Row.IsVisible);
+            card.Classes.Set("selected", view.Selected && sessions.Contains(project.SelectedSession ?? Guid.Empty));
+        }
     }
 
-    private static void SetStatus(Border dot, ProjectStatus status)
+    internal void SetMainBranch(string? branch)
     {
-        dot.Classes.Set("success", false);
-        dot.Classes.Set("info", status == ProjectStatus.Running);
-        dot.Classes.Set("pulse", status == ProjectStatus.Running);
-        dot.Classes.Set("warning", status is ProjectStatus.NeedsInput or ProjectStatus.Stalled or ProjectStatus.RateLimited);
-        dot.Classes.Set("danger", status == ProjectStatus.Error);
+        _mainBranch = branch;
+        _readingBranch = false;
+        if (_branchLabel is not null)
+        {
+            _branchLabel.Text = branch;
+            _branchLabel.IsVisible = !string.IsNullOrWhiteSpace(branch);
+        }
     }
 
-    private void RenderSessions(IReadOnlyList<SavedSession> sessions)
+    internal void SetChanges(Guid id, WorktreeReview? review)
+    {
+        foreach (var group in _groups.Values)
+        {
+            if (!group.Ids.Contains(id))
+            {
+                continue;
+            }
+
+            var statistics = review?.Changes.Where(change => change.Added.HasValue || change.Removed.HasValue).ToArray();
+            group.Added.Text = statistics is { Length: > 0 } ? $"+{statistics.Sum(change => (long?)change.Added)}" : null;
+            group.Removed.Text = statistics is { Length: > 0 } ? $"−{statistics.Sum(change => (long?)change.Removed)}" : null;
+            return;
+        }
+    }
+
+    private void RenderSessions(IReadOnlyList<SavedSession> sessions, Func<Guid, ProjectChat?> find)
     {
         _renderedSessions = sessions;
         _sessions.Children.Clear();
         _buttons.Clear();
-        for (var index = sessions.Count - 1; index >= 0; index--)
+        _groups.Clear();
+        _branchLabel = null;
+        var groups = sessions.Reverse().GroupBy(session => session.WorktreeBranch ??
+            (find(session.Id)?.HasWorktree == true || Directory.Exists(GitWorktrees.WorktreeFolder(Root, session.Id))
+                ? GitWorktrees.Branch(session.Id) : null));
+        foreach (var group in groups)
         {
-            var session = sessions[index];
-            var label = CommandPaletteIndex.SessionLabel(session);
-            var title = new TextBlock { Text = label, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
-            var status = new Border();
-            status.Classes.Add("status-dot");
-            Grid.SetColumn(title, 1);
-            var content = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 8, Children = { status, title } };
-            var button = new Button { Content = content };
-            button.Classes.Add("quiet");
-            button.Classes.Add("navigation");
-            button.Classes.Add("session-row");
-            button.Click += (_, _) => SessionRequested?.Invoke(session.Id);
-            ToolTip.SetTip(button, label);
-            AutomationProperties.SetName(button, label);
-            Grid.SetColumnSpan(button, 2);
-            var delete = CreateDeleteButton(session.Id);
-            Grid.SetColumn(delete, 1);
-            var item = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Children = { button, delete } };
-            item.Classes.Add("session-item");
-            _buttons.Add(session.Id, (button, status, delete));
-            _sessions.Children.Add(item);
+            var branch = group.Key;
+            var symbol = new LineIcon { Data = branch is null ? IconGeometry.Folder : IconGeometry.GitBranch, Width = 13, Height = 13 };
+            symbol.Classes.Add("muted");
+            var header = Typography.Text(branch ?? UiText.Get("MainFolder"), "path");
+            header.TextTrimming = TextTrimming.CharacterEllipsis;
+            header.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetColumn(header, 1);
+            var added = Typography.Text(null, "path success");
+            var removed = Typography.Text(null, "path danger");
+            var diff = new StackPanel
+            {
+                Orientation = Orientation.Horizontal, Spacing = 5, VerticalAlignment = VerticalAlignment.Center,
+                Children = { added, removed }
+            };
+            Grid.SetColumn(diff, 2);
+            var title = new Grid { Height = 26, Margin = new Thickness(5, 0), ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"),
+                ColumnSpacing = 7, Children = { symbol, header, diff } };
+            var rows = new StackPanel { Spacing = 1, Children = { title } };
+            var ids = group.Select(session => session.Id).ToArray();
+            title.Background = Brushes.Transparent;
+            var menu = new ContextMenu();
+            if (branch is null)
+            {
+                _branchLabel = Typography.Text(_mainBranch, "path");
+                _branchLabel.MaxWidth = 96;
+                _branchLabel.TextTrimming = TextTrimming.CharacterEllipsis;
+                _branchLabel.IsVisible = !string.IsNullOrEmpty(_mainBranch);
+                diff.Children.Add(_branchLabel);
+                AddMenuItem(menu, "OpenFolder", () => OpenFolderRequested?.Invoke());
+                if (!_readingBranch && _mainBranch is null)
+                {
+                    _readingBranch = true;
+                    BranchRequested?.Invoke();
+                }
+            }
+            else
+            {
+                var id = ids[0];
+                AddMenuItem(menu, "ReviewWorktree", () => WorktreeRequested?.Invoke(id, "ReviewWorktree"));
+                AddMenuItem(menu, "OpenFolder", () => WorktreeRequested?.Invoke(id, "OpenFolder"));
+                menu.Items.Add(new Separator());
+                AddMenuItem(menu, "RemoveWorktree", () => WorktreeRequested?.Invoke(id, "RemoveWorktree"));
+                ((MenuItem)menu.Items[3]!).Classes.Add("danger");
+            }
+            title.ContextMenu = menu;
+            foreach (var session in group)
+            {
+                rows.Children.Add(CreateSessionRow(session));
+            }
+
+            var card = new Border { Child = rows };
+            card.Classes.Add("worktree-group");
+            _groups.Add(card, (ids, added, removed));
+            _sessions.Children.Add(card);
         }
+    }
+
+    private Grid CreateSessionRow(SavedSession session)
+    {
+        var label = CommandPaletteIndex.SessionLabel(session);
+        var title = new TextBlock { Text = label, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
+        var status = new StatusGlyph();
+        var provider = new ProviderBadge(session.Profile.Kind, small: true);
+        var meta = Typography.Text(null, "path session-meta");
+        meta.MaxWidth = 82;
+        meta.TextTrimming = TextTrimming.CharacterEllipsis;
+        meta.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(provider, 1);
+        Grid.SetColumn(title, 2);
+        Grid.SetColumn(meta, 3);
+        var content = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*,Auto"), ColumnSpacing = 6,
+            Children = { status, provider, title, meta } };
+        var button = new Button { Content = content };
+        button.Classes.AddRange(["quiet", "navigation", "session-row"]);
+        button.Click += (_, _) => SessionRequested?.Invoke(session.Id);
+        button.ContextRequested += (_, args) =>
+        {
+            if (SessionMenu?.Invoke(session) is { } menu)
+            {
+                menu.Open(button);
+                args.Handled = true;
+            }
+        };
+        LineIcon.Label(button, label);
+        var delete = CreateDeleteButton(session.Id);
+        delete.HorizontalAlignment = HorizontalAlignment.Right;
+        var item = new Grid { Children = { button, delete } };
+        item.Classes.Add("session-item");
+        _buttons.Add(session.Id, (item, button, status, provider, delete, meta));
+        return item;
+    }
+
+    private static string Age(DateTimeOffset created)
+    {
+        var age = DateTimeOffset.UtcNow - created;
+        return age.TotalDays >= 1 ? $"{(int)age.TotalDays}d" :
+            age.TotalHours >= 1 ? $"{(int)age.TotalHours}h" : $"{Math.Max(0, (int)age.TotalMinutes)}m";
+    }
+
+    private static void AddMenuItem(ContextMenu menu, string resource, Action invoke)
+    {
+        var item = new MenuItem { Header = UiText.Get(resource) };
+        item.Click += (_, _) => invoke();
+        menu.Items.Add(item);
     }
 
     private Button CreateDeleteButton(Guid id)

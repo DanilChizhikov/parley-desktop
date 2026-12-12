@@ -34,6 +34,9 @@ public sealed partial class MainWindow
         }
 
         menu.Items.Add(new Separator());
+        var worktree = new MenuItem { Header = UiText.Get("NewWorktreeChat") };
+        worktree.Click += (_, _) => RunAsync(() => ShowNewWorktreeAsync(Project?.Root));
+        menu.Items.Add(worktree);
         var reload = new MenuItem { Header = UiText.Get("ReloadRoles") };
         reload.Click += (_, _) => RunAsync(async () =>
         {
