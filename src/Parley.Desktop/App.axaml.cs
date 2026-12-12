@@ -10,6 +10,7 @@ public sealed partial class App : Application
 {
     static App()
     {
+        Window.WindowOpenedEvent.AddClassHandler<Window>((window, _) => Shell.MacDockIcon.Apply(window));
         WindowBase.OwnerProperty.Changed.AddClassHandler<Window>((window, _) =>
         {
             if (window.Owner is { } owner && window.Classes.Contains("dialog"))
@@ -86,7 +87,6 @@ public sealed partial class App : Application
             }
         }
 
-        Shell.MacDockIcon.Apply();
         base.OnFrameworkInitializationCompleted();
     }
 

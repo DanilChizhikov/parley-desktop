@@ -5,7 +5,6 @@
         xmlns:ui="using:Parley.Desktop.Appearance"
         xmlns:shell="using:Parley.Desktop.Shell"
         x:Class="Parley.Desktop.MainWindow"
-        Icon="avares://Parley.Desktop/Assets/Brand/AppIcon.png"
         Width="1240" Height="800" MinWidth="760" MinHeight="520">
   <Panel>
   <Grid x:Name="ShellGrid" RowDefinitions="38,*,26" ColumnDefinitions="44,Auto,*" Background="{DynamicResource ParleyFrameBrush}"
