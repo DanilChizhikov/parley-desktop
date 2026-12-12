@@ -95,7 +95,7 @@ public sealed partial class MainWindow
             lines.Add(UiText.Format("TrustInstructions", preview));
         }
 
-        var header = RequestCardParts.Header(IconGeometry.ShieldCheck, UiText.Get("TrustTitle"), "warning");
+        var header = RequestCardParts.Header(IconGeometry.ShieldCheck, UiText.Get("TrustTitle"), "working");
         var details = new TextBlock { Text = string.Join("\n", lines), TextWrapping = TextWrapping.Wrap };
         details.Classes.Add("small");
         var note = Typography.Text(UiText.Get("TrustNote"), "caption");
@@ -123,7 +123,7 @@ public sealed partial class MainWindow
         var content = new StackPanel { Spacing = 8, Children = { header, details, note, actions } };
         var card = new Border { Child = content, Padding = new Thickness(12, 10) };
         card.Classes.Add("callout");
-        card.Classes.Add("warning");
+        card.Classes.Add("working");
         return card;
     }
 

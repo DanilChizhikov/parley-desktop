@@ -3,6 +3,7 @@ using System.Text;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Templates;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
@@ -83,6 +84,46 @@ public sealed partial class MainWindow
         AutomationProperties.SetName(ProviderPicker, UiText.Get("SelectProvider"));
         AutomationProperties.SetName(ModelPicker, UiText.Get("ChooseModel"));
         AutomationProperties.SetName(EffortPicker, UiText.Get("ReasoningEffort"));
+        var providerTemplate = new FuncDataTemplate<BackendProfile>((profile, _) =>
+        {
+            if (profile is null)
+            {
+                return null;
+            }
+            var badge = new ProviderBadge(profile.Kind);
+            var name = Typography.Text(profile.DisplayName, "small provider-name");
+            name.TextTrimming = TextTrimming.CharacterEllipsis;
+            return new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, Children = { badge, name } };
+        });
+        ProviderPicker.ItemTemplate = providerTemplate;
+        ModelPicker.ItemTemplate = new FuncDataTemplate<BackendModel>((model, _) =>
+        {
+            var label = Typography.Text(model?.DisplayName, "path");
+            label.TextTrimming = TextTrimming.CharacterEllipsis;
+            return label;
+        });
+        EffortPicker.ItemTemplate = new FuncDataTemplate<string>((effort, _) =>
+        {
+            var icon = new LineIcon { Data = IconGeometry.Brain, Width = 14, Height = 14 };
+            var text = Typography.Text(effort, "small effort-name");
+            return new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Children = { icon, text } };
+        });
+        ModePicker.ItemTemplate = new FuncDataTemplate<PermissionMode>((mode, _) =>
+        {
+            var geometry = mode switch
+            {
+                PermissionMode.AcceptEdits => IconGeometry.Pencil,
+                PermissionMode.Plan => IconGeometry.ClipboardList,
+                PermissionMode.Auto => IconGeometry.Sparkles,
+                PermissionMode.BypassPermissions => IconGeometry.ShieldAlert,
+                PermissionMode.DontAsk => IconGeometry.Shield,
+                _ => IconGeometry.Hand,
+            };
+            var glyph = new LineIcon { Data = geometry, Width = 14, Height = 14 };
+            var text = Typography.Text(UiText.Get("Mode" + mode), "small");
+            return new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Children = { glyph, text } };
+        });
+        ForceStopLabel.Text = UiText.Get("ForceStop");
         LineIcon.Label(AttachButton, UiText.Get("AttachFiles"));
         LineIcon.Label(ComposerOptionsButton, UiText.Get("ComposerOptions"));
         LineIcon.Label(RemovePreparedContext, UiText.Get("RemovePreparedContext"));
@@ -160,8 +201,13 @@ public sealed partial class MainWindow
                 _ = ReadModelsOnceAsync(profile, reportErrors: true);
             }
         };
-        PromptInput.TextChanged += (_, _) =>
+        PromptInput.PropertyChanged += (_, args) =>
         {
+            if (args.Property != TextBox.TextProperty)
+            {
+                return;
+            }
+            UpdateSendAvailability();
             if (!_rendering)
             {
                 RememberDraft(_shownComposer, PromptInput.Text);
@@ -170,25 +216,31 @@ public sealed partial class MainWindow
             }
         };
         PromptInput.UndoLimit = 100;
-        DragDrop.SetAllowDrop(ComposerCard, true);
-        ComposerCard.AddHandler(DragDrop.DragEnterEvent, (_, args) =>
-            ComposerCard.Classes.Set("drop-target", args.DataTransfer.Contains(DataFormat.File)));
-        ComposerCard.AddHandler(DragDrop.DragLeaveEvent, (_, _) => ComposerCard.Classes.Set("drop-target", false));
-        ComposerCard.AddHandler(DragDrop.DragOverEvent, (_, args) =>
+        BindComposerDrop(ActiveChatPane, AttachAsync);
+    }
+
+    private void BindComposerDrop(ChatPaneView pane, Func<IReadOnlyList<IStorageItem>, Task> attach)
+    {
+        var composer = pane.ComposerCard;
+        DragDrop.SetAllowDrop(composer, true);
+        composer.AddHandler(DragDrop.DragEnterEvent, (_, args) =>
+            composer.Classes.Set("drop-target", pane.PromptInput.IsEnabled && args.DataTransfer.Contains(DataFormat.File)));
+        composer.AddHandler(DragDrop.DragLeaveEvent, (_, _) => composer.Classes.Set("drop-target", false));
+        composer.AddHandler(DragDrop.DragOverEvent, (_, args) =>
         {
-            if (args.DataTransfer.Contains(DataFormat.File))
+            if (pane.PromptInput.IsEnabled && args.DataTransfer.Contains(DataFormat.File))
             {
                 args.DragEffects = DragDropEffects.Copy;
                 args.Handled = true;
             }
         });
-        ComposerCard.AddHandler(DragDrop.DropEvent, (_, args) =>
+        composer.AddHandler(DragDrop.DropEvent, (_, args) =>
         {
-            ComposerCard.Classes.Set("drop-target", false);
-            if (args.DataTransfer.TryGetFiles() is { Length: > 0 } files)
+            composer.Classes.Set("drop-target", false);
+            if (pane.PromptInput.IsEnabled && args.DataTransfer.TryGetFiles() is { Length: > 0 } files)
             {
                 args.Handled = true;
-                RunAsync(() => AttachAsync(files));
+                RunAsync(() => attach(files));
             }
         });
     }
@@ -218,7 +270,7 @@ public sealed partial class MainWindow
         if (!_shownProfiles.SequenceEqual(list))
         {
             _shownProfiles = list;
-            ProviderPicker.ItemsSource = list.Select(item => item.DisplayName).ToArray();
+            ProviderPicker.ItemsSource = list;
         }
 
         ProviderPicker.SelectedIndex = list.FindIndex(item => item.SameAccount(profile));
@@ -238,7 +290,7 @@ public sealed partial class MainWindow
         if (!_shownModels.SequenceEqual(models))
         {
             _shownModels = models.ToArray();
-            ModelPicker.ItemsSource = models.Select(item => item.DisplayName).ToArray();
+            ModelPicker.ItemsSource = models;
         }
 
         ModelPicker.SelectedIndex = models.FindIndex(item => item.Id == (profile.Model ?? string.Empty));
@@ -263,7 +315,7 @@ public sealed partial class MainWindow
         if (!ReferenceEquals(_shownModes, modes))
         {
             _shownModes = modes;
-            ModePicker.ItemsSource = modes.Select(mode => UiText.Get("Mode" + mode)).ToArray();
+            ModePicker.ItemsSource = modes;
         }
 
         ModePicker.SelectedIndex = Math.Max(0, Array.IndexOf(modes, ComposerMode));
@@ -278,21 +330,31 @@ public sealed partial class MainWindow
         AttachButton.IsEnabled = editable;
         PromptInput.IsEnabled = editable;
         var delegating = chat is not null && _delegationRuns.ContainsKey(chat.Session.Id);
-        SendButton.IsEnabled = editable && !delegating;
+        UpdateSendAvailability();
         var sendState = delegating ? "SendWorking" : chat?.IsRunning == true ? "SendQueue" : "SendNow";
         LineIcon.Label(SendButton, UiText.Get(sendState));
         SendButton.Classes.Set("queue", chat?.IsRunning == true && !delegating);
+        SendIcon.Data = chat?.IsRunning == true && !delegating ? IconGeometry.Queue : IconGeometry.Send;
         CancelTurnButton.IsVisible = chat?.IsRunning == true;
         ForceStopButton.IsVisible = chat?.IsRunning == true;
         var stopLabel = chat is { QueuedCount: > 0 }
-            ? UiText.Format("CancelQueued", chat.QueuedCount) : UiText.Get("StopTask");
+            ? UiText.Format("CancelQueued", chat.QueuedCount) : UiText.Get("StopShort");
         LineIcon.Label(CancelTurnButton, stopLabel);
+        CancelTurnLabel.Text = stopLabel;
         var context = chat?.Session.PendingContext;
         PreparedContextBar.IsVisible = context is { Length: > 0 };
         PreparedContextLabel.Text = context is null ? null : UiText.Format("PreparedContext", (context.Length + 3) / 4);
         RemovePreparedContext.IsEnabled = editable && chat?.IsRunning == false;
         RenderUsageStatus(chat?.Transcript.Usage);
         RenderAttachments();
+    }
+
+    private void UpdateSendAvailability()
+    {
+        var chat = Chat;
+        var delegating = chat is not null && _delegationRuns.ContainsKey(chat.Session.Id);
+        SendButton.IsEnabled = !_busyVisible && !IsOpeningChat && Project is not null && chat?.CanCompose != false && !delegating &&
+            (!string.IsNullOrWhiteSpace(PromptInput.Text) || ComposerAttachments.Count > 0);
     }
 
     private async Task SaveComposerSelectionAsync(BackendProfile profile, PermissionMode mode)
@@ -330,14 +392,21 @@ public sealed partial class MainWindow
         chat.SetSelection(chat.Session.NextProfile ?? chat.Session.Profile, mode);
     }
 
-    private async Task<ProjectChat> OpenDraftAsync(WorkspaceProject project,
-        (BackendProfile Profile, PermissionMode Mode, string Prompt) draft, RolePreset? role = null)
+    private Task<ProjectChat> OpenDraftAsync(WorkspaceProject project,
+        (BackendProfile Profile, PermissionMode Mode, string Prompt) draft, RolePreset? role = null) =>
+        OpenDraftCoreAsync(project, draft, (role, null));
+
+    private async Task<ProjectChat> OpenDraftCoreAsync(WorkspaceProject project,
+        (BackendProfile Profile, PermissionMode Mode, string Prompt) draft, (RolePreset? Role, WorktreeStart? Start) request)
     {
+        var (role, start) = request;
         var token = _lifetime.Token;
         var configuration = await _configurations.LoadAsync(project.Root, token);
-        var persistence = new ChatPersistence(project.Root, _locks, _previewDirectory is null ? _worktrees : null);
+        var persistence = new ChatPersistence(project.Root, _locks, _worktrees);
         var isolation = (configuration.Skills, !_workspace.Preferences.UseWorktrees, true);
-        var saved = await persistence.CreateAsync(draft.Profile, token, isolation);
+        var saved = start is null
+            ? await persistence.CreateAsync(draft.Profile, token, isolation)
+            : await persistence.CreateWorktreeAsync(draft.Profile, (configuration.Skills, start), token);
         var options = _workspace.DefaultPreset is { } name && _workspace.ChatPresets.TryGetValue(name, out var preset)
             ? preset : NewChatOptions(configuration);
         saved = saved with
@@ -346,19 +415,27 @@ public sealed partial class MainWindow
             Title = role is null ? null : RoleLabel(role), Role = role?.Name, RolePreset = role
         };
         var selected = (project.Root, saved, configuration);
-        var chat = await ReadChatAsync(selected, token);
+        ProjectChat? chat = null;
         try
         {
-            await UpdateProjectAsync(project.Root, current => current with
+            chat = await ReadChatAsync(selected, token);
+            var updated = await _store.UpdateAsync(state =>
             {
-                Sessions = [.. current.Sessions, saved],
-                SelectedSession = saved.Id,
-                Draft = null
-            });
+                var current = state.Find(project.Root) ?? throw ChatOwnershipLost();
+                return state.Put(current with { Sessions = [.. current.Sessions, saved], SelectedSession = saved.Id, Draft = null })
+                    with { SelectedProject = project.Root };
+            }, token);
+            var previous = Project?.SelectedSession;
+            _workspace = updated;
+            PreservePaneSelection(previous, saved.Id);
         }
         catch
         {
-            await chat.DisposeAsync();
+            if (chat is not null)
+            {
+                await chat.DisposeAsync();
+            }
+            await persistence.DiscardCreatedAsync(saved);
             throw;
         }
 
@@ -820,6 +897,7 @@ public sealed partial class MainWindow
 
     private void RenderAttachments()
     {
+        UpdateSendAvailability();
         var scope = ComposerScope;
         var attachments = ComposerAttachments;
         if (_shownAttachmentScope == scope && _shownAttachments.SequenceEqual(attachments))
@@ -829,12 +907,31 @@ public sealed partial class MainWindow
 
         _shownAttachments = attachments.ToArray();
         _shownAttachmentScope = scope;
-        AttachmentList.Children.Clear();
-        AttachmentList.IsVisible = attachments.Count > 0;
+        RenderAttachmentList(AttachmentList, attachments, attachment => RemoveAttachment(scope, attachment));
+    }
+
+    private void RemoveAttachment((string Root, Guid? Session) scope, ChatAttachment attachment)
+    {
+        if (_attachments.TryGetValue(scope, out var current))
+        {
+            current.Remove(attachment);
+            RenderAttachments();
+            if (scope.Session is { } id && _chats.Find(id) is { } chat)
+            {
+                RefreshSplit(chat);
+            }
+        }
+    }
+
+    private static void RenderAttachmentList(WrapPanel list, IReadOnlyList<ChatAttachment> attachments, Action<ChatAttachment> remove)
+    {
+        list.Children.Clear();
+        list.IsVisible = attachments.Count > 0;
         for (var index = 0; index < attachments.Count; index++)
         {
             var attachment = attachments[index];
             var text = new TextBlock { Text = attachment.Name, MaxWidth = 180, TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis };
+            text.Classes.Add("path");
             var content = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 6 };
             var preview = new AttachmentPreview(attachment.Name, attachment.Thumbnail);
             if (preview.CreateImage(20) is { } image)
@@ -857,6 +954,10 @@ public sealed partial class MainWindow
 
             text.VerticalAlignment = VerticalAlignment.Center;
             content.Children.Add(text);
+            var bytes = attachment.Image?.Data.Length ?? Encoding.UTF8.GetByteCount(attachment.Text ?? string.Empty);
+            var size = Typography.Text(bytes < 1024 ? $"{bytes} B" : $"{bytes / 1024d:0.#} KB", "caption");
+            size.VerticalAlignment = VerticalAlignment.Center;
+            content.Children.Add(size);
             var button = LineIcon.CompactButton(IconGeometry.Close, UiText.Format("RemoveAttachment", attachment.Name));
             button.Width = 20;
             button.Height = 20;
@@ -864,15 +965,8 @@ public sealed partial class MainWindow
             var chip = new Border { Child = content };
             chip.Classes.Add("chip");
             ToolTip.SetTip(chip, UiText.Format(attachment.Image is null ? "AttachmentTip" : "ImageAttachmentTip", attachment.Name));
-            button.Click += (_, _) =>
-            {
-                if (_attachments.TryGetValue(scope, out var current))
-                {
-                    current.Remove(attachment);
-                    RenderAttachments();
-                }
-            };
-            AttachmentList.Children.Add(chip);
+            button.Click += (_, _) => remove(attachment);
+            list.Children.Add(chip);
             Motion.ScaleIn(chip);
         }
     }
