@@ -13,8 +13,8 @@ namespace Parley.Desktop.Chat.Panels;
 
 internal sealed class AgentGraphCanvas : Border
 {
-    private const double NodeWidth = 220;
-    private const double NodeHeight = 64;
+    private const double NodeWidth = 204;
+    private const double NodeHeight = 76;
 
     private readonly Canvas _canvas = new();
     private readonly ScaleTransform _scale = new(1, 1);
@@ -36,7 +36,9 @@ internal sealed class AgentGraphCanvas : Border
         group.Children.Add(_pan);
         _canvas.RenderTransform = group;
         _canvas.RenderTransformOrigin = RelativePoint.TopLeft;
-        Child = _canvas;
+        var dots = new DotGrid();
+        Child = new Grid { Children = { dots, _canvas } };
+        ActualThemeVariantChanged += (_, _) => dots.InvalidateVisual();
         Background = Brushes.Transparent;
         Cursor = new Cursor(StandardCursorType.SizeAll);
         PointerPressed += (_, args) =>
@@ -79,7 +81,7 @@ internal sealed class AgentGraphCanvas : Border
         };
     }
 
-    internal void Show(IReadOnlyList<AgentNode> nodes, string? selected)
+    internal void Show(IReadOnlyList<AgentNode> nodes, string? selected, Func<AgentNode, bool>? filter = null)
     {
         Selected = selected ?? Selected ?? nodes.FirstOrDefault()?.Id;
         _canvas.Children.Clear();
@@ -92,7 +94,8 @@ internal sealed class AgentGraphCanvas : Border
                 continue;
             }
 
-            var edge = Edge((from.X + NodeWidth, from.Y + NodeHeight / 2), (to.X, to.Y + NodeHeight / 2));
+            var edge = Edge((from.X + NodeWidth, from.Y + NodeHeight / 2),
+                (to.X, to.Y + NodeHeight / 2), node.Status == ToolRunStatus.Running);
             _canvas.Children.Add(edge);
         }
 
@@ -105,6 +108,7 @@ internal sealed class AgentGraphCanvas : Border
             }
 
             var card = Node(node);
+            card.Opacity = filter?.Invoke(node) == false ? 0.35 : 1;
             Canvas.SetLeft(card, position.X);
             Canvas.SetTop(card, position.Y);
             _canvas.Children.Add(card);
@@ -131,7 +135,7 @@ internal sealed class AgentGraphCanvas : Border
         _pan.Y = Math.Max(margin, (Bounds.Height - _content.Height * scale) / 2);
     }
 
-    private static Path Edge((double X, double Y) from, (double X, double Y) to)
+    private static Path Edge((double X, double Y) from, (double X, double Y) to, bool running)
     {
         var middle = (from.X + to.X) / 2;
         var figure = new PathFigure { StartPoint = new Point(from.X, from.Y), IsClosed = false, IsFilled = false };
@@ -140,7 +144,13 @@ internal sealed class AgentGraphCanvas : Border
         var geometry = new PathGeometry();
         geometry.Figures!.Add(figure);
         var path = new Path { Data = geometry, StrokeThickness = 1.5 };
-        path[!Shape.StrokeProperty] = new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("ParleyInputBrush");
+        var brush = running ? "ParleyWorkingBrush" : "ParleyLine2Brush";
+        path[!Shape.StrokeProperty] = new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension(brush);
+        if (running)
+        {
+            path.StrokeDashArray = [4, 4];
+            path.Classes.Add("agent-live-edge");
+        }
         return path;
     }
 
@@ -148,7 +158,7 @@ internal sealed class AgentGraphCanvas : Border
     {
         Control status = node.Status == ToolRunStatus.Running
             ? new LoadingSpinner { Width = 12, Height = 12 }
-            : new LineIcon
+            : node.Provider != Workspace.BackendKind.None ? new ProviderBadge(node.Provider, small: true) : new LineIcon
             {
                 Data = node.Status switch
                 {
@@ -158,7 +168,7 @@ internal sealed class AgentGraphCanvas : Border
                 },
                 Width = 13, Height = 13
             };
-        status.Classes.Add(node.Status switch { ToolRunStatus.Failed => "danger", ToolRunStatus.Done => "success", _ => "muted" });
+        status.Classes.Add(node.Status switch { ToolRunStatus.Failed => "danger", ToolRunStatus.Done => "success", ToolRunStatus.Running => "status-running", _ => "muted" });
         status.VerticalAlignment = VerticalAlignment.Center;
         var title = new TextBlock { Text = node.Title, FontWeight = FontWeight.Medium, TextTrimming = TextTrimming.CharacterEllipsis };
         var header = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 6, Children = { status, title } };
@@ -168,7 +178,9 @@ internal sealed class AgentGraphCanvas : Border
             : $"{UiText.Format("AgentToolCalls", node.ToolCalls)} · {node.LastTool}";
         var meta = Typography.Text(detail, "caption");
         meta.TextTrimming = TextTrimming.CharacterEllipsis;
-        var card = new Border { Child = new StackPanel { Spacing = 4, Children = { header, meta } }, Width = NodeWidth, Height = NodeHeight };
+        var label = UiText.Get(node.StatusKey);
+        var tag = Typography.Text(label, node.Status == ToolRunStatus.Running ? "caption question" : "caption");
+        var card = new Border { Child = new StackPanel { Spacing = 4, Children = { header, meta, tag } }, Width = NodeWidth, Height = NodeHeight };
         card.Classes.Add("agent-node");
         card.Classes.Set("selected", node.Id == Selected);
         card.Classes.Set("failed", node.Status == ToolRunStatus.Failed);
@@ -180,5 +192,23 @@ internal sealed class AgentGraphCanvas : Border
             NodeSelected?.Invoke(node.Id);
         };
         return card;
+    }
+
+    private sealed class DotGrid : Control
+    {
+        public override void Render(DrawingContext context)
+        {
+            if (!this.TryFindResource("ParleyLine2Brush", ActualThemeVariant, out var resource) || resource is not IBrush dots)
+            {
+                return;
+            }
+            for (var x = 9d; x < Bounds.Width; x += 18)
+            {
+                for (var y = 9d; y < Bounds.Height; y += 18)
+                {
+                    context.DrawEllipse(dots, null, new Point(x, y), 0.75, 0.75);
+                }
+            }
+        }
     }
 }

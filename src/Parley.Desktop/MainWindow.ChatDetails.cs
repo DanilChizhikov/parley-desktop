@@ -25,7 +25,7 @@ public sealed partial class MainWindow
     private static readonly ChatDetailsSection[] DetailsSections =
     [
         ChatDetailsSection.Todos, ChatDetailsSection.Plan, ChatDetailsSection.Tasks, ChatDetailsSection.Agents,
-        ChatDetailsSection.Mcp, ChatDetailsSection.Skills, ChatDetailsSection.Usage
+        ChatDetailsSection.Changes, ChatDetailsSection.Mcp, ChatDetailsSection.Skills, ChatDetailsSection.Usage
     ];
 
     private (Guid Id, ChatDetailsSection Section, string State)? _renderedDetails;
@@ -34,6 +34,7 @@ public sealed partial class MainWindow
     private DateTimeOffset? _limitsUpdatedAt;
     private bool _usageTurnsExpanded;
     private bool _largeResultsExpanded;
+    private bool? _detailsRequested;
 
     private void BindChatDetails()
     {
@@ -43,12 +44,17 @@ public sealed partial class MainWindow
         DetailsTabs.SectionSelected += _ =>
         {
             ChatDetailsSearch.Text = null;
+            if (DetailsTabs.Selected == ChatDetailsSection.Changes)
+            {
+                RefreshWorktreeChanges(Chat, invalidate: true);
+            }
             RenderChatDetails(Chat, force: true);
             Motion.FadeIn(ChatDetailsContent);
         };
         ChatDetailsSearch.PlaceholderText = UiText.Get("FilterItems");
         ChatDetailsButton.Click += (_, _) =>
         {
+            ShowWorkspaceScreen();
             ProjectPane.SelectedItem = ChatTab;
             SetChatDetailsOpen(!SidePanel.IsVisible);
         };
@@ -56,27 +62,39 @@ public sealed partial class MainWindow
         var limits = new Flyout { Placement = PlacementMode.TopEdgeAlignedRight };
         limits.Opening += (_, _) => OpenLimits(limits);
         UsageStatusButton.Flyout = limits;
-        var statusLimits = new Flyout { Placement = PlacementMode.TopEdgeAlignedRight };
-        statusLimits.Opening += (_, _) => OpenLimits(statusLimits);
-        AppStatusBar.LimitsButton.Flyout = statusLimits;
         ChatDetailsSearch.TextChanged += (_, _) => RenderChatDetails(Chat, force: true);
-        SizeChanged += (_, args) => InteractionScroll.MaxHeight = Math.Clamp(args.NewSize.Height * 0.55, 220, 620);
     }
 
     private void ShowDetails(ChatDetailsSection section)
     {
         DetailsTabs.Select(section, notify: false);
         ChatDetailsSearch.Text = null;
+        if (section == ChatDetailsSection.Changes)
+        {
+            RefreshWorktreeChanges(Chat, invalidate: true);
+        }
         SetChatDetailsOpen(true);
     }
 
     private void SetChatDetailsOpen(bool open)
     {
+        _detailsRequested = open;
+        if (open && Bounds.Width is > 0 and < 920 && !_sidebarCollapsed)
+        {
+            SetSidebarCollapsed(true);
+        }
+        UpdateDetailsVisibility();
+        RenderChatDetails(Chat, force: true);
+    }
+
+    private void UpdateDetailsVisibility()
+    {
+        var open = !AgentGraphHost.IsVisible && Project is not null &&
+            (_detailsRequested ?? (Bounds.Width == 0 || Bounds.Width >= (IsSplit ? 1220 : 920)));
         var opening = open && !SidePanel.IsVisible;
         SidePanel.IsVisible = open;
         SidePanelSplitter.IsVisible = open;
         ChatDetailsButton.Classes.Set("selected", open);
-        RenderChatDetails(Chat, force: true);
         if (opening)
         {
             Motion.EnterFromRight(SidePanel);
@@ -86,6 +104,7 @@ public sealed partial class MainWindow
     private void RenderChatDetails(ProjectChat? chat, bool force = false)
     {
         UpdateDetailCounts(chat);
+        RenderReviewBadge(chat);
         if (!SidePanel.IsVisible)
         {
             return;
@@ -111,6 +130,7 @@ public sealed partial class MainWindow
             ChatDetailsSection.Plan => $"{ComposerMode}:{chat.CanSend}:{transcript.LatestPlan}",
             ChatDetailsSection.Tasks => $"{chat.Status}:{chat.QueuedCount}:{transcript.Progress}:{AgentRevision(transcript)}",
             ChatDetailsSection.Agents => DelegationDetailsState(chat) + ":" + AgentRevision(transcript),
+            ChatDetailsSection.Changes => $"{_worktreeChanges?.Review?.Tree}:{_changesCancellation is not null}:{chat.Session.AutoMerge}",
             ChatDetailsSection.Mcp => chat.Configuration.McpSnapshot?.Revision + "|" + chat.Configuration.McpError +
                 "|" + string.Join(',', chat.McpStatuses.Values.Select(status => status.ToString())) + "|" + string.Join(',', options.DisabledServers),
             ChatDetailsSection.Skills => string.Join(',', chat.Configuration.Skills.Skills) +
@@ -142,6 +162,9 @@ public sealed partial class MainWindow
                 break;
             case ChatDetailsSection.Agents:
                 RenderAgents(chat);
+                break;
+            case ChatDetailsSection.Changes:
+                RenderChanges(chat);
                 break;
             case ChatDetailsSection.Mcp:
                 RenderMcp(chat, options);
@@ -185,9 +208,10 @@ public sealed partial class MainWindow
         }
 
         var done = todos.Count(todo => todo.Status == ChatTodoStatus.Completed);
-        var label = string.Format(CultureInfo.CurrentCulture, UiText.Get("TodosProgress"), done, todos.Count);
-        controls.Add(DetailParts.Meter(label, (100d * done / todos.Count, string.Empty)));
-        controls.Add(Parley.Desktop.Chat.Blocks.TodoListView.Create(todos));
+        var progress = new ProgressBar { Value = 100d * done / todos.Count, Margin = new Thickness(0, 0, 0, 8) };
+        controls.Add(progress);
+        var items = Parley.Desktop.Chat.Blocks.TodoListView.Create(todos, showStatus: true);
+        controls.Add(items);
     }
 
     private void RenderPlan(ProjectChat chat)
@@ -618,7 +642,8 @@ public sealed partial class MainWindow
         UsageStatusBar.IsVisible = usage is not null;
         if (usage is null)
         {
-            AppStatusBar.LimitsButton.IsVisible = false;
+            UsageLimits.IsVisible = false;
+            UsageStatusIcon.IsVisible = true;
             return;
         }
 
@@ -652,9 +677,6 @@ public sealed partial class MainWindow
         var now = DateTimeOffset.Now;
         UsageLimits.SessionFraction = LimitRemaining(session, now) / 100d;
         UsageLimits.WeeklyFraction = LimitRemaining(weekly, now) / 100d;
-        AppStatusBar.LimitsButton.IsVisible = UsageLimits.IsVisible;
-        AppStatusBar.Ring.SessionFraction = UsageLimits.SessionFraction;
-        AppStatusBar.Ring.WeeklyFraction = UsageLimits.WeeklyFraction;
         var description = UiText.Get("DetailsUsage");
         if (session is not null)
         {
@@ -735,6 +757,7 @@ public sealed partial class MainWindow
         if (Chat == chat)
         {
             RenderUsageStatus(chat.Transcript.Usage);
+            RenderStatusBar(Project, chat);
             RenderChatDetails(chat, force: true);
         }
     }
@@ -806,7 +829,7 @@ public sealed partial class MainWindow
         var controls = ChatDetailsContent.Children;
         AddDetailAction(IconGeometry.External, UiText.Get("OpenAgentsWindow"), () => OpenAgentWindow(chat));
         AddDetailAction(IconGeometry.ArrowUpRight, UiText.Get("SendContext"), () => RunAsync(() => ShowContextHandoffAsync(chat)));
-        var nodes = AgentGraphBuilder.Build(chat.Transcript.Lines, (UiText.Get("MainAgent"), chat.IsRunning));
+        var nodes = GraphNodes(chat);
         var context = TranscriptContextFor(chat);
         if (!nodes.Any(node => node.Id == _selectedAgent))
         {
@@ -861,14 +884,7 @@ public sealed partial class MainWindow
             controls.Add(DetailLabel(UiText.Get("NoRelatedChats"), "caption"));
         }
 
-        var graph = DetailButton("AgentGraph", () => RunAsync(async () =>
-        {
-            var dialog = new AgentGraphDialog(sessions, chat.Session.Id, _chats.Find);
-            if (await dialog.ShowDialog<Guid?>(this) is { } selected)
-            {
-                await SelectSessionAsync(chat.Root, selected);
-            }
-        }));
+        var graph = DetailButton("AgentGraph", ShowAgentGraph);
         graph.Classes.Add("small");
         graph.Classes.Add("quiet");
         controls.Add(graph);
@@ -894,8 +910,19 @@ public sealed partial class MainWindow
 
     private void OpenAgentWindow(ProjectChat chat)
     {
-        var window = new AgentGraphWindow(() => AgentGraphBuilder.Build(chat.Transcript.Lines, (UiText.Get("MainAgent"), chat.IsRunning)),
-            TranscriptContextFor(chat));
+        var context = TranscriptContextFor(chat);
+        var window = new AgentGraphWindow(() => GraphNodes(chat), context);
+        window.AddActions += AddGraphActions;
+        window.OpenChat += id => RunAsync(async () =>
+        {
+            await SelectSessionAsync(chat.Root, id);
+            await _selectionLoad;
+            if (Project?.SelectedSession == id)
+            {
+                ShowWorkspaceScreen();
+                Activate();
+            }
+        });
         chat.Changed += window.OnChatChanged;
         window.Closed += (_, _) => chat.Changed -= window.OnChatChanged;
         window.Show(this);
@@ -923,7 +950,7 @@ public sealed partial class MainWindow
             return;
         }
 
-        var persistence = new ChatPersistence(project.Root, _locks, _previewDirectory is null ? _worktrees : null);
+        var persistence = new ChatPersistence(project.Root, _locks, _worktrees);
         var isolation = (source.Configuration.Skills, !_workspace.Preferences.UseWorktrees, true);
         var saved = await persistence.CreateAsync(profile, _lifetime.Token, isolation);
         var title = duplicate ? UiText.Get("DuplicateChat") : preset is null ? null : RoleLabel(preset);
