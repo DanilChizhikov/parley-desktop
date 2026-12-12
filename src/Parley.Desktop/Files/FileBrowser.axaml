@@ -3,14 +3,16 @@
              xmlns:edit="clr-namespace:AvaloniaEdit;assembly=AvaloniaEdit"
              xmlns:ui="using:Parley.Desktop.Appearance"
              x:Class="Parley.Desktop.Files.FileBrowser">
-  <Grid ColumnDefinitions="200,6,*" RowDefinitions="Auto,Auto,*" RowSpacing="8">
-    <Border Grid.ColumnSpan="3" Classes="strip-bar" Margin="8,8,8,0">
+  <Grid ColumnDefinitions="232,1,*" RowDefinitions="38,Auto,*">
+    <Border Grid.Column="2" Classes="strip-bar file-strip">
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-        <TextBlock x:Name="FileLocation" Classes="path" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4" VerticalAlignment="Center">
+          <TextBlock x:Name="FileLocation" Classes="path" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+          <TextBlock Grid.Column="1" x:Name="FileName" Classes="path label" MaxWidth="165" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+          <TextBlock Grid.Column="2" x:Name="FileDirty" Text="●" Classes="question caption" IsVisible="False" VerticalAlignment="Center" />
+        </Grid>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
-          <Button x:Name="SaveFileButton" Classes="quiet icon compact">
-            <ui:LineIcon Data="{x:Static ui:IconGeometry.Save}" />
-          </Button>
+          <Button x:Name="SaveFileButton" Classes="primary compact" />
           <Button x:Name="OpenExternalButton" Classes="quiet icon compact subtle">
             <ui:LineIcon Data="{x:Static ui:IconGeometry.External}" />
           </Button>
@@ -23,13 +25,21 @@
         </StackPanel>
       </Grid>
     </Border>
-    <TextBlock Grid.Row="1" Grid.ColumnSpan="3" x:Name="FileNotice" Classes="warning" TextWrapping="Wrap" IsVisible="False" />
-    <Border Grid.Row="2" Padding="4,0,0,8" Margin="4,0,0,0" ClipToBounds="True">
+    <Border Grid.Row="1" Grid.Column="2" x:Name="FileNoticeBar" Classes="callout warning" IsVisible="False" Margin="8,6" Padding="10,6">
+      <WrapPanel ItemSpacing="8" LineSpacing="6">
+        <TextBlock x:Name="FileNotice" Classes="warning" TextWrapping="Wrap" VerticalAlignment="Center" />
+        <WrapPanel x:Name="FileConflictActions" ItemSpacing="4" LineSpacing="4">
+          <Button x:Name="ReloadConflictButton" Classes="compact" />
+          <Button x:Name="OverwriteConflictButton" Classes="compact danger" />
+        </WrapPanel>
+      </WrapPanel>
+    </Border>
+    <Border Grid.RowSpan="3" Padding="4,8,4,8" Background="{DynamicResource ParleySurface2Brush}" ClipToBounds="True">
       <TreeView x:Name="FileTree" />
     </Border>
-    <GridSplitter Grid.Row="2" Grid.Column="1" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext"
-                  Background="Transparent" />
-    <Border Grid.Row="2" Grid.Column="2" Classes="surface" ClipToBounds="True" Margin="0,0,8,8">
+    <GridSplitter Grid.RowSpan="3" Grid.Column="1" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext"
+                  Background="{DynamicResource ParleyBorderBrush}" />
+    <Border Grid.Row="2" Grid.Column="2" ClipToBounds="True">
       <Grid Margin="{StaticResource ParleyGutter}">
         <TextBlock x:Name="PreviewMessage" Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center"
                    Margin="14" TextWrapping="Wrap" TextAlignment="Center" />

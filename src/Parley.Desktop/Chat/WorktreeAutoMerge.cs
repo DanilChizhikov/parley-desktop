@@ -5,7 +5,7 @@ namespace Parley.Desktop.Chat;
 
 internal sealed class WorktreeAutoMerge(WorktreeMerge merge, Func<WorktreeReview, CancellationToken, Task> apply)
 {
-    internal async Task<WorktreeReview?> CaptureAsync(string project, (Guid Id, string Cwd) session, CancellationToken token)
+    internal async Task<WorktreeReview?> CaptureAsync(string project, SessionWorktree session, CancellationToken token)
     {
         try
         {
@@ -18,7 +18,7 @@ internal sealed class WorktreeAutoMerge(WorktreeMerge merge, Func<WorktreeReview
     }
 
     internal async Task CompleteAsync(string project,
-        ((Guid Id, string Cwd) Session, WorktreeReview? Before, TurnStatus Status) turn, CancellationToken token)
+        (SessionWorktree Session, WorktreeReview? Before, TurnStatus Status) turn, CancellationToken token)
     {
         if (turn.Status != TurnStatus.Completed || turn.Before is not { Target: { } branch } before ||
             token.IsCancellationRequested)

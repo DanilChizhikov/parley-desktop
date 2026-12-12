@@ -1,6 +1,8 @@
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Parley.Core;
+using Parley.Core.Skills;
 using Parley.Desktop.Chat;
+using Parley.Desktop.Configuration;
 using Parley.Desktop.Infrastructure;
 using Parley.Desktop.Workspace;
 
@@ -9,6 +11,92 @@ namespace Parley.Desktop.Tests;
 [TestClass]
 public sealed class WorktreeMergeTests
 {
+    [TestMethod]
+    public async Task NamedWorktreeUsesTheSelectedBaseAndReopensWithTheSameBranch()
+    {
+        using var repo = new Repository();
+        await repo.InitializeAsync();
+        await repo.GitAsync(repo.Main, "branch", "preview-base");
+        var baseCommit = await repo.GitAsync(repo.Main, "rev-parse", "preview-base");
+        await File.WriteAllTextAsync(Path.Combine(repo.Main, "newer.txt"), "newer\n", repo.Token);
+        await repo.CommitAsync(repo.Main);
+
+        var processes = new DesktopProcessRunner();
+        var locks = new OperatingSystemSessionFileLocks();
+        var worktrees = new GitWorktrees(processes, locks);
+        var persistence = new ChatPersistence(repo.Main, locks, worktrees);
+        var profile = new BackendProfile(BackendKind.Codex);
+        var configurationFiles = new ConfigurationFiles();
+        var loader = new SkillCatalogLoader(configurationFiles);
+        var paths = new SkillCatalogPaths(repo.Main, Path.Combine(repo.Main, "skills"));
+        var skills = await loader.LoadAsync(paths, repo.Token);
+        var start = new WorktreeStart("preview-base", "parley/design-review");
+        var saved = await persistence.CreateWorktreeAsync(profile, (skills, start), repo.Token);
+        await using var access = await persistence.AcquireAsync(saved, repo.Token);
+        var metadata = access.Metadata;
+        var session = new SessionWorktree(saved.Id, metadata.WorkingDirectory, saved.WorktreeBranch);
+        Assert.AreEqual(start.Branch, saved.WorktreeBranch);
+        Assert.AreEqual(baseCommit, await repo.GitAsync(session.Cwd, "rev-parse", "HEAD"));
+        Assert.IsTrue(await worktrees.VerifyAsync(repo.Main, session, repo.Token));
+        Assert.IsFalse(await worktrees.VerifyAsync(repo.Main, session with { Branch = null }, repo.Token));
+    }
+
+    [TestMethod]
+    public async Task DiscardingAnUnregisteredChatRemovesOnlyItsWorktreeAndBranch()
+    {
+        using var repo = new Repository();
+        await repo.InitializeAsync();
+        var processes = new DesktopProcessRunner();
+        var locks = new OperatingSystemSessionFileLocks();
+        var worktrees = new GitWorktrees(processes, locks);
+        var persistence = new ChatPersistence(repo.Main, locks, worktrees);
+        var profile = new BackendProfile(BackendKind.Codex);
+        var configurationFiles = new ConfigurationFiles();
+        var loader = new SkillCatalogLoader(configurationFiles);
+        var paths = new SkillCatalogPaths(repo.Main, Path.Combine(repo.Main, "skills"));
+        var skills = await loader.LoadAsync(paths, repo.Token);
+        var start = new WorktreeStart("main", "parley/discard");
+        var saved = await persistence.CreateWorktreeAsync(profile, (skills, start), repo.Token);
+        var folder = GitWorktrees.WorktreeFolder(repo.Main, saved.Id);
+        Assert.IsTrue(Directory.Exists(folder));
+
+        await persistence.DiscardCreatedAsync(saved);
+
+        Assert.IsFalse(Directory.Exists(folder));
+        Assert.IsTrue(Directory.Exists(repo.Cwd));
+        var branches = await repo.GitAsync(repo.Main, "for-each-ref", "--format=%(refname:short)", "refs/heads/");
+        Assert.IsFalse(branches.Split('\n').Contains(start.Branch));
+        Assert.IsTrue(branches.Split('\n').Contains(GitWorktrees.Branch(repo.Session.Id)));
+    }
+
+    [TestMethod]
+    public async Task ReadingSnapshotsDoesNotCompeteWithTheSessionTurnLock()
+    {
+        using var repo = new Repository();
+        await repo.InitializeAsync();
+        var locks = new OperatingSystemSessionFileLocks();
+        var processes = new DesktopProcessRunner();
+        var worktrees = new GitWorktrees(processes, locks);
+        var session = new SessionWorktree(repo.Session.Id, repo.Cwd);
+        var file = Path.Combine(repo.Cwd, "modified.txt");
+        await File.WriteAllTextAsync(file, "updated\n", repo.Token);
+
+        using var gate = worktrees.Lock(repo.Main, session.Id);
+        var snapshot = await repo.Merge.SnapshotAsync(repo.Main, session, repo.Token);
+        var capture = await repo.Merge.CaptureAsync(repo.Main, session, repo.Token);
+
+        Assert.AreEqual("modified.txt", snapshot.Changes.Single().Path);
+        Assert.AreEqual(snapshot.Tree, capture.Tree);
+    }
+
+    [TestMethod]
+    public void ParsesNumstatForBinaryFilesAndPathsContainingTabs()
+    {
+        var counts = WorktreeMerge.ReadCounts("3\t2\tname\twith-tab.txt\0-\t-\timage.png\0");
+        Assert.AreEqual(((int?)3, (int?)2), counts["name\twith-tab.txt"]);
+        Assert.AreEqual(((int?)null, (int?)null), counts["image.png"]);
+    }
+
     [TestMethod]
     public async Task SavedChangesAppearInReviewAndFastForwardTheCurrentBranch()
     {

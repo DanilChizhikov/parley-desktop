@@ -9,4 +9,5 @@ internal sealed record ChatSubmission(string Prompt, BackendProfile Profile, Per
     internal ChatOptions Options { get; init; } = new();
     internal string? ProjectInstructions { get; init; }
     internal string? DelegatedContext { get; init; }
+    internal string? PresentationPrompt { get; init; }
 }
