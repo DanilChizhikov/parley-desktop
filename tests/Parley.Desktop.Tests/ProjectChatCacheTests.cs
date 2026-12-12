@@ -13,6 +13,55 @@ namespace Parley.Desktop.Tests;
 public sealed class ProjectChatCacheTests
 {
     [TestMethod]
+    public async Task EvictionRetainsBothVisibleSessionsWhenNeitherIsRunning()
+    {
+        using var temp = new TemporaryDirectory();
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        using var http = new HttpClient();
+        var processes = new DesktopProcessRunner();
+        var transports = new McpTransportFactory(processes, http);
+        var secrets = OsSecretStore.Create(processes);
+        var configurations = new ProjectConfigurations(temp.Path, secrets, transports);
+        var locks = new OperatingSystemSessionFileLocks();
+        var profile = new BackendProfile(BackendKind.Codex);
+        var cache = new ProjectChatCache();
+        var chats = new List<ProjectChat>();
+        try
+        {
+            for (var index = 0; index < 6; index++)
+            {
+                var directory = Directory.CreateDirectory(Path.Combine(temp.Path, index.ToString()));
+                var root = directory.FullName;
+                var persistence = new ChatPersistence(root, locks);
+                var saved = await persistence.CreateAsync(profile, deadline.Token);
+                var configuration = await configurations.LoadAsync(root, deadline.Token);
+                var access = await persistence.AcquireAsync(saved, deadline.Token);
+                var project = (root, saved, persistence);
+                Func<BackendProfile, IAgentBackend> backend = _ => throw new InvalidOperationException();
+                var runtime = (backend, configurations, configuration);
+                var chat = new ProjectChat(project, access, runtime);
+                chats.Add(chat);
+                cache.Add(chat);
+            }
+
+            var selected = chats[0].Session.Id;
+            var other = chats[1].Session.Id;
+            var evicted = cache.TakeEvictions((selected, other));
+
+            Assert.AreSame(chats[2], evicted.Single());
+            Assert.AreSame(chats[0], cache.Find(selected));
+            Assert.AreSame(chats[1], cache.Find(other));
+        }
+        finally
+        {
+            for (var index = 0; index < chats.Count; index++)
+            {
+                await chats[index].DisposeAsync();
+            }
+        }
+    }
+
+    [TestMethod]
     public async Task EvictionRespectsRecencyAndReleasesTheLeaseWithoutStoppingAnActiveChat()
     {
         using var temp = new TemporaryDirectory();

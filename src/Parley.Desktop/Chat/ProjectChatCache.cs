@@ -53,13 +53,18 @@ internal sealed class ProjectChatCache
 
     internal IReadOnlyList<ProjectChat> TakeEvictions(Guid? selected)
     {
+        return TakeEvictions((selected, null));
+    }
+
+    internal IReadOnlyList<ProjectChat> TakeEvictions((Guid? Selected, Guid? Other) visible)
+    {
         var inactive = 0;
         var evicted = new List<ProjectChat>();
         for (var index = 0; index < _recent.Count; index++)
         {
             var id = _recent[index];
             var chat = _chats[id];
-            if (id == selected || chat.IsRunning || ++inactive <= InactiveLimit)
+            if (id == visible.Selected || id == visible.Other || chat.IsRunning || ++inactive <= InactiveLimit)
             {
                 continue;
             }
