@@ -33,22 +33,34 @@ internal sealed partial class PreferencesEditor : UserControl
             _ => Application.Current?.ActualThemeVariant == ThemeVariant.Dark ? DesktopTheme.Dark : DesktopTheme.Light,
         };
         _theme = preferences.Theme;
-        SystemOption.Content = UiText.Get("SystemTheme");
+        SystemLabel.Text = UiText.Get("SystemTheme");
         SystemOption.IsChecked = _theme is DesktopTheme.None or DesktopTheme.System;
-        SystemOption.Click += (_, _) => _theme = DesktopTheme.System;
+        SystemOption.Click += (_, _) => SelectTheme(DesktopTheme.System);
         LightOption.IsChecked = _theme == DesktopTheme.Light;
         DarkOption.IsChecked = _theme == DesktopTheme.Dark;
         DraculaOption.IsChecked = shownTheme == DesktopTheme.Dracula;
         RegisterThemeOption(LightOption, LightLabel, DesktopTheme.Light);
         RegisterThemeOption(DarkOption, DarkLabel, DesktopTheme.Dark);
         RegisterThemeOption(DraculaOption, DraculaLabel, DesktopTheme.Dracula);
-        WorktreesOption.Content = UiText.Get("CreateWorktrees");
+        WorktreesLabel.Text = UiText.Get("CreateWorktrees");
+        WorktreesHint.Text = UiText.Get("CreateWorktreesHint");
+        AutomationProperties.SetName(WorktreesOption, WorktreesLabel.Text);
         WorktreesOption.IsChecked = preferences.UseWorktrees;
-        AutoMergeOption.Content = UiText.Get("AutoMergePreference");
+        AutoMergeLabel.Text = UiText.Get("AutoMergePreference");
+        AutoMergeHint.Text = UiText.Get("AutoMergePreferenceHint");
+        AutomationProperties.SetName(AutoMergeOption, AutoMergeLabel.Text);
         AutoMergeOption.IsChecked = preferences.AutoMerge;
-        ShowReasoningOption.Content = UiText.Get("ShowReasoning");
+        ShowReasoningLabel.Text = UiText.Get("ShowReasoning");
+        ShowReasoningHint.Text = UiText.Get("ShowReasoningHint");
+        AutomationProperties.SetName(ShowReasoningOption, ShowReasoningLabel.Text);
         ShowReasoningOption.IsChecked = preferences.ShowReasoning;
-        OpenSignInLinksOption.Content = UiText.Get("OpenSignInLinks");
+        GroupReadLabel.Text = UiText.Get("GroupReadAndSearch");
+        GroupReadHint.Text = UiText.Get("GroupReadAndSearchHint");
+        AutomationProperties.SetName(GroupReadOption, GroupReadLabel.Text);
+        GroupReadOption.IsChecked = preferences.GroupReadAndSearch;
+        OpenSignInLinksLabel.Text = UiText.Get("OpenSignInLinks");
+        OpenSignInLinksHint.Text = UiText.Get("OpenSignInLinksHint");
+        AutomationProperties.SetName(OpenSignInLinksOption, OpenSignInLinksLabel.Text);
         OpenSignInLinksOption.IsChecked = preferences.OpenSignInLinks;
         BehaviorLabel.Text = UiText.Get("BehaviorHeading");
         ProjectBehaviorLabel.Text = UiText.Get("ProjectBehaviorHeading");
@@ -63,10 +75,24 @@ internal sealed partial class PreferencesEditor : UserControl
         DefaultPermissionPicker.ItemsSource = DefaultModes.Select(mode => UiText.Get("Mode" + mode)).ToArray();
         DefaultPermissionPicker.SelectedIndex = Math.Max(0, Array.IndexOf(DefaultModes, preferences.DefaultPermission));
         SaveButton.Content = UiText.Get("Save");
-        SaveButton.Click += (_, _) => Saved?.Invoke(preferences with
+        SaveButton.IsVisible = !appearance;
+        SaveButton.Click += (_, _) => Save();
+        if (appearance)
+        {
+            ShowReasoningOption.IsCheckedChanged += (_, _) => Save();
+            GroupReadOption.IsCheckedChanged += (_, _) => Save();
+            OpenSignInLinksOption.IsCheckedChanged += (_, _) => Save();
+            SystemOption.Click += (_, _) => Save();
+            LightOption.Click += (_, _) => Save();
+            DarkOption.Click += (_, _) => Save();
+            DraculaOption.Click += (_, _) => Save();
+        }
+
+        void Save() => Saved?.Invoke(preferences with
         {
             Theme = _theme,
             ShowReasoning = ShowReasoningOption.IsChecked == true,
+            GroupReadAndSearch = GroupReadOption.IsChecked == true,
             DefaultPermission = DefaultModes[Math.Max(0, DefaultPermissionPicker.SelectedIndex)],
             UseWorktrees = WorktreesOption.IsChecked == true,
             AutoMerge = AutoMergeOption.IsChecked == true,
@@ -79,13 +105,8 @@ internal sealed partial class PreferencesEditor : UserControl
     {
         label.Text = UiText.Get("Theme" + theme);
         AutomationProperties.SetName(option, label.Text);
-        option.Click += (_, _) => _theme = theme;
-        option.IsCheckedChanged += (_, _) =>
-        {
-            if (option.IsChecked == true)
-            {
-                _theme = theme;
-            }
-        };
+        option.Click += (_, _) => SelectTheme(theme);
     }
+
+    private void SelectTheme(DesktopTheme theme) => _theme = theme;
 }

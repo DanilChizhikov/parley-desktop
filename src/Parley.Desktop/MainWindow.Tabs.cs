@@ -16,16 +16,17 @@ public sealed partial class MainWindow
 {
     private static readonly int[] HandoffCounts = [10, 25, 50];
 
-    private readonly Dictionary<Guid, (Border Tab, Border Status, LoadingSpinner Spinner, string Label)> _sessionTabs = [];
+    private readonly Dictionary<Guid, (Border Tab, StatusGlyph Status, ProviderBadge Provider, TextBlock Unread, string Label)> _sessionTabs = [];
     private readonly Dictionary<Guid, ProjectStatus> _tabStatuses = [];
     private readonly HashSet<Guid> _activeTabs = [];
     private readonly HashSet<Guid> _unreadTabs = [];
-    private IReadOnlyList<SavedSession>? _shownTabs;
+    private IReadOnlyList<(WorkspaceProject Project, SavedSession Session)> _shownTabs = [];
     private Guid? _selectedTab;
 
     private void RenderSessionTabs(WorkspaceProject? project)
     {
-        if (ReferenceEquals(project?.Sessions, _shownTabs))
+        var open = OpenTabs();
+        if (open.Length == _shownTabs.Count && open.Select(tab => tab.Session).SequenceEqual(_shownTabs.Select(tab => tab.Session)))
         {
             if (project?.SelectedSession != _selectedTab)
             {
@@ -35,7 +36,7 @@ public sealed partial class MainWindow
             return;
         }
 
-        _shownTabs = project?.Sessions;
+        _shownTabs = open;
         _selectedTab = project?.SelectedSession;
         if (_selectedTab is { } selected)
         {
@@ -44,20 +45,18 @@ public sealed partial class MainWindow
 
         SessionTabs.Children.Clear();
         _sessionTabs.Clear();
-        if (project is not null)
+        for (var index = 0; index < open.Length; index++)
         {
-            for (var index = 0; index < project.Sessions.Count; index++)
-            {
-                var session = project.Sessions[index];
-                if (session.IsOpen)
-                {
-                    AddSessionTab(project, session);
-                }
-            }
+            var (owner, session) = open[index];
+            AddSessionTab(owner, session);
         }
 
         SessionTabsScroll.IsVisible = SessionTabs.Children.Count > 0;
     }
+
+    private (WorkspaceProject Project, SavedSession Session)[] OpenTabs() =>
+        _workspace.Projects.SelectMany(project => project.Sessions.Where(session => session.IsOpen)
+            .Select(session => (project, session))).ToArray();
 
     private void SelectSessionTab(Guid? selected)
     {
@@ -85,10 +84,8 @@ public sealed partial class MainWindow
         var label = CommandPaletteIndex.SessionLabel(session);
         var title = new TextBlock { Text = label, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 168 };
         title.Classes.Add("chat-tab-title");
-        var status = new Border { Width = 6, Height = 6, CornerRadius = new CornerRadius(3) };
-        status.Classes.Add("tab-status");
-        var spinner = new LoadingSpinner { Width = 11, Height = 11, IsVisible = false, VerticalAlignment = VerticalAlignment.Center };
-        var indicator = new Panel { Width = 11, VerticalAlignment = VerticalAlignment.Center, Children = { status, spinner } };
+        var status = new StatusGlyph();
+        var provider = new ProviderBadge((session.NextProfile ?? session.Profile).Kind, small: true);
         var close = LineIcon.CompactButton(IconGeometry.Close, UiText.Format("CloseSessionTab", label));
         close.Classes.Add("chat-tab-close");
         close.Click += (_, args) =>
@@ -96,10 +93,19 @@ public sealed partial class MainWindow
             args.Handled = true;
             RunAsync(() => CloseSessionAsync(project, session.Id));
         };
-        var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { indicator, title, close } };
+        var unread = Typography.Text("●", "info caption tab-unread");
+        unread.HorizontalAlignment = HorizontalAlignment.Center;
+        unread.VerticalAlignment = VerticalAlignment.Center;
+        unread.IsHitTestVisible = false;
+        var tail = new Panel { Width = 18, Children = { close, unread } };
+        var content = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*,Auto"), ColumnSpacing = 6,
+            Children = { status, provider, title, tail } };
+        Grid.SetColumn(provider, 1);
+        Grid.SetColumn(title, 2);
+        Grid.SetColumn(tail, 3);
         var tab = new Border { Child = content };
         tab.Classes.Add("chat-tab");
-        tab.Classes.Set("selected", session.Id == project.SelectedSession);
+        tab.Classes.Set("selected", session.Id == _selectedTab);
         AutomationProperties.SetName(tab, label);
         tab.PointerReleased += (_, args) =>
         {
@@ -114,8 +120,8 @@ public sealed partial class MainWindow
         };
         tab.ContextMenu = SessionTabMenu(project, session);
         SessionTabs.Children.Add(tab);
-        _sessionTabs.Add(session.Id, (tab, status, spinner, label));
-        if (session.Id == project.SelectedSession)
+        _sessionTabs.Add(session.Id, (tab, status, provider, unread, label));
+        if (session.Id == _selectedTab)
         {
             Avalonia.Threading.Dispatcher.UIThread.Post(() => tab.BringIntoView());
         }
@@ -169,12 +175,15 @@ public sealed partial class MainWindow
             }
         });
         var closeOthers = new MenuItem { Header = UiText.Get("CloseOtherTabs") };
-        closeOthers.IsEnabled = project.Sessions.Any(other => other.IsOpen && other.Id != session.Id);
+        closeOthers.IsEnabled = OpenTabs().Any(other => other.Session.Id != session.Id);
         closeOthers.Click += (_, _) => RunAsync(() => CloseOtherSessionsAsync(project, session.Id));
         var close = new MenuItem { Header = UiText.Get("CloseTab"), Icon = MenuIcon(IconGeometry.Close) };
         close.Click += (_, _) => RunAsync(() => CloseSessionAsync(project, session.Id));
+        var split = new MenuItem { Header = UiText.Get("OpenInSplit"), Icon = MenuIcon(IconGeometry.Columns),
+            IsEnabled = Chat is { } active && active.Session.Id != session.Id };
+        split.Click += (_, _) => RunAsync(() => OpenInSplitAsync(project, session));
         var separator = new Separator();
-        return new ContextMenu { Items = { duplicate, handoff, summarize, separator, closeOthers, close } };
+        return new ContextMenu { Items = { duplicate, handoff, summarize, split, separator, closeOthers, close } };
     }
 
     private static LineIcon MenuIcon(Geometry icon) => new() { Data = icon, Width = 15, Height = 15, StrokeWidth = 1.5 };
@@ -206,23 +215,15 @@ public sealed partial class MainWindow
         }
 
         var chat = _chats.Find(id);
-        var state = chat?.Status ?? ProjectStatus.Idle;
+        var state = chat?.Status ?? _tabStatuses.GetValueOrDefault(id, ProjectStatus.Idle);
         var unread = _unreadTabs.Contains(id);
-        var running = state == ProjectStatus.Running;
-        tab.Spinner.IsVisible = running;
-        tab.Status.IsVisible = !running;
-        tab.Status.Classes.Set("info", unread && !running);
-        tab.Status.Classes.Set("warning", state is ProjectStatus.NeedsInput or ProjectStatus.Stalled or ProjectStatus.RateLimited);
-        tab.Status.Classes.Set("danger", state == ProjectStatus.Error);
-        var marked = running || unread || state is ProjectStatus.NeedsInput or ProjectStatus.Stalled or ProjectStatus.RateLimited or ProjectStatus.Error;
-        if (tab.Spinner.Parent is Control indicator)
-        {
-            indicator.IsVisible = marked;
-        }
+        tab.Status.Show(state, done: chat?.LastTurnStatus == Parley.Core.TurnStatus.Completed);
+        tab.Unread.IsVisible = unread && state != ProjectStatus.Running;
         var label = unread && state == ProjectStatus.Idle ? UiText.Get("UnreadReply") : UiText.Get("Status" + state);
-        var profile = chat?.Session.Profile.DisplayName ??
-            Project?.Sessions.FirstOrDefault(session => session.Id == id)?.Profile.DisplayName;
-        var tip = profile is null ? $"{tab.Label} · {label}" : $"{tab.Label}\n{profile} · {label}";
+        var saved = _shownTabs.FirstOrDefault(entry => entry.Session.Id == id).Session;
+        var profile = chat?.Session.NextProfile ?? chat?.Session.Profile ?? saved?.NextProfile ?? saved?.Profile;
+        tab.Provider.Show(profile?.Kind ?? BackendKind.None);
+        var tip = profile is null ? $"{tab.Label} · {label}" : $"{tab.Label}\n{profile.DisplayName} · {label}";
         ToolTip.SetTip(tab.Tab, tip);
         AutomationProperties.SetItemStatus(tab.Tab, label);
     }
@@ -230,29 +231,35 @@ public sealed partial class MainWindow
     private async Task CloseOtherSessionsAsync(WorkspaceProject project, Guid keep)
     {
         project = _workspace.Find(project.Root) ?? project;
-        var others = project.Sessions.Where(session => session.IsOpen && session.Id != keep).ToArray();
-        if (others.Length == 0 || project.SelectedSession != keep && !await FilePane.CloseForWorkspaceChangeAsync(this))
+        var others = OpenTabs().Where(tab => tab.Session.Id != keep).ToArray();
+        if (others.Length == 0 || Project?.SelectedSession != keep && !await FilePane.CloseForWorkspaceChangeAsync(this))
         {
             return;
         }
 
-        var running = others.Select(session => _chats.Find(session.Id)).OfType<ProjectChat>().Where(chat => chat.IsRunning).ToArray();
+        var running = others.Select(tab => _chats.Find(tab.Session.Id)).OfType<ProjectChat>().Where(chat => chat.IsRunning).ToArray();
         if (running.Length > 0)
         {
             var title = UiText.Get("CloseOtherTabs");
             var message = UiText.Get("CloseRunningChatMessage");
-            var choice = await ChoiceDialog.ShowAsync(this, (title, message), UiText.Get("StopTask"), UiText.Get("CancelAction"));
+            var choice = await ChoiceDialog.ShowDangerAsync(this, (title, message), UiText.Get("StopTask"), UiText.Get("CancelAction"));
             if (choice != 0)
             {
                 return;
             }
         }
 
-        await UpdateProjectAsync(project.Root, current =>
+        _workspace = await _store.UpdateAsync(state =>
         {
-            var sessions = current.Sessions.Select(session => session.Id == keep ? session : session with { IsOpen = false }).ToArray();
-            return current with { Sessions = sessions, SelectedSession = keep };
-        });
+            var projects = state.Projects.Select(current =>
+            {
+                var sessions = current.Sessions.Select(session => session.Id == keep || !session.IsOpen
+                    ? session : session with { IsOpen = false }).ToArray();
+                var selected = WorkspacePaths.Equal(project.Root, current.Root) ? keep : (Guid?)null;
+                return current with { Sessions = sessions, SelectedSession = selected };
+            }).ToArray();
+            return state with { Projects = projects, SelectedProject = project.Root };
+        }, _lifetime.Token);
         for (var index = 0; index < running.Length; index++)
         {
             running[index].ClearQueue();
@@ -261,16 +268,17 @@ public sealed partial class MainWindow
 
         for (var index = 0; index < others.Length; index++)
         {
-            _unreadTabs.Remove(others[index].Id);
+            _unreadTabs.Remove(others[index].Session.Id);
         }
 
+        ClearSplit();
         RestoreSelectedChat();
     }
 
     private async Task CloseSessionAsync(WorkspaceProject project, Guid id)
     {
         project = _workspace.Find(project.Root) ?? project;
-        if (project.SelectedSession == id && !await FilePane.CloseForWorkspaceChangeAsync(this))
+        if (Project?.SelectedSession == id && !await FilePane.CloseForWorkspaceChangeAsync(this))
         {
             return;
         }
@@ -280,7 +288,7 @@ public sealed partial class MainWindow
         {
             var title = UiText.Get("CloseRunningChat");
             var message = UiText.Get("CloseRunningChatMessage");
-            var choice = await ChoiceDialog.ShowAsync(this, (title, message), UiText.Get("StopTask"), UiText.Get("CancelAction"));
+            var choice = await ChoiceDialog.ShowDangerAsync(this, (title, message), UiText.Get("StopTask"), UiText.Get("CancelAction"));
             if (choice != 0)
             {
                 return;
@@ -302,19 +310,14 @@ public sealed partial class MainWindow
 
     private Task SelectAdjacentTabAsync(int direction)
     {
-        if (Project is not { } project)
-        {
-            return Task.CompletedTask;
-        }
-
-        var tabs = project.Sessions.Where(session => session.IsOpen).ToArray();
+        var tabs = OpenTabs();
         if (tabs.Length == 0)
         {
             return Task.CompletedTask;
         }
 
-        var index = Array.FindIndex(tabs, session => session.Id == project.SelectedSession);
+        var index = Array.FindIndex(tabs, tab => tab.Session.Id == Project?.SelectedSession);
         var next = index < 0 ? 0 : (index + direction + tabs.Length) % tabs.Length;
-        return SelectSessionAsync(project.Root, tabs[next].Id);
+        return SelectSessionAsync(tabs[next].Project.Root, tabs[next].Session.Id);
     }
 }

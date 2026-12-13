@@ -25,6 +25,7 @@ internal sealed class ProjectChat : IAsyncDisposable
     private readonly Queue<(ChatSubmission Submission, WorktreeAutoMerge? AutoMerge)> _queue = new();
     private readonly System.Collections.Concurrent.ConcurrentQueue<ChatDelegation> _delegation = new();
     private SessionAccess _access;
+    private SessionAccess? _previewOwner;
     private AgentSession? _agent;
     private Launch.ClaudeStreamFacts? _facts;
     private string? _launchFingerprint;
@@ -50,6 +51,8 @@ internal sealed class ProjectChat : IAsyncDisposable
     internal string Root { get; }
     internal string WorkingDirectory => _access.Metadata.WorkingDirectory;
     internal bool HasWorktree => ChatPersistence.HasWorktree(_access.Metadata);
+    internal SessionWorktree Worktree => new(Session.Id, WorkingDirectory, Session.WorktreeBranch);
+    internal TurnStatus LastTurnStatus => _lastTurnStatus;
     internal bool WorktreeAvailable { get; private set; }
     internal bool CanSend => IsWritable && (!HasWorktree || WorktreeAvailable);
     internal bool CanCompose => CanSend && !_delegatedExecution;
@@ -139,7 +142,7 @@ internal sealed class ProjectChat : IAsyncDisposable
             return false;
         }
 
-        WorktreeAvailable = await _persistence.VerifyWorktreeAsync(_access.Metadata, token, Session.Id);
+        WorktreeAvailable = await _persistence.VerifyWorktreeAsync(_access.Metadata, token, (Session.Id, Session.WorktreeBranch));
         Changed?.Invoke(this);
         return WorktreeAvailable;
     }
@@ -161,7 +164,7 @@ internal sealed class ProjectChat : IAsyncDisposable
 
         try
         {
-            await _persistence.RemoveWorktreeAsync(_access.Metadata, token, Session.Id);
+            await _persistence.RemoveWorktreeAsync(_access.Metadata, token, (Session.Id, Session.WorktreeBranch));
         }
         finally
         {
@@ -377,6 +380,27 @@ internal sealed class ProjectChat : IAsyncDisposable
         await RefreshHistoryAsync(token);
     }
 
+    internal async Task SetPreviewLeaseAsync(bool otherOwner, CancellationToken token)
+    {
+        if (IsRunning || !IsWritable)
+        {
+            return;
+        }
+        if (otherOwner)
+        {
+            var readOnly = await _persistence.AcquireAsync(Session, token);
+            _previewOwner = _access;
+            _access = readOnly;
+        }
+        else
+        {
+            await _access.DisposeAsync();
+            _ownershipLost = true;
+            _status = ProjectStatus.Stalled;
+        }
+        Changed?.Invoke(this);
+    }
+
     internal void Cancel(bool force)
     {
         var requested = force ? _agent?.ForceStopTurn() : _agent?.CancelTurn();
@@ -412,6 +436,10 @@ internal sealed class ProjectChat : IAsyncDisposable
         finally
         {
             await _access.DisposeAsync();
+            if (_previewOwner is { } owner)
+            {
+                await owner.DisposeAsync();
+            }
         }
     }
 
@@ -546,7 +574,7 @@ internal sealed class ProjectChat : IAsyncDisposable
     private async Task<TurnStatus> RunProviderTurnAsync(ChatSubmission submission, WorktreeAutoMerge? autoMerge, CancellationToken token)
     {
         using var project = HasWorktree ? null : await _persistence.LockProjectTurnAsync(token);
-        var session = (Session.Id, WorkingDirectory);
+        var session = Worktree;
         WorktreeReview? before;
         TurnStatus status;
         using (HasWorktree ? _persistence.LockWorktree(_access.Metadata, Session.Id) : null)
@@ -716,7 +744,7 @@ internal sealed class ProjectChat : IAsyncDisposable
         }
         var images = submission.Attachments.Select(attachment => attachment.Image).OfType<TurnImage>().ToArray();
         var request = new TurnRequest(prompt, context, Session.Mode) { ToolPolicy = policy, Execution = Execution, Images = images };
-        _displayPrompt = submission.Prompt;
+        _displayPrompt = submission.PresentationPrompt ?? submission.Prompt;
         _displayAttachments = submission.Attachments.Select(file => new AttachmentPreview(file.Name, file.Thumbnail)).ToArray();
         Transcript.ModelLabel = Session.Profile.Model ?? Session.Profile.DisplayName;
         Transcript.Usage.FreeOfCharge = Session.Profile.Kind == BackendKind.OpenAi &&

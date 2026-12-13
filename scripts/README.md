@@ -3,13 +3,16 @@
 ---
 script: build.sh
 
-description: Verifies the pinned Parley Core package and builds the solution. With a runtime specified, publishes a self-contained app to `artifacts/parley-desktop/<configuration>/<runtime>/`.
+description: Builds the solution using a local Parley Core project. With a runtime specified, publishes a self-contained app to `artifacts/parley-desktop/<configuration>/<runtime>/`.
 
 Options:
 - `-c` build configuration (`Debug` or `Release`, default `Release`)
 - `-r` publish for `win-x64`, `win-arm64`, `osx-x64`, `osx-arm64`, `linux-x64` or `linux-arm64`
 - `-v` version override for a self-contained publish
 - `-h` show usage
+
+Env:
+- `ParleyCoreProject` overrides the path to the Core `.csproj` (defaults to the `parley-core` checkout next to this repository)
 
 example:
 

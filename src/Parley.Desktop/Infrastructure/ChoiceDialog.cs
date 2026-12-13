@@ -3,6 +3,8 @@ using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Parley.Desktop.Properties;
+using Parley.Desktop.Appearance;
+using Parley.Desktop.Shell;
 
 namespace Parley.Desktop.Infrastructure;
 
@@ -23,28 +25,6 @@ internal static class ChoiceDialog
         return ShowAsync(owner, (text.Title, (Control)body), (options, true));
     }
 
-    internal static Window Create(string title, double width)
-    {
-        var dialog = new Window
-        {
-            Title = title,
-            Width = width,
-            SizeToContent = SizeToContent.Height,
-            CanResize = false,
-            ShowInTaskbar = false,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner
-        };
-        dialog.Classes.Add("dialog");
-        return dialog;
-    }
-
-    internal static TextBlock Heading(string title)
-    {
-        var heading = new TextBlock { Text = title, TextWrapping = TextWrapping.Wrap };
-        heading.Classes.Add("heading");
-        return heading;
-    }
-
     private static TextBlock Body(string text)
     {
         var body = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, LineHeight = 20 };
@@ -55,20 +35,22 @@ internal static class ChoiceDialog
     private static async Task<int> ShowAsync(Window owner, (string Title, Control Body) text, (string[] Options, bool Danger) choices)
     {
         var options = choices.Options;
-        var dialog = Create(text.Title, 460);
+        var dialog = new DialogView<int?> { Title = text.Title };
         var buttons = new StackPanel
         {
             Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 8,
             Margin = new Thickness(0, 6, 0, 0)
         };
-        var heading = Heading(text.Title);
-        dialog.Content = new StackPanel { Spacing = 10, Margin = new Thickness(20), Children = { heading, text.Body, buttons } };
+        var bypass = text.Title == UiText.Get("ModeBypassPermissions");
+        var icon = bypass ? IconGeometry.ShieldAlert : choices.Danger ? IconGeometry.Trash : IconGeometry.CircleHelp;
+        var tone = bypass ? "working" : choices.Danger ? "danger" : "muted";
+        dialog.SetLayout(text.Body, buttons, (icon, null, tone));
         var cancel = UiText.Get("CancelAction");
         var hasCancel = options.Length > 1 && options[^1] == cancel;
         for (var index = 0; index < options.Length; index++)
         {
             var choice = index;
-            var button = new Button { Content = options[index], IsCancel = index == options.Length - 1, IsDefault = index == 0 };
+            var button = new Button { Content = options[index], IsDefault = index == 0 && !choices.Danger && !bypass };
             if (index == 0)
             {
                 button.Classes.Add(choices.Danger ? "destructive" : "primary");
@@ -79,6 +61,6 @@ internal static class ChoiceDialog
             buttons.Children.Insert(0, button);
         }
 
-        return await dialog.ShowDialog<int?>(owner) ?? -1;
+        return await dialog.ShowDialog(owner) ?? -1;
     }
 }

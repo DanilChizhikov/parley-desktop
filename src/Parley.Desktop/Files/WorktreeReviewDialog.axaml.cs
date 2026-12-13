@@ -1,11 +1,17 @@
 using Avalonia.Automation;
+using Avalonia.Media;
+using Parley.Desktop.Appearance;
+using Parley.Desktop.Chat.Blocks;
+using Parley.Desktop.Chat.Presentation;
 using Avalonia.Controls;
 using Parley.Desktop.Infrastructure;
 using Parley.Desktop.Properties;
 
+using Parley.Desktop.Shell;
+
 namespace Parley.Desktop.Files;
 
-internal sealed partial class WorktreeReviewDialog : Window
+internal sealed partial class WorktreeReviewDialog : DialogView<bool>
 {
     private readonly CancellationTokenSource _lifetime = new();
     private readonly WorktreeReview _review;
@@ -17,6 +23,14 @@ internal sealed partial class WorktreeReviewDialog : Window
         _merge = merge;
         _review = review;
         InitializeComponent();
+        MaxWidth = 960;
+        MaxHeight = 640;
+        LineIcon.Label(DismissButton, UiText.Get("CloseDialog"));
+        DismissButton.Click += (_, _) => Close();
+        ReviewHint.Text = UiText.Get("ReviewHint");
+        RawPatch.Content = UiText.Get("RawPatch");
+        RawPatch.IsCheckedChanged += (_, _) => UpdatePatchMode();
+        Placement = DialogPlacement.Center;
         Title = UiText.Get("ReviewWorktree");
         TargetText.Text = review.Target is { } target
             ? UiText.Format("MergeIntoBranch", target["refs/heads/".Length..])
@@ -54,6 +68,8 @@ internal sealed partial class WorktreeReviewDialog : Window
 
         using var read = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         _selection = read;
+        DiffHost.Content = null;
+        UpdatePatchMode();
         PatchText.Text = UiText.Get("WorktreeDiffLoading");
         try
         {
@@ -61,6 +77,13 @@ internal sealed partial class WorktreeReviewDialog : Window
             if (!read.IsCancellationRequested)
             {
                 PatchText.Text = patch ?? UiText.Get("WorktreeDiffUnavailable");
+                if (UnifiedDiffParser.LooksLikeDiff(patch))
+                {
+                    var diff = UnifiedDiffParser.Parse(patch);
+                    var path = _review.Changes[index].Path;
+                    DiffHost.Content = DiffView.Create(diff, path);
+                    UpdatePatchMode();
+                }
             }
         }
         catch (OperationCanceledException) when (read.IsCancellationRequested)
@@ -82,9 +105,27 @@ internal sealed partial class WorktreeReviewDialog : Window
         }
     }
 
-    private static string ChangeLabel(WorktreeChange change)
+    private void UpdatePatchMode()
     {
-        var status = UiText.Get("WorktreeChange" + change.Status);
-        return status + "  ·  " + change.Path;
+        RawPatch.IsVisible = DiffHost.Content is not null;
+        DiffHost.IsVisible = RawPatch.IsVisible && RawPatch.IsChecked != true;
+        PatchText.IsVisible = !DiffHost.IsVisible;
+    }
+
+    private static Control ChangeLabel(WorktreeChange change)
+    {
+        var tone = change.Status switch { 'A' => "success", 'D' => "danger", _ => "question" };
+        var symbol = Typography.Text(change.Status.ToString(), "path " + tone);
+        var fileName = Path.GetFileName(change.Path);
+        var name = Typography.Text(fileName, "small");
+        name.TextTrimming = TextTrimming.CharacterEllipsis;
+        var counts = MainWindow.WorktreeCounts(change.Added, change.Removed);
+        Grid.SetColumn(name, 1);
+        Grid.SetColumn(counts, 2);
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), ColumnSpacing = 6,
+            Children = { symbol, name, counts } };
+        ToolTip.SetTip(row, change.Path);
+        AutomationProperties.SetName(row, change.Path);
+        return row;
     }
 }

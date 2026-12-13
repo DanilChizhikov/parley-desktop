@@ -9,7 +9,7 @@ using Parley.Desktop.Properties;
 
 namespace Parley.Desktop.Chat.Cards;
 
-internal sealed class QuestionCard : StackPanel
+internal sealed class QuestionCard : RequestCard
 {
     private readonly List<(ApprovalQuestion Question, Func<string[]> Read)> _answers = [];
     private readonly Button _submit;
@@ -22,12 +22,11 @@ internal sealed class QuestionCard : StackPanel
         _pending = pending;
         _form = form;
         _context = context;
-        Spacing = 12;
-        Children.Add(RequestCardParts.Header(IconGeometry.MessageSquareText, UiText.Get("QuestionsTitle"), "info"));
+        SetHeader(RequestCardParts.Header(IconGeometry.MessageSquareText, UiText.Get("QuestionsTitle"), "warning"));
         for (var index = 0; index < form.Questions.Count; index++)
         {
             var question = Question(form.Questions[index]);
-            Children.Add(question);
+            AddContent(question);
         }
 
         var actions = RequestCardParts.Actions();
@@ -37,10 +36,10 @@ internal sealed class QuestionCard : StackPanel
         _submit.Click += (_, _) => Submit();
         actions.Children.Add(dismiss);
         actions.Children.Add(_submit);
-        Children.Add(actions);
+        SetActions(actions);
         var feedback = RequestCardParts.FeedbackRow((UiText.Get("ReplyInsteadPlaceholder"), UiText.Get("SendReply")),
             message => Respond(new ApprovalDecision(false, Message: message)));
-        Children.Add(feedback);
+        AddContent(feedback);
         UpdateSubmit();
     }
 
@@ -71,7 +70,7 @@ internal sealed class QuestionCard : StackPanel
         for (var index = 0; index < question.Choices.Count; index++)
         {
             var option = question.Choices[index];
-            var toggle = Option(option);
+            var toggle = Option(option, question.Multiple);
             toggle.IsCheckedChanged += (_, _) =>
             {
                 if (toggle.IsChecked == true && !question.Multiple)
@@ -124,7 +123,7 @@ internal sealed class QuestionCard : StackPanel
         return block;
     }
 
-    private static ToggleButton Option(ApprovalOption option)
+    private static ToggleButton Option(ApprovalOption option, bool multiple)
     {
         var label = new TextBlock { Text = option.Label, TextWrapping = TextWrapping.Wrap, FontWeight = FontWeight.Medium };
         var content = new StackPanel { Spacing = 2, Children = { label } };
@@ -136,7 +135,15 @@ internal sealed class QuestionCard : StackPanel
             content.Children.Add(description);
         }
 
-        var toggle = new ToggleButton { Content = content };
+        var check = new LineIcon { Data = IconGeometry.Check, Width = 12, Height = 12, IsVisible = false };
+        var indicator = new Border { Width = 16, Height = 16, CornerRadius = new CornerRadius(multiple ? 4 : 8),
+            Child = check, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 0, 0) };
+        indicator.Classes.Add("answer-indicator");
+        Grid.SetColumn(content, 1);
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 8,
+            Children = { indicator, content } };
+        var toggle = new ToggleButton { Content = row };
+        toggle.IsCheckedChanged += (_, _) => check.IsVisible = toggle.IsChecked == true;
         toggle.Classes.Add("option-toggle");
         return toggle;
     }

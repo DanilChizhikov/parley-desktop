@@ -92,7 +92,7 @@ public sealed partial class MainWindow
         var profiles = _workspace.ProfilesFor(project);
         var profile = role.ResolveProfile(parent.Session.Profile, profiles).Profile
             ?? throw new InvalidOperationException("The handoff target cannot resolve a provider and model.");
-        var persistence = new ChatPersistence(parent.Root, _locks, _previewDirectory is null ? _worktrees : null);
+        var persistence = new ChatPersistence(parent.Root, _locks, _worktrees);
         var isolation = (parent.Configuration.Skills, !_workspace.Preferences.UseWorktrees, true);
         var saved = await persistence.CreateAsync(profile, token, isolation);
         var mode = parent.Session.Mode == PermissionMode.DontAsk ? PermissionMode.DontAsk : PermissionMode.Manual;
@@ -189,7 +189,6 @@ public sealed partial class MainWindow
 
     private void RenderDelegationBar(ProjectChat? chat)
     {
-        DelegationBarButton.IsVisible = false;
         var state = chat is null ? null : DelegationBarState(chat);
         if (state is not null && state == _shownDelegationBar)
         {
@@ -197,6 +196,7 @@ public sealed partial class MainWindow
         }
 
         _shownDelegationBar = state;
+        DelegationBarButton.IsVisible = false;
         ChatBannerHost.Children.Clear();
         if (chat is null)
         {
@@ -214,6 +214,16 @@ public sealed partial class MainWindow
         }
 
         var snapshot = ReadDelegations(chat);
+        if (snapshot is not null && snapshot.ParentId == chat.Session.Id)
+        {
+            var running = snapshot.Rows.Count(row => row.Status is DelegationStatus.Running or DelegationStatus.Queued);
+            var review = snapshot.Rows.Count(row => row.Status == DelegationStatus.AwaitingReview);
+            var label = ActiveChatPane.DelegationBarLabel;
+            label.Text = running > 0 && review > 0 ? UiText.Format("DelegationSummary", running, review)
+                : review > 0 ? UiText.Format("DelegationNeedsReview", review) : UiText.Format("DelegationActive", running);
+            label.Classes.Set("question", review > 0);
+            DelegationBarButton.IsVisible = running + review > 0;
+        }
         if (snapshot is not null && snapshot.Rows.Count > 0 &&
             (_delegationRuns.ContainsKey(snapshot.ParentId) || snapshot.Rows.Any(row => row.Status == DelegationStatus.Interrupted)))
         {

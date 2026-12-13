@@ -6,21 +6,20 @@ using Parley.Desktop.Properties;
 
 namespace Parley.Desktop.Chat.Cards;
 
-internal sealed class DelegateCard : StackPanel
+internal sealed class DelegateCard : RequestCard
 {
     internal DelegateCard(PendingApproval pending, RequestCardContext context)
     {
-        Spacing = 10;
         var input = ToolArguments.Parse(pending.Call.ArgumentsJson);
         var role = input?.Text("role") ?? "agent";
-        Children.Add(RequestCardParts.Header(IconGeometry.Bot, UiText.Format("ApproveDelegation", role), "plan"));
+        SetHeader(RequestCardParts.Header(IconGeometry.Bot, UiText.Format("ApproveDelegation", role), "warning"));
         if (input?.Text("prompt", "task") is { } prompt)
         {
             var markdown = ChatMarkdown.Render(ToolText.Truncate(prompt, ToolText.MaxOutput), context.OpenFile);
             var scroller = new ScrollViewer { Content = markdown, MaxHeight = 220 };
             var frame = new Border { Child = scroller, Padding = new Avalonia.Thickness(12, 8) };
             frame.Classes.Add("callout");
-            Children.Add(frame);
+            AddContent(frame);
         }
 
         var actions = RequestCardParts.Actions();
@@ -38,6 +37,6 @@ internal sealed class DelegateCard : StackPanel
         };
         actions.Children.Add(deny);
         actions.Children.Add(run);
-        Children.Add(actions);
+        SetActions(actions);
     }
 }

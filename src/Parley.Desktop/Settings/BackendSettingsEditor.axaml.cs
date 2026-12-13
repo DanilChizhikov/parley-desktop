@@ -26,6 +26,8 @@ internal sealed partial class BackendSettingsEditor : UserControl
     private readonly IProcessRunner _processes;
     private readonly string _workingDirectory;
     private readonly ClaudeConnectionEditor _claudeConnection;
+    internal Button SaveButton { get; } = new() { Classes = { "primary" } };
+
     private bool _saving;
     private bool _temperatureChanged;
 
@@ -73,7 +75,6 @@ internal sealed partial class BackendSettingsEditor : UserControl
             _temperatureChanged = true;
             TemperatureValue.Text = TemperatureInput.Value.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
         };
-        ApplyHint.Text = UiText.Get("ProfileApplyHint");
         BackendPicker.ItemsSource = Kinds.Select(BackendName).ToArray();
         BackendPicker.SelectedIndex = Array.IndexOf(Kinds, profile.Kind);
         BackendPicker.IsEnabled = profile.Kind == BackendKind.None;
@@ -94,9 +95,12 @@ internal sealed partial class BackendSettingsEditor : UserControl
         ModelInput.PlaceholderText = UiText.Get("OptionalModel");
         ContextWindowInput.Text = profile.ContextWindow.ToString(System.Globalization.CultureInfo.InvariantCulture);
         ContextWindowInput.PlaceholderText = "8192";
-        VisionOption.Content = UiText.Get("VisionOption");
+        VisionLabel.Text = UiText.Get("VisionOption");
+        AutomationProperties.SetName(VisionOption, VisionLabel.Text);
         VisionOption.IsChecked = profile.Vision;
-        TextToolCallsOption.Content = UiText.Get("TextToolCallsOption");
+        TextToolCallsLabel.Text = UiText.Get("TextToolCallsOption");
+        TextToolCallsHint.Text = UiText.Get("TextToolCallsHint");
+        AutomationProperties.SetName(TextToolCallsOption, TextToolCallsLabel.Text);
         TextToolCallsOption.IsChecked = profile.TextToolCalls;
         KeyInput.PlaceholderText = UiText.Get("ApiKeyPlaceholder");
         RemoveKey.Content = UiText.Get("RemoveKey");
@@ -288,7 +292,7 @@ internal sealed partial class BackendSettingsEditor : UserControl
         _claudeConnection.Show(auth);
         var hasReference = kind == BackendKind.OpenAi ? HasReference(endpoint) :
             _profile.Kind == kind && _profile.SecretReference is not null && _profile.ClaudeAuthentication == auth;
-        KeyField.IsVisible = kind != BackendKind.Claude || auth is ClaudeAuthMethod.ApiKey or ClaudeAuthMethod.OAuthToken;
+        KeyField.IsVisible = kind == BackendKind.OpenAi || kind == BackendKind.Claude && auth is ClaudeAuthMethod.ApiKey or ClaudeAuthMethod.OAuthToken;
         KeyLabel.Text = UiText.Get(auth == ClaudeAuthMethod.OAuthToken && kind == BackendKind.Claude ? "OAuthToken" : "ApiKey");
         RemoveKey.IsVisible = KeyField.IsVisible && hasReference;
         if (!hasReference)

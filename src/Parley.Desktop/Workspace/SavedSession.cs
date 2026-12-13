@@ -16,6 +16,7 @@ internal sealed record SavedSession(Guid Id, BackendProfile Profile, DateTimeOff
     public IReadOnlyList<Guid> PreviousRuntimes { get; init; } = [];
     public string? PendingContext { get; init; }
     public bool ScopedLease { get; init; }
+    public string? WorktreeBranch { get; init; }
     public ChatOptions Options { get; init; } = new();
     public IReadOnlyList<QueuedAutoSkill>? PendingAutoSkills { get; init; }
     public Guid? ParentChat { get; init; }

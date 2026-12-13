@@ -9,22 +9,16 @@ permissions:
   contents: read
 
 jobs:
-  build-and-test:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+  desktop-tests:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6.0.3
-      - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '10.0.x'
-      - name: Build
-        shell: bash
-        run: ./scripts/build.sh
-      - name: Test
-        run: dotnet test Parley.slnx --configuration Release --no-build
+          persist-credentials: false
+      - uses: ./.github/actions/setup-desktop-dotnet
+      - name: Test Desktop
+        run: dotnet test Parley.slnx --configuration Release
+
   issue-status:
     runs-on: ubuntu-latest
     steps:

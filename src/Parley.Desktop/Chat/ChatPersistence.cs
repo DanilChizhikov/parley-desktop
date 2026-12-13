@@ -10,30 +10,46 @@ internal sealed class ChatPersistence(string root, ISessionFileLocks locks, GitW
 {
     private readonly FileSessionStore _files = new(root, DesktopFileSystem.Instance);
 
-    internal async Task<SavedSession> CreateAsync(BackendProfile profile, CancellationToken token,
-        (SkillCatalog? Skills, bool SkipWorktree, bool ScopedLease) options = default)
+    internal Task<SavedSession> CreateAsync(BackendProfile profile, CancellationToken token,
+        (SkillCatalog? Skills, bool SkipWorktree, bool ScopedLease) options = default) =>
+        CreateCoreAsync(profile, (options, null), token);
+
+    internal Task<SavedSession> CreateWorktreeAsync(BackendProfile profile,
+        (SkillCatalog Skills, WorktreeStart Worktree) request, CancellationToken token) =>
+        CreateCoreAsync(profile, ((request.Skills, false, true), request.Worktree), token);
+
+    private async Task<SavedSession> CreateCoreAsync(BackendProfile profile,
+        ((SkillCatalog? Skills, bool SkipWorktree, bool ScopedLease) Options, WorktreeStart? Worktree) request,
+        CancellationToken token)
     {
+        var (options, worktree) = request;
         ProjectStoragePaths.Validate(root, null);
         await ProjectGitIgnore.EnsureAsync(root, worktrees?.Commands, token);
         var backend = BackendFactory.Id(profile.Kind);
         var id = Guid.NewGuid();
         var cwd = worktrees is not null && !options.SkipWorktree && CanUseWorktree(profile.Kind)
-            ? await worktrees.TryCreateAsync(root, id, token)
+            ? await worktrees.TryCreateAsync(root, (id, worktree), token)
             : null;
+        if (worktree is not null && cwd is null)
+        {
+            throw new AgentBackendException("worktree_create_failed", "Git could not create the worktree.");
+        }
 
+        var branch = cwd is null ? null : worktree?.Branch ?? GitWorktrees.Branch(id);
         try
         {
             var snapshot = CreateSnapshot(profile.Kind, (cwd is not null, options.Skills));
-            var request = new SessionCreateRequest(cwd ?? root, backend, snapshot) { UseSessionScopedLease = options.ScopedLease };
-            var metadata = new SessionMetadata(id, DateTimeOffset.UtcNow, request);
+            var sessionRequest = new SessionCreateRequest(cwd ?? root, backend, snapshot) { UseSessionScopedLease = options.ScopedLease };
+            var metadata = new SessionMetadata(id, DateTimeOffset.UtcNow, sessionRequest);
             await _files.ImportAsync(metadata, [], token);
-            return new SavedSession(metadata.Id, profile, metadata.CreatedAt) { ScopedLease = options.ScopedLease };
+            return new SavedSession(metadata.Id, profile, metadata.CreatedAt) { ScopedLease = options.ScopedLease, WorktreeBranch = branch };
         }
         catch
         {
             if (cwd is not null && worktrees is not null)
             {
-                await worktrees.TryRollbackAsync(root, (id, cwd));
+                var session = new SessionWorktree(id, cwd, branch);
+                await worktrees.TryRollbackAsync(root, session);
             }
 
             throw;
@@ -45,18 +61,38 @@ internal sealed class ChatPersistence(string root, ISessionFileLocks locks, GitW
     internal static bool HasWorktree(SessionMetadata metadata) =>
         metadata.Capabilities.Features.Contains(SessionToolPolicy.WorktreeCapability, StringComparer.Ordinal);
 
-    internal Task<bool> VerifyWorktreeAsync(SessionMetadata metadata, CancellationToken token, Guid? logicalId = null) =>
+    internal Task<bool> VerifyWorktreeAsync(SessionMetadata metadata, CancellationToken token,
+        (Guid Id, string? Branch)? logical = null) =>
         worktrees is not null && HasWorktree(metadata)
-            ? worktrees.VerifyAsync(root, (logicalId ?? metadata.Id, metadata.WorkingDirectory), token)
+            ? worktrees.VerifyAsync(root, new SessionWorktree(logical?.Id ?? metadata.Id, metadata.WorkingDirectory, logical?.Branch), token)
             : Task.FromResult(false);
 
     internal IDisposable LockWorktree(SessionMetadata metadata, Guid? logicalId = null) =>
         worktrees?.Lock(root, logicalId ?? metadata.Id)
             ?? throw new AgentBackendException("worktree_unavailable", "Worktree management is unavailable.");
 
-    internal Task RemoveWorktreeAsync(SessionMetadata metadata, CancellationToken token, Guid? logicalId = null) =>
-        worktrees?.RemoveAsync(root, (logicalId ?? metadata.Id, metadata.WorkingDirectory), token)
+    internal Task RemoveWorktreeAsync(SessionMetadata metadata, CancellationToken token, (Guid Id, string? Branch)? logical = null) =>
+        worktrees?.RemoveAsync(root, new SessionWorktree(logical?.Id ?? metadata.Id, metadata.WorkingDirectory, logical?.Branch), token)
             ?? throw new AgentBackendException("worktree_unavailable", "Worktree management is unavailable.");
+
+    internal async Task DiscardCreatedAsync(SavedSession saved)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        try
+        {
+            var metadata = await _files.OpenAsync(saved.Id, timeout.Token);
+            if (worktrees is not null && HasWorktree(metadata))
+            {
+                var session = new SessionWorktree(saved.Id, metadata.WorkingDirectory, saved.WorktreeBranch);
+                await worktrees.TryRollbackAsync(root, session);
+            }
+
+            await DeleteHistoryAsync(saved, () => Task.CompletedTask, timeout.Token);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or AgentBackendException or OperationCanceledException)
+        {
+        }
+    }
 
     private static SessionCapabilitySnapshot CreateSnapshot(BackendKind backend, (bool Worktree, SkillCatalog? Skills) options)
     {

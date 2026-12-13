@@ -44,7 +44,7 @@ public sealed class LoadingSpinner : Control
             : null;
         var trackPen = new Pen(trackBrush, thickness);
         context.DrawEllipse(null, trackPen, center, radius, radius);
-        var elapsed = (DateTime.UtcNow - _started).TotalMilliseconds;
+        var elapsed = Motion.Reduced ? 0 : (DateTime.UtcNow - _started).TotalMilliseconds;
         var angle = elapsed / Revolution.TotalMilliseconds * Math.PI * 2;
         var sweep = Math.PI * 0.6;
         var start = new Point(center.X + radius * Math.Cos(angle), center.Y + radius * Math.Sin(angle));
@@ -64,6 +64,11 @@ public sealed class LoadingSpinner : Control
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs args)
     {
         base.OnAttachedToVisualTree(args);
+        if (Motion.Reduced)
+        {
+            return;
+        }
+
         _started = DateTime.UtcNow;
         _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(16), DispatcherPriority.Render, OnTick);
         _timer.Start();

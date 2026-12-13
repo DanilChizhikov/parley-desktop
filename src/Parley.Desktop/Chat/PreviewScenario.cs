@@ -20,4 +20,11 @@ internal enum PreviewScenario : byte
     Delegation = 15,
     Subagents = 16,
     ToolGallery = 17,
+    EnterPlan = 18,
+    Child = 19,
+    Empty = 20,
+    Suggestions = 21,
+    Trust = 22,
+    LeaseLost = 23,
+    ReadOnly = 24,
 }

@@ -7,9 +7,11 @@ using System.Globalization;
 using Parley.Desktop.Properties;
 using Parley.Desktop.Workspace;
 
+using Parley.Desktop.Shell;
+
 namespace Parley.Desktop.Chat;
 
-internal sealed class ContextHandoffDialog : Window
+internal sealed class ContextHandoffDialog : DialogView<ContextHandoffChoice?>
 {
     private readonly CancellationTokenSource _lifetime = new();
 
@@ -18,13 +20,8 @@ internal sealed class ContextHandoffDialog : Window
         (bool ReturningResult, Func<Guid, bool> Unavailable) options,
         Func<string, BackendProfile, CancellationToken, Task<string>> summarize)
     {
-        Width = 540;
-        Height = 620;
-        MinWidth = 420;
-        MinHeight = 510;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Title = UiText.Get(options.ReturningResult ? "ReturnResult" : "SendContext");
-        Classes.Add("dialog");
+        Placement = DialogPlacement.Top;
 
         var targets = source.Targets.Select(CommandPaletteIndex.SessionLabel);
         var target = Picker(options.ReturningResult ? targets : targets.Prepend(UiText.Get("HandoffNewChat")));
@@ -55,9 +52,10 @@ internal sealed class ContextHandoffDialog : Window
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, HorizontalAlignment = HorizontalAlignment.Right, Children = { cancel, prepare } };
         var footer = new StackPanel { Spacing = 8, Children = { status, actions } };
         Grid.SetRow(previewField, 1);
-        Grid.SetRow(footer, 2);
-        var layout = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto"), RowSpacing = 12, Margin = new Thickness(20), Children = { fields, previewField, footer } };
-        Content = layout;
+        preview.Height = 128;
+        var layout = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto"), RowSpacing = 12, Children = { fields, previewField } };
+        var symbol = options.ReturningResult ? Appearance.IconGeometry.Back : Appearance.IconGeometry.Forward;
+        SetLayout(layout, footer, (symbol, null, "muted"));
 
         string? generated = null;
         SavedSession? SelectedTarget()

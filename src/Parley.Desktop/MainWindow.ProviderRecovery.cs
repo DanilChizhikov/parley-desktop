@@ -12,12 +12,13 @@ public sealed partial class MainWindow
 {
     private readonly Dictionary<Guid, int> _dismissedProviderErrors = [];
 
-    private void RenderProviderRecovery(ProjectChat chat)
+    private void RenderProviderRecovery(ChatPaneView pane, ProjectChat chat)
     {
         var profile = chat.Session.Profile;
+        var selected = chat.Session.NextProfile ?? profile;
         var transcript = chat.Transcript;
         var code = transcript.LastErrorCode;
-        if (chat.IsRunning || !ComposerProfile.SameAccount(profile) ||
+        if (chat.IsRunning || !selected.SameAccount(profile) ||
             _dismissedProviderErrors.GetValueOrDefault(chat.Session.Id) == transcript.ErrorRevision ||
             code is not ("claude_auth_required" or "codex_auth_required" or "openai_authentication" or "openai_secret_unavailable" or
                 "claude_cli_not_found" or "codex_cli_not_found"))
@@ -26,20 +27,32 @@ public sealed partial class MainWindow
         }
 
         var header = Parley.Desktop.Chat.Cards.RequestCardParts.Header(Appearance.IconGeometry.Key,
-            UiText.Format(CanSignIn(profile, code) ? "SignInTo" : "CheckSettingsOf", profile.DisplayName), "warning");
+            UiText.Format(CanSignIn(profile, code) ? "SignInTo" : "CheckSettingsOf", profile.DisplayName), "danger");
         var message = Parley.Desktop.Chat.Cards.RequestCardParts.Description(ChatTranscript.ErrorMessage(code));
-        Interaction.Children.Add(header);
-        Interaction.Children.Add(message);
+        var card = new Parley.Desktop.Chat.Cards.RequestCard();
+        card.SetHeader(header);
+        card.AddContent(message);
         var buttons = Parley.Desktop.Chat.Cards.RequestCardParts.Actions();
         var dismiss = new Button { Content = UiText.Get("DismissProviderRecovery"), IsEnabled = !_busyVisible, Classes = { "quiet" } };
         dismiss.Click += (_, _) =>
         {
             _dismissedProviderErrors[chat.Session.Id] = transcript.ErrorRevision;
-            RenderInteraction(chat);
+            RenderInteraction(pane, chat);
         };
         buttons.Children.Add(dismiss);
         var settings = new Button { Content = UiText.Get("ConfigureProvider"), IsEnabled = !_busyVisible };
-        settings.Click += (_, _) => OpenSettings(SettingsCategory.Providers);
+        settings.Click += (_, _) => RunAsync(async () =>
+        {
+            if (!ReferenceEquals(chat, Chat))
+            {
+                await SelectSessionAsync(chat.Root, chat.Session.Id);
+                await _selectionLoad;
+            }
+            if (ReferenceEquals(chat, Chat))
+            {
+                OpenSettings(SettingsCategory.Providers);
+            }
+        });
         buttons.Children.Add(settings);
         if (profile.Kind is BackendKind.Claude or BackendKind.Codex)
         {
@@ -59,9 +72,10 @@ public sealed partial class MainWindow
             buttons.Children.Add(signIn);
         }
 
-        Interaction.Children.Add(buttons);
-        InteractionCard.Classes.Set("attention", true);
-        InteractionCard.IsVisible = true;
+        card.SetActions(buttons);
+        pane.Interaction.Children.Add(card);
+        pane.InteractionCard.Classes.Set("error", true);
+        pane.InteractionCard.IsVisible = true;
     }
 
     private static bool CanSignIn(BackendProfile profile, string code) => (profile.Kind, code) switch
@@ -79,7 +93,8 @@ public sealed partial class MainWindow
         var dialog = new CliAccountDialog(_processes, (title, action),
             (host, token) => _backend.RunProviderAccountAsync(account, host, token))
         {
-            OpenLinksAutomatically = _workspace.Preferences.OpenSignInLinks
+            OpenLinksAutomatically = _workspace.Preferences.OpenSignInLinks,
+            Preview = _previewDirectory is not null
         };
         await dialog.ShowDialog(this);
     }

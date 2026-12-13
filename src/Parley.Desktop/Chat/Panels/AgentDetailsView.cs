@@ -14,7 +14,7 @@ internal static class AgentDetailsView
     internal static Control Create(AgentNode node, TranscriptContext context)
     {
         var panel = new StackPanel { Spacing = 10 };
-        var badge = new Border { Child = Typography.Text(UiText.Get("ToolStatus" + node.Status), string.Empty) };
+        var badge = new Border { Child = Typography.Text(UiText.Get(node.StatusKey), string.Empty) };
         badge.Classes.Add("badge");
         badge.Classes.Add(node.Status switch
         {
@@ -31,6 +31,9 @@ internal static class AgentDetailsView
             ? UiText.Format("AgentSubagents", node.Type)
             : $"{node.Type} · {UiText.Format("AgentToolCalls", node.ToolCalls)}";
         panel.Children.Add(Typography.Text(meta, "caption"));
+        AddField("AgentModelName", node.Model);
+        AddField("AgentBranch", node.Branch);
+        AddField("AgentLastActivity", node.LastTool);
         if (!string.IsNullOrWhiteSpace(node.Prompt))
         {
             panel.Children.Add(DetailParts.Section(UiText.Get("AgentPrompt")));
@@ -60,6 +63,19 @@ internal static class AgentDetailsView
         }
 
         return panel;
+
+        void AddField(string key, string? value)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                return;
+            }
+
+            var label = UiText.Get(key);
+            var field = Typography.Text($"{label}   {value}", "path");
+            field.TextWrapping = TextWrapping.Wrap;
+            panel.Children.Add(field);
+        }
     }
 
     private static Control Step(ChatLine line, TranscriptContext context)

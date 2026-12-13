@@ -47,6 +47,12 @@ internal sealed class CommandPaletteIndex
         return _items.Where(item => terms.All(term => Matches(item, term))).ToArray();
     }
 
+    internal void AddCommand(string resource, string? shortcut = null)
+    {
+        var item = new CommandPaletteItem(UiText.Get(resource), shortcut ?? string.Empty) { Command = resource };
+        _items.Insert(0, item);
+    }
+
     internal static string SessionLabel(SavedSession session)
     {
         var backend = session.Profile.DisplayName;

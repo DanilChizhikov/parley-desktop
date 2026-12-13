@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Avalonia.Controls;
 using Avalonia.Platform;
 
 namespace Parley.Desktop.Shell;
@@ -8,15 +9,17 @@ internal static class MacDockIcon
     private const string ObjectiveCLibrary = "/usr/lib/libobjc.A.dylib";
     private const string IconPath = "avares://Parley.Desktop/Assets/Brand/AppIcon.png";
 
-    internal static void Apply()
+    internal static void Apply(Window window)
     {
-        if (!OperatingSystem.IsMacOS())
+        if (!OperatingSystem.IsMacOS() || window.TryGetPlatformHandle() is not { Handle: var handle, HandleDescriptor: "NSWindow" } ||
+            handle == IntPtr.Zero)
         {
             return;
         }
 
         var bytes = ReadIcon();
         var pinned = GCHandle.Alloc(bytes, GCHandleType.Pinned);
+        var image = IntPtr.Zero;
         try
         {
             var dataClass = objc_getClass("NSData");
@@ -28,15 +31,26 @@ internal static class MacDockIcon
             var allocSelector = sel_registerName("alloc");
             var allocated = Send(imageClass, allocSelector);
             var initSelector = sel_registerName("initWithData:");
-            var image = SendWithArgument(allocated, initSelector, data);
+            image = SendWithArgument(allocated, initSelector, data);
+            if (image == IntPtr.Zero)
+            {
+                throw new InvalidOperationException("The application icon could not be decoded.");
+            }
             var applicationClass = objc_getClass("NSApplication");
             var sharedSelector = sel_registerName("sharedApplication");
             var application = Send(applicationClass, sharedSelector);
             var iconSelector = sel_registerName("setApplicationIconImage:");
             SendWithArgument(application, iconSelector, image);
+            var miniwindowSelector = sel_registerName("setMiniwindowImage:");
+            SendWithArgument(handle, miniwindowSelector, image);
         }
         finally
         {
+            if (image != IntPtr.Zero)
+            {
+                var release = sel_registerName("release");
+                Send(image, release);
+            }
             pinned.Free();
         }
     }

@@ -1,7 +1,10 @@
 using Avalonia.Automation;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.Styling;
 using Avalonia.Threading;
@@ -19,6 +22,7 @@ namespace Parley.Desktop.Files;
 
 public sealed partial class FileBrowser : UserControl, IDisposable
 {
+    private readonly Dictionary<string, char> _changes = new(WorkspacePaths.Comparer);
     private CancellationTokenSource? _rootLifetime;
     private CancellationTokenSource? _fileRead;
     private ProjectFiles? _files;
@@ -44,10 +48,15 @@ public sealed partial class FileBrowser : UserControl, IDisposable
         LineIcon.Label(OpenExternalButton, UiText.Get("OpenExternal"));
         LineIcon.Label(ReloadFileButton, UiText.Get("ReloadFile"));
         LineIcon.Label(SaveFileButton, UiText.Get("Save"));
+        SaveFileButton.Content = UiText.Get("Save");
+        ReloadConflictButton.Content = UiText.Get("ReloadFile");
+        OverwriteConflictButton.Content = UiText.Get("OverwriteFile");
         LineIcon.Label(CloseFileButton, UiText.Get("CloseFile"));
         OpenExternalButton.Click += OpenExternal;
         ReloadFileButton.Click += (_, _) => RunFileActionAsync(ReloadAsync);
         SaveFileButton.Click += (_, _) => RunFileActionAsync(owner => SaveAsync(owner));
+        ReloadConflictButton.Click += (_, _) => RunFileActionAsync(ReloadAsync);
+        OverwriteConflictButton.Click += (_, _) => RunFileActionAsync(owner => SaveAsync(owner));
         CloseFileButton.Click += (_, _) => RunFileActionAsync(CloseIfAllowedAsync);
         FileTree.SelectionChanged += SelectFile;
         Editor.PropertyChanged += (_, args) =>
@@ -89,6 +98,7 @@ public sealed partial class FileBrowser : UserControl, IDisposable
         _rootLifetime?.Dispose();
         _fileRead?.Cancel();
         _files = root is null ? null : new ProjectFiles(root);
+        _changes.Clear();
         _rootLifetime = root is null ? null : new CancellationTokenSource();
         ClearFile();
         FileTree.Items.Clear();
@@ -96,7 +106,40 @@ public sealed partial class FileBrowser : UserControl, IDisposable
         {
             var name = projectName ?? Path.GetFileName(root);
             var entry = new ProjectFileEntry(name.Length == 0 ? root : name, string.Empty, true);
-            FileTree.Items.Add(CreateItem(entry));
+            var item = CreateItem(entry);
+            FileTree.Items.Add(item);
+            item.IsExpanded = true;
+        }
+    }
+
+    internal void SetChanges(string project, WorktreeReview? review)
+    {
+        _changes.Clear();
+        if (review is not null && _files is not null)
+        {
+            var relative = Path.GetRelativePath(review.MainRoot, project);
+            var projectPrefix = relative == "." ? string.Empty : relative.Replace(Path.DirectorySeparatorChar, '/') + "/";
+            for (var index = 0; index < review.Changes.Count; index++)
+            {
+                var item = review.Changes[index];
+                if (item.Path.StartsWith(projectPrefix, StringComparison.Ordinal))
+                {
+                    _changes[item.Path[projectPrefix.Length..].Replace('/', Path.DirectorySeparatorChar)] = item.Status;
+                }
+            }
+        }
+        UpdateTreeHeaders(FileTree);
+    }
+
+    private void UpdateTreeHeaders(ItemsControl parent)
+    {
+        for (var index = 0; index < parent.Items.Count; index++)
+        {
+            if (parent.Items[index] is TreeViewItem { Tag: ProjectFileEntry entry } item)
+            {
+                item.Header = EntryHeader(entry);
+                UpdateTreeHeaders(item);
+            }
         }
     }
 
@@ -166,6 +209,15 @@ public sealed partial class FileBrowser : UserControl, IDisposable
         }
     }
 
+    internal void EditPreviewFixture()
+    {
+        if (_preview is { State: FilePreviewState.Text })
+        {
+            Editor.Document.Insert(Editor.Document.TextLength, "\n// Updated in the editor.\n");
+            UpdateFileControls();
+        }
+    }
+
     private async Task<bool> CloseIfAllowedAsync(Window owner)
     {
         if (!await ConfirmChangesAsync(owner))
@@ -191,6 +243,8 @@ public sealed partial class FileBrowser : UserControl, IDisposable
         return choice == 1 || choice == 0 && await SaveAsync(owner);
     }
 
+    internal event Action? FileSaved;
+
     private async Task<bool> SaveAsync(Window owner)
     {
         if (!IsDirty || _preview is not { Format: { } format } preview ||
@@ -212,6 +266,7 @@ public sealed partial class FileBrowser : UserControl, IDisposable
                     _preview = preview with { Revision = result.Current };
                     Editor.IsModified = false;
                     SetDiskChanged(false);
+                    FileSaved?.Invoke();
                     return true;
                 }
 
@@ -303,7 +358,7 @@ public sealed partial class FileBrowser : UserControl, IDisposable
 
     private TreeViewItem CreateItem(ProjectFileEntry entry)
     {
-        var item = new TreeViewItem { Header = entry.Name, Tag = entry };
+        var item = new TreeViewItem { Header = EntryHeader(entry), Tag = entry };
         if (entry.IsDirectory)
         {
             var placeholder = new TreeViewItem { Header = UiText.Get("FileTreeLoading"), IsEnabled = false };
@@ -312,6 +367,23 @@ public sealed partial class FileBrowser : UserControl, IDisposable
         }
 
         return item;
+    }
+
+    private Grid EntryHeader(ProjectFileEntry entry)
+    {
+        var title = Typography.Text(entry.Name, "small");
+        title.TextTrimming = TextTrimming.CharacterEllipsis;
+        var symbol = new LineIcon { Data = entry.IsDirectory ? IconGeometry.Folder : IconGeometry.FileText, Width = 14, Height = 14 };
+        symbol.Classes.Add("muted");
+        Grid.SetColumn(title, 1);
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), ColumnSpacing = 6, Children = { symbol, title } };
+        if (_changes.TryGetValue(entry.RelativePath, out var status))
+        {
+            var mark = Typography.Text(status.ToString(), status == 'A' ? "path success" : "path question");
+            Grid.SetColumn(mark, 2);
+            row.Children.Add(mark);
+        }
+        return row;
     }
 
     private async void ExpandFolder(object? sender, RoutedEventArgs args)
@@ -529,7 +601,10 @@ public sealed partial class FileBrowser : UserControl, IDisposable
     private void UpdateFileControls()
     {
         var location = _selected?.RelativePath ?? _files?.Root;
-        FileLocation.Text = IsDirty ? location + " *" : location;
+        FileLocation.Text = _selected is { } entry ? Path.GetDirectoryName(entry.RelativePath) : location;
+        FileName.Text = _selected?.Name;
+        FileName.IsVisible = _selected is not null;
+        FileDirty.IsVisible = IsDirty;
         ToolTip.SetTip(FileLocation, location);
         OpenExternalButton.IsVisible = _selected is not null;
         OpenExternalButton.IsEnabled = !_fileAction;
@@ -537,7 +612,7 @@ public sealed partial class FileBrowser : UserControl, IDisposable
         ReloadFileButton.IsEnabled = !_fileAction;
         CloseFileButton.IsVisible = _selected is not null;
         CloseFileButton.IsEnabled = !_fileAction;
-        SaveFileButton.IsVisible = _preview is not null;
+        SaveFileButton.IsVisible = IsDirty;
         SaveFileButton.IsEnabled = IsDirty && !_fileAction;
         Editor.IsReadOnly = _fileAction || _preview is null;
     }
@@ -556,7 +631,8 @@ public sealed partial class FileBrowser : UserControl, IDisposable
     private void ShowNotice(string? key)
     {
         FileNotice.Text = key is null ? null : UiText.Get(key);
-        FileNotice.IsVisible = key is not null;
+        FileNoticeBar.IsVisible = key is not null;
+        FileConflictActions.IsVisible = key == "FileChangedOnDisk";
     }
 
     private async void OpenExternal(object? sender, RoutedEventArgs args)

@@ -7,10 +7,23 @@ internal sealed class GitWorktrees(IProcessRunner processes, ISessionFileLocks l
 {
     internal GitCommands Commands { get; } = new(processes);
 
-    internal async Task<string?> TryCreateAsync(string project, Guid id, CancellationToken token)
+    internal Task<string?> TryCreateAsync(string project, Guid id, CancellationToken token) =>
+        TryCreateAsync(project, (id, null), token);
+
+    internal async Task<string?> TryCreateAsync(string project, (Guid Id, WorktreeStart? Worktree) request, CancellationToken token)
     {
+        var (id, start) = request;
         var root = await ReadPathAsync(project, ["rev-parse", "--show-toplevel"], token);
-        if (root is null || await Commands.ReadAsync(project, ["rev-parse", "--verify", "HEAD"], token) is null)
+        var baseRef = start is null ? "HEAD" : "refs/heads/" + start.BaseBranch;
+        var revision = await Commands.ReadAsync(project, ["rev-parse", "--verify", "--end-of-options", baseRef + "^{commit}"], token);
+        if (root is null || string.IsNullOrWhiteSpace(revision))
+        {
+            return null;
+        }
+
+        var branch = start?.Branch ?? Branch(id);
+        if (branch.StartsWith('-') ||
+            await Commands.ReadAsync(project, ["check-ref-format", "refs/heads/" + branch], token) is null)
         {
             return null;
         }
@@ -27,10 +40,9 @@ internal sealed class GitWorktrees(IProcessRunner processes, ISessionFileLocks l
             RegularPath.Check(parent, directory: true);
         }
 
-        var branch = Branch(id);
-        string[] arguments = ["worktree", "add", "--no-track", "-b", branch, "--", folder, "HEAD"];
+        string[] arguments = ["worktree", "add", "--no-track", "-b", branch, "--", folder, revision.Trim()];
         var cwd = Path.GetFullPath(Path.GetRelativePath(root, project), folder);
-        var session = (id, cwd);
+        var session = new SessionWorktree(id, cwd, branch);
         try
         {
             if (await Commands.ReadAsync(root, arguments, token) is null || !await VerifyAsync(project, session, token))
@@ -47,7 +59,7 @@ internal sealed class GitWorktrees(IProcessRunner processes, ISessionFileLocks l
         }
     }
 
-    internal async Task<bool> VerifyAsync(string project, (Guid Id, string Cwd) session, CancellationToken token)
+    internal async Task<bool> VerifyAsync(string project, SessionWorktree session, CancellationToken token)
     {
         var folder = WorktreeFolder(project, session.Id);
         try
@@ -81,7 +93,7 @@ internal sealed class GitWorktrees(IProcessRunner processes, ISessionFileLocks l
         }
 
         var list = await Commands.ReadAsync(root, ["worktree", "list", "--porcelain", "-z"], token);
-        return list is not null && HasRegistration(list, folder, Branch(session.Id));
+        return list is not null && HasRegistration(list, folder, session.Branch ?? Branch(session.Id));
     }
 
     internal IDisposable Lock(string project, Guid id)
@@ -102,7 +114,7 @@ internal sealed class GitWorktrees(IProcessRunner processes, ISessionFileLocks l
             ?? throw new AgentBackendException("worktree_busy", "The session worktree is in use.");
     }
 
-    internal async Task RemoveAsync(string project, (Guid Id, string Cwd) session, CancellationToken token)
+    internal async Task RemoveAsync(string project, SessionWorktree session, CancellationToken token)
     {
         if (!await VerifyAsync(project, session, token))
         {
@@ -124,13 +136,23 @@ internal sealed class GitWorktrees(IProcessRunner processes, ISessionFileLocks l
         }
     }
 
-    internal async Task TryRollbackAsync(string project, (Guid Id, string Cwd) session)
+    internal async Task TryRollbackAsync(string project, SessionWorktree session)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         try
         {
             using var gate = Lock(project, session.Id);
-            await RemoveAsync(project, session, deadline.Token);
+            if (await VerifyAsync(project, session, deadline.Token))
+            {
+                var branch = session.Branch ?? Branch(session.Id);
+                var head = await Commands.ReadAsync(session.Cwd, ["rev-parse", "HEAD"], deadline.Token);
+                await RemoveAsync(project, session, deadline.Token);
+                if (!string.IsNullOrWhiteSpace(head))
+                {
+                    var reference = "refs/heads/" + branch;
+                    await Commands.ReadAsync(project, ["update-ref", "-d", reference, head.Trim()], deadline.Token);
+                }
+            }
         }
         catch (Exception error) when (error is AgentBackendException or IOException or UnauthorizedAccessException or OperationCanceledException)
         {
@@ -146,7 +168,7 @@ internal sealed class GitWorktrees(IProcessRunner processes, ISessionFileLocks l
         return string.IsNullOrEmpty(line) ? null : WorkspacePaths.Normalize(line.TrimEnd('\r', '\n'));
     }
 
-    private static string Branch(Guid id) => $"parley/session-{id:D}";
+    internal static string Branch(Guid id) => $"parley/session-{id:D}";
 
     private static bool HasRegistration(string list, string folder, string branch)
     {

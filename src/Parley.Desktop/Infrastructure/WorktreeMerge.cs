@@ -5,17 +5,17 @@ namespace Parley.Desktop.Infrastructure;
 
 internal sealed class WorktreeMerge(GitCommands git, GitWorktrees worktrees, ISessionFileLocks locks)
 {
-    internal async Task<WorktreeReview> ReviewAsync(string project, (Guid Id, string Cwd) session, CancellationToken token)
+    internal async Task<WorktreeReview> ReviewAsync(string project, SessionWorktree session, CancellationToken token)
     {
         using var gate = worktrees.Lock(project, session.Id);
         return await InspectAsync(project, (session, true), token);
     }
 
-    internal async Task<WorktreeReview> CaptureAsync(string project, (Guid Id, string Cwd) session, CancellationToken token)
-    {
-        using var gate = worktrees.Lock(project, session.Id);
-        return await InspectAsync(project, (session, false), token);
-    }
+    internal Task<WorktreeReview> SnapshotAsync(string project, SessionWorktree session, CancellationToken token) =>
+        InspectAsync(project, (session, true), token);
+
+    internal Task<WorktreeReview> CaptureAsync(string project, SessionWorktree session, CancellationToken token) =>
+        InspectAsync(project, (session, false), token);
 
     internal async Task<string?> PatchAsync(WorktreeReview review, WorktreeChange change, CancellationToken token)
     {
@@ -26,7 +26,7 @@ internal sealed class WorktreeMerge(GitCommands git, GitWorktrees worktrees, ISe
     }
 
     internal async Task<bool> ApplyAsync(string project,
-        ((Guid Id, string Cwd) Session, WorktreeReview Review, Func<bool> CanApply) request, CancellationToken token)
+        (SessionWorktree Session, WorktreeReview Review, Func<bool> CanApply) request, CancellationToken token)
     {
         using var sessionGate = worktrees.Lock(project, request.Session.Id);
         var main = request.Review.MainRoot;
@@ -100,7 +100,7 @@ internal sealed class WorktreeMerge(GitCommands git, GitWorktrees worktrees, ISe
     }
 
     private async Task<WorktreeReview> InspectAsync(string project,
-        ((Guid Id, string Cwd) Session, bool IncludeChanges) request, CancellationToken token)
+        (SessionWorktree Session, bool IncludeChanges) request, CancellationToken token)
     {
         var session = request.Session;
         if (!await worktrees.VerifyAsync(project, session, token))
@@ -149,13 +149,34 @@ internal sealed class WorktreeMerge(GitCommands git, GitWorktrees worktrees, ISe
         string[] args = ["diff", "--name-status", "--no-renames", "-z", range.Base, range.Tree, "--"];
         var output = await git.ReadAsync(main, args, token) ?? throw Error("worktree_diff_failed");
         var fields = output.Split('\0');
+        string[] statsArgs = ["diff", "--numstat", "--no-ext-diff", "--no-textconv", "--no-renames", "-z", range.Base, range.Tree, "--"];
+        var stats = await git.ReadAsync(main, statsArgs, token);
+        var counts = ReadCounts(stats);
         var changes = new WorktreeChange[fields.Length / 2];
         for (var i = 0; i < changes.Length; i++)
         {
-            changes[i] = new WorktreeChange(fields[i * 2 + 1], fields[i * 2][0]);
+            var path = fields[i * 2 + 1];
+            var (added, removed) = counts.GetValueOrDefault(path);
+            changes[i] = new WorktreeChange(path, fields[i * 2][0]) { Added = added, Removed = removed };
         }
 
         return changes;
+    }
+
+    internal static Dictionary<string, (int? Added, int? Removed)> ReadCounts(string? output)
+    {
+        var counts = new Dictionary<string, (int?, int?)>(StringComparer.Ordinal);
+        var rows = output?.Split('\0', StringSplitOptions.RemoveEmptyEntries) ?? [];
+        for (var index = 0; index < rows.Length; index++)
+        {
+            var fields = rows[index].Split('\t', 3);
+            if (fields.Length == 3)
+            {
+                counts[fields[2]] = (int.TryParse(fields[0], out var added) ? added : null,
+                    int.TryParse(fields[1], out var removed) ? removed : null);
+            }
+        }
+        return counts;
     }
 
     private async Task CheckMainAsync(WorktreeReview review, CancellationToken token)

@@ -4,7 +4,7 @@ Parley Desktop runs project-scoped chats with Claude Code, Codex and OpenAI-comp
 
 ## Build and run
 
-Install the .NET 10 SDK and use Bash (Git Bash on Windows). The build script downloads and verifies the pinned Parley Core package on a fresh checkout.
+Install the .NET 10 SDK and use Bash (Git Bash on Windows). Clone `DanilChizhikov/parley-core` next to `parley-desktop`. Set `ParleyCoreProject` to the absolute path of `Parley.Core.csproj` to use a checkout elsewhere.
 
 ```sh
 ./scripts/build.sh
@@ -32,6 +32,14 @@ See [Desktop releases](docs/releases.md) for installers and update channels.
 Chats stay active when you switch tabs or projects. Worktree chats can run concurrently. Requests in the project's main working directory run one at a time. Use the composer to switch provider in a chat. Parley retains the transcript and workspace and passes recent completed dialog to the new provider on your next send. Expand a project in the sidebar to reopen a saved chat. **Reconnect** refreshes read-only history and attempts to acquire an available lease. **Take over this chat** explicitly takes ownership from the current writer.
 
 Choose **System**, **Light**, **Dark**, or **Dracula** in **Preferences → Appearance**.
+
+The workspace rail switches between chats and the agent graph. Filter projects with **Needs attention**, use **Chat | Files** in the workspace header, and open the eight Details tabs with **Ctrl/Command+I**. **Ctrl/Command+B** toggles the sidebar and **Ctrl/Command+,** opens Preferences.
+
+Open a second chat with **Split view**, **Ctrl/Command+\\**, or a chat tab's context menu. Each pane keeps its own draft, attachments and scroll position. Focus a pane to control its chat and show its Details. Closing a pane keeps the chat tab open.
+
+Choose **New worktree chat** in the sidebar to select a base branch, name the new branch, choose a provider and role, and optionally send a first message. **Changes** shows the session's changed files and opens the merge review.
+
+**Preferences → Updates** controls the Stable or Preview channel and automatic downloads. These preferences apply after restarting Parley. Unpackaged builds and Linux packages managed by the system package manager do not download in-app updates.
 
 Open **Preferences → Updates → Preview chat UI** or run `./scripts/run.sh -s -- --preview`. The preview runs in a temporary workspace. Choose a scripted case from **Scenarios**, including approvals, questions, sign-in recovery, and cancellation.
 

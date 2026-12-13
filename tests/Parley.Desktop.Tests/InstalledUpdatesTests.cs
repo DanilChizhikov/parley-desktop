@@ -14,6 +14,27 @@ public sealed class InstalledUpdatesTests
     private const string AppId = "Parley.Desktop-linux-arm64";
 
     [TestMethod]
+    public async Task ExplicitPreviewChannelDownloadsOnlyItsOwnFeed()
+    {
+        using var temporary = new TemporaryDirectory();
+        var feed = Directory.CreateDirectory(Path.Combine(temporary.Path, "preview"));
+        var packages = Directory.CreateDirectory(Path.Combine(temporary.Path, "packages"));
+        var locator = new TestVelopackLocator(AppId, "1.0.0", packages.FullName, temporary.Path, temporary.Path, null, Channel);
+        var source = new SimpleFileSource(feed);
+        var service = new InstalledUpdates(locator, source, "linux-arm64-beta");
+        var beta = SemanticVersion.Parse("1.0.2-beta.1");
+        var name = AppId + "-1.0.2-beta.1-full.nupkg";
+        await WriteFeedAsync(feed.FullName, name, beta);
+        File.Move(Path.Combine(feed.FullName, $"releases.{Channel}.json"), Path.Combine(feed.FullName, "releases.linux-arm64-beta.json"));
+
+        var result = await service.DownloadAsync(CancellationToken.None);
+
+        Assert.AreEqual(beta, result?.Version);
+        Assert.AreEqual(Workspace.DesktopUpdateChannel.Preview, service.Channel);
+        Assert.AreEqual("update payload", await File.ReadAllTextAsync(Path.Combine(packages.FullName, name)));
+    }
+
+    [TestMethod]
     public async Task LocalFeedDownloadsTheNewVersionAndReplacesACorruptCachedFile()
     {
         using var temporary = new TemporaryDirectory();

@@ -8,9 +8,11 @@ using Parley.Desktop.Properties;
 using System.Text;
 using System.Text.RegularExpressions;
 
+using Parley.Desktop.Shell;
+
 namespace Parley.Desktop.Settings;
 
-internal sealed class CliAccountDialog : Window, IClaudeInteractiveHost
+internal sealed class CliAccountDialog : DialogView<bool>, IClaudeInteractiveHost
 {
     private static readonly Regex TerminalControl = new("\\x1B\\[[0-?]*[ -/]*[@-~]", RegexOptions.Compiled);
     private static readonly Regex HttpsLink = new("https://[^\\s<>]+", RegexOptions.Compiled);
@@ -27,18 +29,14 @@ internal sealed class CliAccountDialog : Window, IClaudeInteractiveHost
     private bool _opened;
 
     internal bool OpenLinksAutomatically { get; init; }
+    internal bool Preview { get; init; }
 
     internal CliAccountDialog(IProcessRunner runner, (string Title, ProviderAccountAction Action) action,
         Func<IClaudeInteractiveHost, CancellationToken, Task<int>> execute)
     {
         _runner = runner;
         Title = action.Title;
-        Width = 620;
-        Height = 415;
-        MinHeight = 280;
-        MinWidth = 420;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        Classes.Add("dialog");
+        Placement = DialogPlacement.Top;
         _code.PlaceholderText = UiText.Get("CliVerificationCode");
         _submit.Content = UiText.Get("SendVerificationCode");
         _submit.Click += async (_, _) => await SendCodeAsync();
@@ -47,7 +45,7 @@ internal sealed class CliAccountDialog : Window, IClaudeInteractiveHost
         {
             if (_url is { } url)
             {
-                await Launcher.LaunchUriAsync(url);
+                await TopLevel.GetTopLevel(this)!.Launcher.LaunchUriAsync(url);
             }
         };
         var close = new Button { Content = UiText.Get("CloseDialog"), IsCancel = true };
@@ -60,12 +58,12 @@ internal sealed class CliAccountDialog : Window, IClaudeInteractiveHost
         var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 6 };
         actions.Children.Add(_link);
         actions.Children.Add(close);
-        var footer = new StackPanel { Spacing = 6, Children = { verification, _status, actions } };
-        Grid.SetRow(footer, 1);
+        _output.Height = 180;
         _output.FontFamily = Appearance.Typography.Mono;
         _output.FontSize = Appearance.Typography.Small;
         _link.Classes.Add("primary");
-        Content = new Grid { RowDefinitions = new RowDefinitions("*,Auto"), RowSpacing = 10, Margin = new Thickness(20), Children = { _output, footer } };
+        var fields = new StackPanel { Spacing = 12, Children = { _output, _status, verification } };
+        SetLayout(fields, actions, (Appearance.IconGeometry.Key, null, "muted"));
         Closed += (_, _) =>
         {
             _lifetime.Cancel();
@@ -73,6 +71,13 @@ internal sealed class CliAccountDialog : Window, IClaudeInteractiveHost
         };
         Opened += async (_, _) =>
         {
+            if (Preview)
+            {
+                _output.Text = UiText.Get("PreviewCliOutput");
+                _status.Text = UiText.Get("PreviewCliWaiting");
+                return;
+            }
+
             _status.Text = UiText.Get("CheckingProvider");
             var token = _lifetime.Token;
             try
@@ -132,10 +137,10 @@ internal sealed class CliAccountDialog : Window, IClaudeInteractiveHost
             {
                 _url = parsed;
                 _link.IsEnabled = true;
-                if (OpenLinksAutomatically && !_opened)
+                if (OpenLinksAutomatically && !_opened && TopLevel.GetTopLevel(this) is { } owner)
                 {
                     _opened = true;
-                    _ = Launcher.LaunchUriAsync(parsed);
+                    _ = owner.Launcher.LaunchUriAsync(parsed);
                 }
             }
         }

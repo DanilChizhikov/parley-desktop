@@ -9,6 +9,29 @@ namespace Parley.Desktop.Tests;
 public sealed class DesktopPreferencesTests
 {
     [TestMethod]
+    public async Task UpdatePreferencesPreserveTheInstalledChannelForOldWorkspaces()
+    {
+        using var directory = new TemporaryDirectory();
+        var path = Path.Combine(directory.Path, "workspace.json");
+        await File.WriteAllTextAsync(path, """{"Projects":[],"Preferences":{"Theme":"Dark"}}""");
+        var locks = new OperatingSystemSessionFileLocks();
+        var store = new WorkspaceStore(directory.Path, locks);
+        var original = await store.ReadAsync(default);
+        Assert.AreEqual(DesktopUpdateChannel.None, original.Preferences.UpdateChannel);
+        Assert.IsTrue(original.Preferences.DownloadUpdatesAutomatically);
+
+        await store.UpdateAsync(state => state with
+        {
+            Preferences = state.Preferences with { UpdateChannel = DesktopUpdateChannel.Preview, DownloadUpdatesAutomatically = false }
+        }, default);
+
+        var reopened = await store.ReadAsync(default);
+        Assert.AreEqual(DesktopUpdateChannel.Preview, reopened.Preferences.UpdateChannel);
+        Assert.IsFalse(reopened.Preferences.DownloadUpdatesAutomatically);
+        Assert.AreEqual(DesktopTheme.Dark, reopened.Preferences.Theme);
+    }
+
+    [TestMethod]
     public async Task ExistingWorkspacesGetDefaultsAndSavedPreferencesSurviveReopening()
     {
         using var directory = new TemporaryDirectory();

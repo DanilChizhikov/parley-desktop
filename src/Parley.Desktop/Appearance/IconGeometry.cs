@@ -4,6 +4,14 @@ namespace Parley.Desktop.Appearance;
 
 public static class IconGeometry
 {
+    public static Geometry ParleyMark { get; } = Geometry.Parse("M 5 19 V 5 H 13 a 5 5 0 0 1 0 10 H 9 M 9 9 H 13");
+    public static Geometry CircleHelp { get; } = Geometry.Parse("M 2 12 A 10 10 0 1 0 22 12 A 10 10 0 1 0 2 12 Z M 9.1 9 A 3 3 0 0 1 14.9 10 C 14.9 12 12 13 12 13 M 12 17 h 0.01");
+    public static Geometry Columns { get; } = Geometry.Parse("M 5 3 H 19 Q 21 3 21 5 V 19 Q 21 21 19 21 H 5 Q 3 21 3 19 V 5 Q 3 3 5 3 Z M 12 3 V 21");
+    public static Geometry ProviderClaude { get; } = Geometry.Parse("M 12 3 V 21 M 4.2 7.5 L 19.8 16.5 M 4.2 16.5 L 19.8 7.5");
+    public static Geometry ProviderCodex { get; } = Geometry.Parse("M 12 3.5 L 19.5 8 V 16 L 12 20.5 L 4.5 16 V 8 Z");
+    public static Geometry ProviderLocal { get; } = Geometry.Parse("M 6.5 12 A 5.5 5.5 0 1 0 17.5 12 A 5.5 5.5 0 1 0 6.5 12 Z");
+    public static Geometry Queue { get; } = Geometry.Parse("M 3 6 H 16 M 3 12 H 11 M 3 18 H 16 M 18 9 V 15 M 15 12 H 21");
+    public static Geometry Hand { get; } = Geometry.Parse("M 18 11 V 6 a 2 2 0 0 0 -4 0 V 11 M 14 10 V 4 a 2 2 0 0 0 -4 0 V 11 M 10 10.5 V 6 a 2 2 0 0 0 -4 0 V 14 a 8 8 0 0 0 16 0 V 10 a 2 2 0 0 0 -4 0");
     public static Geometry Add { get; } = Geometry.Parse("M 5 12 h 14 M 12 5 v 14");
     public static Geometry Search { get; } = Geometry.Parse("M 21 21 l -4.34 -4.34 M 3 11 A 8 8 0 1 0 19 11 A 8 8 0 1 0 3 11 Z");
     public static Geometry More { get; } = Geometry.Parse("M 11 12 A 1 1 0 1 0 13 12 A 1 1 0 1 0 11 12 Z M 18 12 A 1 1 0 1 0 20 12 A 1 1 0 1 0 18 12 Z M 4 12 A 1 1 0 1 0 6 12 A 1 1 0 1 0 4 12 Z");
@@ -63,6 +71,7 @@ public static class IconGeometry
     public static Geometry TriangleAlert { get; } = Geometry.Parse("M 21.73 18 l -8 -14 a 2 2 0 0 0 -3.48 0 l -8 14 A 2 2 0 0 0 4 21 h 16 a 2 2 0 0 0 1.73 -3 M 12 9 v 4 M 12 17 h 0.01");
     public static Geometry Info { get; } = Geometry.Parse("M 2 12 A 10 10 0 1 0 22 12 A 10 10 0 1 0 2 12 Z M 12 16 v -4 M 12 8 h 0.01");
     public static Geometry Shield { get; } = Geometry.Parse("M 20 13 c 0 5 -3.5 7.5 -7.66 8.95 a 1 1 0 0 1 -0.67 -0.01 C 7.5 20.5 4 18 4 13 V 6 a 1 1 0 0 1 1 -1 c 2 0 4.5 -1.2 6.24 -2.72 a 1.17 1.17 0 0 1 1.52 0 C 14.51 3.81 17 5 19 5 a 1 1 0 0 1 1 1 z");
+    public static Geometry ShieldAlert { get; } = Geometry.Parse("M 20 13 c 0 5 -3.5 7.5 -7.66 8.95 a 1 1 0 0 1 -0.67 -0.01 C 7.5 20.5 4 18 4 13 V 6 a 1 1 0 0 1 1 -1 c 2 0 4.5 -1.2 6.24 -2.72 a 1.17 1.17 0 0 1 1.52 0 C 14.51 3.81 17 5 19 5 a 1 1 0 0 1 1 1 z M 12 8 V 12 M 12 16 h 0.01");
     public static Geometry ShieldCheck { get; } = Geometry.Parse("M 20 13 c 0 5 -3.5 7.5 -7.66 8.95 a 1 1 0 0 1 -0.67 -0.01 C 7.5 20.5 4 18 4 13 V 6 a 1 1 0 0 1 1 -1 c 2 0 4.5 -1.2 6.24 -2.72 a 1.17 1.17 0 0 1 1.52 0 C 14.51 3.81 17 5 19 5 a 1 1 0 0 1 1 1 z M 9 12 l 2 2 l 4 -4");
     public static Geometry Key { get; } = Geometry.Parse("M 2.586 17.414 A 2 2 0 0 0 2 18.828 V 21 a 1 1 0 0 0 1 1 h 3 a 1 1 0 0 0 1 -1 v -1 a 1 1 0 0 1 1 -1 h 1 a 1 1 0 0 0 1 -1 v -1 a 1 1 0 0 1 1 -1 h 0.172 a 2 2 0 0 0 1.414 -0.586 l 0.814 -0.814 a 6.5 6.5 0 1 0 -4 -4 z M 16 7.5 A 0.5 0.5 0 1 0 17 7.5 A 0.5 0.5 0 1 0 16 7.5 Z");
     public static Geometry Eye { get; } = Geometry.Parse("M 2.062 12.348 a 1 1 0 0 1 0 -0.696 a 10.75 10.75 0 0 1 19.876 0 a 1 1 0 0 1 0 0.696 a 10.75 10.75 0 0 1 -19.876 0 M 9 12 A 3 3 0 1 0 15 12 A 3 3 0 1 0 9 12 Z");

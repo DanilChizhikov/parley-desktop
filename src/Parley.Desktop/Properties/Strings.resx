@@ -179,8 +179,8 @@
   <data name="worktree_merge_conflict" xml:space="preserve"><value>The session changes conflict with the target branch. The worktree is still available.</value></data>
   <data name="worktree_merge_failed" xml:space="preserve"><value>Git could not merge the changes. Check the target branch and worktree before trying again.</value></data>
   <data name="AutoMergeLabel" xml:space="preserve"><value>Auto-merge</value></data>
-  <data name="AutoMergeDefaultOn" xml:space="preserve"><value>Use default (on)</value></data>
-  <data name="AutoMergeDefaultOff" xml:space="preserve"><value>Use default (off)</value></data>
+  <data name="AutoMergeDefaultOn" xml:space="preserve"><value>Default (on)</value></data>
+  <data name="AutoMergeDefaultOff" xml:space="preserve"><value>Default (off)</value></data>
   <data name="AutoMergeOn" xml:space="preserve"><value>On for this session</value></data>
   <data name="AutoMergeOff" xml:space="preserve"><value>Off for this session</value></data>
   <data name="CommandPalette" xml:space="preserve"><value>Command palette</value></data>
@@ -227,7 +227,7 @@
   <data name="RefreshModels" xml:space="preserve"><value>Refresh models</value></data>
   <data name="ManualModel" xml:space="preserve"><value>Enter model ID</value></data>
   <data name="ModelCatalogUnavailable" xml:space="preserve"><value>Model catalog unavailable. Enter a model ID or check provider settings.</value></data>
-  <data name="ChatLanding" xml:space="preserve"><value>Start a conversation in this project</value></data>
+  <data name="ChatLanding" xml:space="preserve"><value>Start a chat in this project.</value></data>
   <data name="ComposerOptions" xml:space="preserve"><value>Composer options</value></data>
   <data name="DetectCli" xml:space="preserve"><value>Detect CLI</value></data>
   <data name="TestConnection" xml:space="preserve"><value>Test connection</value></data>
@@ -307,7 +307,7 @@
   <data name="RemoveAttachment" xml:space="preserve"><value>Remove {0}</value></data>
   <data name="ConfigureProvider" xml:space="preserve"><value>Configure providers</value></data>
   <data name="UpdatesCurrent" xml:space="preserve"><value>No update is ready to install.</value></data>
-  <data name="SystemTheme" xml:space="preserve"><value>Follow system appearance</value></data>
+  <data name="SystemTheme" xml:space="preserve"><value>System</value></data>
   <data name="FormSaved" xml:space="preserve"><value>Saved</value></data>
   <data name="QueueMessage" xml:space="preserve"><value>Queue</value></data>
   <data name="CancelQueued" xml:space="preserve"><value>Stop · {0} queued</value></data>
@@ -400,6 +400,7 @@
   <data name="PreviewWindowTitle" xml:space="preserve"><value>Parley Preview</value></data>
   <data name="PreviewScenarios" xml:space="preserve"><value>Scenarios</value></data>
   <data name="PreviewShowcase" xml:space="preserve"><value>Chat overview</value></data>
+  <data name="PreviewShowcaseChatTitle" xml:space="preserve"><value>Redesign composer pickers</value></data>
   <data name="PreviewMarkdown" xml:space="preserve"><value>Markdown and code</value></data>
   <data name="PreviewReasoning" xml:space="preserve"><value>Streaming reasoning</value></data>
   <data name="PreviewTools" xml:space="preserve"><value>Tool results</value></data>
@@ -538,6 +539,10 @@
   <data name="TipNewLine" xml:space="preserve"><value>insert a new line</value></data>
   <data name="McpShort" xml:space="preserve"><value>MCP</value></data>
   <data name="SkillsShort" xml:space="preserve"><value>Skills</value></data>
+  <data name="TipPermissionMode" xml:space="preserve"><value>change permission mode</value></data>
+  <data name="PreviewCliOutput" xml:space="preserve"><value>Sign-in requested. Complete authorization in your browser.</value></data>
+  <data name="PreviewCliWaiting" xml:space="preserve"><value>Waiting for browser sign-in…</value></data>
+  <data name="PreviewRemoveProject" xml:space="preserve"><value>Remove parley-desktop from this workspace?</value></data>
   <data name="ToastNeedsInput" xml:space="preserve"><value>Parley needs your input</value></data>
   <data name="ToastReplyReady" xml:space="preserve"><value>Reply ready: {0}</value></data>
   <data name="ToastChatFailed" xml:space="preserve"><value>A chat stopped with an error</value></data>
@@ -712,7 +717,7 @@
   <data name="SharedInstructions" xml:space="preserve"><value>Shared instructions</value></data>
   <data name="SharedSettingsSaved" xml:space="preserve"><value>Shared project settings saved</value></data>
   <data name="OpenSignInLinks" xml:space="preserve"><value>Open sign-in links automatically</value></data>
-  <data name="BehaviorHeading" xml:space="preserve"><value>Behavior</value></data>
+  <data name="BehaviorHeading" xml:space="preserve"><value>Chat</value></data>
   <data name="ProjectBehaviorHeading" xml:space="preserve"><value>Chats in this project</value></data>
   <data name="ProjectInstructionsHint" xml:space="preserve"><value>Only on this computer. They are added to every new message in this project.</value></data>
   <data name="MaxHops" xml:space="preserve"><value>Maximum delegation depth</value></data>
@@ -747,4 +752,94 @@
   <data name="ActiveProfile" xml:space="preserve"><value>Active</value></data>
   <data name="ActiveProfileHint" xml:space="preserve"><value>Used by the current chat composer</value></data>
   <data name="DetectedAutomatically" xml:space="preserve"><value>Empty = detect automatically</value></data>
+  <data name="WorkspaceScreen" xml:space="preserve"><value>Workspace</value></data>
+  <data name="Help" xml:space="preserve"><value>Help</value></data>
+  <data name="NeedsAttention" xml:space="preserve"><value>Needs attention</value></data>
+  <data name="Agents" xml:space="preserve"><value>Agents</value></data>
+  <data name="RunningAgentsCount" xml:space="preserve"><value>{0} running</value></data>
+  <data name="FilterProjects" xml:space="preserve"><value>Filter projects</value></data>
+  <data name="EmptySidebar" xml:space="preserve"><value>No projects yet. Add a folder to start.</value></data>
+  <data name="MainFolder" xml:space="preserve"><value>Main folder</value></data>
+  <data name="MainProjectFolder" xml:space="preserve"><value>Main project folder</value></data>
+  <data name="NoChatOpen" xml:space="preserve"><value>No chat open</value></data>
+  <data name="NoChatHint" xml:space="preserve"><value>Pick a chat in the sidebar or start a new one.</value></data>
+  <data name="NewWorktreeChat" xml:space="preserve"><value>New worktree chat</value></data>
+  <data name="SplitView" xml:space="preserve"><value>Split view</value></data>
+  <data name="OpenInSplit" xml:space="preserve"><value>Open in split view</value></data>
+  <data name="ClosePane" xml:space="preserve"><value>Close pane</value></data>
+  <data name="FocusPane" xml:space="preserve"><value>Focus pane</value></data>
+  <data name="SearchSettings" xml:space="preserve"><value>Search settings</value></data>
+  <data name="SettingsShortcuts" xml:space="preserve"><value>Shortcuts</value></data>
+  <data name="SettingsGeneralGroup" xml:space="preserve"><value>General</value></data>
+  <data name="SettingsAgentsGroup" xml:space="preserve"><value>Agents</value></data>
+  <data name="SettingsProjectGroup" xml:space="preserve"><value>Project</value></data>
+  <data name="SettingsAppGroup" xml:space="preserve"><value>App</value></data>
+  <data name="GroupReadAndSearch" xml:space="preserve"><value>Group read and search calls</value></data>
+  <data name="WorkedFor" xml:space="preserve"><value>Worked for {0} · {1} actions</value></data>
+  <data name="WorkedActions" xml:space="preserve"><value>{0} actions</value></data>
+  <data name="DetailsChanges" xml:space="preserve"><value>Changes</value></data>
+  <data name="ReviewAndMergeInto" xml:space="preserve"><value>Review and merge into {0}</value></data>
+  <data name="WorktreeChangesUnavailable" xml:space="preserve"><value>The worktree changes are unavailable.</value></data>
+  <data name="GraphMode" xml:space="preserve"><value>Graph</value></data>
+  <data name="ListMode" xml:space="preserve"><value>List</value></data>
+  <data name="AllFilter" xml:space="preserve"><value>All</value></data>
+  <data name="RunningGraphFilter" xml:space="preserve"><value>Running · {0}</value></data>
+  <data name="ReviewGraphFilter" xml:space="preserve"><value>Needs review · {0}</value></data>
+  <data name="GraphHeading" xml:space="preserve"><value>Agent graph · {0} · {1} agents</value></data>
+  <data name="WorktreeDialogHint" xml:space="preserve"><value>Creates a Git worktree and starts a chat in it.</value></data>
+  <data name="BaseBranch" xml:space="preserve"><value>Base branch</value></data>
+  <data name="BranchName" xml:space="preserve"><value>Branch name</value></data>
+  <data name="ProviderAndModel" xml:space="preserve"><value>Provider and model</value></data>
+  <data name="NoRole" xml:space="preserve"><value>No role</value></data>
+  <data name="FirstMessage" xml:space="preserve"><value>First message (optional)</value></data>
+  <data name="CreateAndStart" xml:space="preserve"><value>Create and start</value></data>
+  <data name="InvalidWorktreeBranch" xml:space="preserve"><value>Enter an available Git branch name and select a base branch.</value></data>
+  <data name="WorktreeRequiresRepository" xml:space="preserve"><value>Select a project with a Git repository and a supported provider.</value></data>
+  <data name="WorktreeCreateFailed" xml:space="preserve"><value>Git could not create the worktree. Check that the branch name is available.</value></data>
+  <data name="Role" xml:space="preserve"><value>Role</value></data>
+  <data name="NewWorktreeSessionFolder" xml:space="preserve"><value>&lt;session ID&gt;</value></data>
+  <data name="SearchChatsAndCommands" xml:space="preserve"><value>Search chats and commands</value></data>
+  <data name="FindProjectShortcut" xml:space="preserve"><value>Find a project</value></data>
+  <data name="NextPreviousTab" xml:space="preserve"><value>Next / previous tab</value></data>
+  <data name="ToggleSidebar" xml:space="preserve"><value>Toggle sidebar</value></data>
+  <data name="ComposerNewLine" xml:space="preserve"><value>New line</value></data>
+  <data name="CyclePermissions" xml:space="preserve"><value>Cycle permission mode</value></data>
+  <data name="ClosePanelOrDialog" xml:space="preserve"><value>Close panel or dialog</value></data>
+  <data name="PaletteNavigationHint" xml:space="preserve"><value>↑↓ Navigate      ↵ Open      Esc Close</value></data>
+  <data name="Chats" xml:space="preserve"><value>Chats</value></data>
+  <data name="PreviewEnterPlan" xml:space="preserve"><value>Enter plan mode</value></data>
+  <data name="PreviewChild" xml:space="preserve"><value>Child chat (lineage)</value></data>
+  <data name="PreviewEmpty" xml:space="preserve"><value>Empty chat</value></data>
+  <data name="PreviewSuggestions" xml:space="preserve"><value>Mentions, commands, attachments</value></data>
+  <data name="PreviewTrust" xml:space="preserve"><value>Shared settings to trust</value></data>
+  <data name="PreviewLeaseLost" xml:space="preserve"><value>Lost write access</value></data>
+  <data name="PreviewReadOnly" xml:space="preserve"><value>Read-only (another window)</value></data>
+  <data name="HistorySubtitle" xml:space="preserve"><value>Saved chats in all projects.</value></data>
+  <data name="UpdatePill" xml:space="preserve"><value>Update {0}</value></data>
+  <data name="RawPatch" xml:space="preserve"><value>Raw patch</value></data>
+  <data name="ReviewHint" xml:space="preserve"><value>The worktree and its branch are kept.</value></data>
+  <data name="AgentBranch" xml:space="preserve"><value>Branch</value></data>
+  <data name="AgentModelName" xml:space="preserve"><value>Model</value></data>
+  <data name="AgentLastActivity" xml:space="preserve"><value>Last activity</value></data>
+  <data name="ProjectSelector" xml:space="preserve"><value>Project</value></data>
+  <data name="RemoveWorkspaceProject" xml:space="preserve"><value>Remove “{0}” from the workspace? The folder and its chat history will stay on disk.</value></data>
+  <data name="DelegationSummary" xml:space="preserve"><value>Child chats · {0} in progress · {1} awaiting review</value></data>
+  <data name="StopShort" xml:space="preserve"><value>Stop</value></data>
+  <data name="OpenGraphChat" xml:space="preserve"><value>Open chat</value></data>
+  <data name="ShowReasoningHint" xml:space="preserve"><value>Display “Thinking…” blocks while the agent reasons.</value></data>
+  <data name="GroupReadAndSearchHint" xml:space="preserve"><value>Collapse consecutive reads and searches into one “Worked for” line.</value></data>
+  <data name="OpenSignInLinksHint" xml:space="preserve"><value>Open the browser when a provider asks you to sign in.</value></data>
+  <data name="CreateWorktreesHint" xml:space="preserve"><value>New Claude Code and Codex chats get their own Git worktree.</value></data>
+  <data name="AutoMergePreferenceHint" xml:space="preserve"><value>Merge clean worktree changes into the main working directory when a chat finishes.</value></data>
+  <data name="TextToolCallsHint" xml:space="preserve"><value>For models without native tool calling.</value></data>
+  <data name="SharedSettingsTrustBadge" xml:space="preserve"><value>Not trusted on this computer</value></data>
+  <data name="ConfigurationFolders" xml:space="preserve"><value>Configuration folders</value></data>
+  <data name="InNewChats" xml:space="preserve"><value>In new chats</value></data>
+  <data name="UpdateChannel" xml:space="preserve"><value>Update channel</value></data>
+  <data name="StableUpdateChannel" xml:space="preserve"><value>Stable</value></data>
+  <data name="PreviewUpdateChannel" xml:space="preserve"><value>Preview</value></data>
+  <data name="DownloadUpdatesAutomatically" xml:space="preserve"><value>Download updates automatically</value></data>
+  <data name="UpdatePreferencesHint" xml:space="preserve"><value>Update preferences apply after restarting Parley.</value></data>
+  <data name="CheckUpdates" xml:space="preserve"><value>Check now</value></data>
+  <data name="PreviewChatHint" xml:space="preserve"><value>Opens a sandbox window with an example project and scripted scenarios: approvals, questions, sign-in recovery and cancellation.</value></data>
 </root>

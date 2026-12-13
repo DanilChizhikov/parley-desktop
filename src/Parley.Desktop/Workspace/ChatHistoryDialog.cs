@@ -5,53 +5,60 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Parley.Desktop.Properties;
+using Parley.Desktop.Shell;
+using Parley.Desktop.Appearance;
 
 namespace Parley.Desktop.Workspace;
 
-internal sealed class ChatHistoryDialog : Window
+internal sealed class ChatHistoryDialog : DialogView<(string Root, Guid? Session, bool Delete)?>
 {
-    private readonly IReadOnlyList<SavedSession> _sessions;
+    private readonly IReadOnlyList<WorkspaceProject> _projects;
     private readonly TextBox _search = new();
     private readonly ListBox _results = new();
     private readonly Button _open = new();
+    private readonly Button _reveal;
     private readonly Button _delete = new();
 
-    internal ChatHistoryDialog(IReadOnlyList<SavedSession> sessions)
+    internal ChatHistoryDialog(IReadOnlyList<WorkspaceProject> projects)
     {
-        _sessions = sessions;
-        Width = 570;
-        Height = 440;
-        MinWidth = 420;
-        MinHeight = 300;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        _projects = projects;
+        Placement = DialogPlacement.Top;
         Title = UiText.Get("ChatHistory");
-        Classes.Add("dialog");
         var filter = UiText.Get("FindChat");
         _search.PlaceholderText = filter;
         AutomationProperties.SetName(_search, filter);
         AutomationProperties.SetName(_results, Title);
-        var reveal = Appearance.LineIcon.Button(Appearance.IconGeometry.FolderOpen, UiText.Get("RevealHistory"));
-        reveal.IsEnabled = sessions.Count > 0;
-        reveal.Click += (_, _) => Close(((Guid?)null, false));
+        var revealLabel = UiText.Get("RevealHistory");
+        _reveal = LineIcon.Button(IconGeometry.FolderOpen, revealLabel);
+        _reveal.Click += (_, _) =>
+        {
+            if (_results.SelectedItem is ListBoxItem { Tag: HistoryEntry entry })
+            {
+                Close((entry.Project.Root, null, false));
+            }
+        };
         _open.Content = UiText.Get("PaletteOpen");
         _open.Classes.Add("primary");
         _open.Click += (_, _) => Resolve(false);
-        _delete.Content = new Appearance.LineIcon { Data = Appearance.IconGeometry.Trash };
+        _delete.Content = UiText.Get("DeleteChat");
         Appearance.LineIcon.Label(_delete, UiText.Get("DeleteChat"));
         _delete.Classes.Add("quiet");
-        _delete.Classes.Add("icon");
         _delete.Classes.Add("danger");
         _delete.Click += (_, _) => Resolve(true);
         var empty = new TextBlock { Text = UiText.Get("PaletteNoResults"), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, IsHitTestVisible = false };
         empty.Classes.Add("muted");
         var results = new Panel { Children = { _results, empty } };
-        var tools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, Children = { reveal, _delete } };
-        var actions = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Children = { tools, _open } };
-        Grid.SetColumn(_open, 1);
-        Grid.SetRow(results, 1);
-        Grid.SetRow(actions, 2);
-        Content = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto"), RowSpacing = 12, Margin = new Thickness(20), Children = { _search, results, actions } };
-        _results.SelectionChanged += (_, _) => _open.IsEnabled = _delete.IsEnabled = _results.SelectedItem is ListBoxItem;
+        _results.MaxHeight = 340;
+        _results.MinHeight = 96;
+        var actions = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"), ColumnSpacing = 8,
+            Children = { _reveal, _delete, _open } };
+        _reveal.HorizontalAlignment = HorizontalAlignment.Left;
+        Grid.SetColumn(_delete, 1);
+        Grid.SetColumn(_open, 2);
+        var body = new StackPanel { Spacing = 12, Children = { _search, results } };
+        var hint = UiText.Get("HistorySubtitle");
+        SetLayout(body, actions, (IconGeometry.History, hint, "muted"));
+        _results.SelectionChanged += (_, _) => _reveal.IsEnabled = _open.IsEnabled = _delete.IsEnabled = _results.SelectedItem is ListBoxItem;
         _results.DoubleTapped += (_, _) => Resolve(false);
         _search.TextChanged += (_, _) =>
         {
@@ -67,29 +74,24 @@ internal sealed class ChatHistoryDialog : Window
     private void Refresh()
     {
         _results.Items.Clear();
-        var query = _search.Text?.Trim();
-        for (var index = _sessions.Count - 1; index >= 0; index--)
+        var matches = HistoryEntry.Search(_projects, _search.Text);
+        for (var index = 0; index < matches.Length; index++)
         {
-            var session = _sessions[index];
-            var name = CommandPaletteIndex.SessionLabel(session);
-            var detail = $"{session.Profile.DisplayName} · {session.CreatedAt.ToLocalTime():g}";
-            if (!string.IsNullOrEmpty(query) && !name.Contains(query, StringComparison.CurrentCultureIgnoreCase) &&
-                !detail.Contains(query, StringComparison.CurrentCultureIgnoreCase))
-            {
-                continue;
-            }
-
-            var title = new TextBlock { Text = name, TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis };
-            var description = new TextBlock { Text = detail };
+            var entry = matches[index];
+            var title = new TextBlock { Text = entry.Title, TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis };
+            var description = new TextBlock { Text = entry.Detail, TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis };
             description.Classes.Add("small");
             description.Classes.Add("muted");
             var row = new StackPanel { Spacing = 2, Children = { title, description } };
-            var item = new ListBoxItem { Content = row, Tag = session.Id };
+            var badge = new ProviderBadge(entry.Session.Profile.Kind, small: true);
+            Grid.SetColumn(row, 1);
+            var content = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 10, Children = { badge, row } };
+            var item = new ListBoxItem { Content = content, Tag = entry };
             _results.Items.Add(item);
         }
 
         _results.SelectedIndex = _results.ItemCount == 0 ? -1 : 0;
-        _open.IsEnabled = _delete.IsEnabled = _results.SelectedIndex >= 0;
+        _reveal.IsEnabled = _open.IsEnabled = _delete.IsEnabled = _results.SelectedIndex >= 0;
     }
 
     private void HandleKey(object? sender, KeyEventArgs args)
@@ -99,7 +101,7 @@ internal sealed class ChatHistoryDialog : Window
             case Key.Escape:
                 Close();
                 break;
-            case Key.Enter when !_delete.IsFocused:
+            case Key.Enter when _search.IsFocused || _results.IsKeyboardFocusWithin:
                 Resolve(false);
                 break;
             case Key.Up or Key.Down when _search.IsFocused && _results.ItemCount > 0:
@@ -116,9 +118,9 @@ internal sealed class ChatHistoryDialog : Window
 
     private void Resolve(bool delete)
     {
-        if (_results.SelectedItem is ListBoxItem { Tag: Guid id })
+        if (_results.SelectedItem is ListBoxItem { Tag: HistoryEntry entry })
         {
-            Close(((Guid?)id, delete));
+            Close((entry.Project.Root, entry.Session.Id, delete));
         }
     }
 }

@@ -11,4 +11,5 @@ internal enum ChatDetailsSection : byte
     Skills = 6,
     Usage = 7,
     Presets = 8,
+    Changes = 9,
 }

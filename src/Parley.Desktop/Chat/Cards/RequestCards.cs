@@ -10,7 +10,7 @@ internal static class RequestCards
         var form = new ApprovalForm(call);
         if (form.Questions.Count > 0)
         {
-            return (new QuestionCard(pending, form, context), "info");
+            return (new QuestionCard(pending, form, context), "attention");
         }
 
         if (call.IsPlanReview)
@@ -20,7 +20,7 @@ internal static class RequestCards
 
         if (call.Name == DesktopSessionTools.DelegateTask)
         {
-            return (new DelegateCard(pending, context), "plan");
+            return (new DelegateCard(pending, context), "attention");
         }
 
         return call.Name == "EnterPlanMode"

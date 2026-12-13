@@ -47,9 +47,9 @@ internal static class StatusBarFormatter
         var clamped = Math.Clamp(used, 0, window);
         var remaining = window - clamped;
         var percentage = (int)Math.Round(100d * remaining / window);
-        var left = Tokens(remaining);
+        var consumed = Tokens(clamped);
         var total = Tokens(window);
-        var text = string.Format(CultureInfo.CurrentCulture, UiText.Get("StatusBarContext"), percentage, left, total);
+        var text = string.Format(CultureInfo.CurrentCulture, UiText.Get("StatusBarContext"), percentage, consumed, total);
         return (text, clamped >= window * ContextWarningShare);
     }
 }
