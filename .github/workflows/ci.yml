@@ -9,6 +9,16 @@ permissions:
   contents: read
 
 jobs:
+  desktop-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6.0.3
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-desktop-dotnet
+      - name: Test Desktop
+        run: dotnet test Parley.slnx --configuration Release
+
   issue-status:
     runs-on: ubuntu-latest
     steps:

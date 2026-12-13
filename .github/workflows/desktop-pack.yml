@@ -41,24 +41,13 @@ jobs:
       INSTALLER: ${{ matrix.installer }}
       VERSION: ${{ inputs.version }}
       CHANNEL: ${{ matrix.rid }}-${{ inputs.channel }}
-      ParleyCoreProject: ${{ github.workspace }}/.local/parley-core/src/Parley.Core/Parley.Core.csproj
     steps:
       - uses: actions/checkout@v6.0.3
         with:
           ref: ${{ inputs.sha }}
           persist-credentials: false
 
-      - name: Check out Parley Core
-        uses: actions/checkout@v6.0.3
-        with:
-          repository: DanilChizhikov/parley-core
-          ref: 06166caae2a446ee4c7f86624d7dc52783de1c0654bcec3bc0dd526637060908
-          path: .local/parley-core
-          persist-credentials: false
-
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '10.0.x'
+      - uses: ./.github/actions/setup-desktop-dotnet
 
       - name: Check Desktop release inputs
         run: bash .github/release-tools/check-inputs.sh

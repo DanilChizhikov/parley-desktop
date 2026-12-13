@@ -1,0 +1,20 @@
+name: Setup Desktop .NET
+description: Checks out the pinned Parley Core sources and installs the .NET SDK.
+runs:
+  using: composite
+  steps:
+    - name: Check out Parley Core
+      uses: actions/checkout@v6.0.3
+      with:
+        repository: DanilChizhikov/parley-core
+        ref: 06166caae2a446ee4c7f86624d7dc52783de1c0654bcec3bc0dd526637060908
+        path: .local/parley-core
+        persist-credentials: false
+
+    - name: Set Parley Core project path
+      shell: bash
+      run: printf 'ParleyCoreProject=%s/.local/parley-core/src/Parley.Core/Parley.Core.csproj\n' "$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
+
+    - uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: '10.0.x'
