@@ -5,13 +5,15 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <ApplicationIcon>../../packaging/Parley.Desktop.ico</ApplicationIcon>
+    <ParleyCoreProject Condition="'$(ParleyCoreProject)' == ''">$(MSBuildThisFileDirectory)../../../parley-core/src/Parley.Core/Parley.Core.csproj</ParleyCoreProject>
+    <Version Condition="'$(ParleyDesktopVersion)' != ''">$(ParleyDesktopVersion)</Version>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia.Desktop" Version="12.2.0" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.0" />
     <PackageReference Include="AvaloniaEdit.TextMate" Version="12.0.0" />
     <PackageReference Include="Markdig" Version="1.5.1" />
-    <PackageReference Include="Parley.Core" Version="[0.5.2]" />
+    <ProjectReference Include="$(ParleyCoreProject)" />
     <PackageReference Include="Velopack" Version="1.2.161" />
     <PackageReference Include="YamlDotNet" Version="13.1.1" />
     <InternalsVisibleTo Include="Parley.Desktop.Tests" />
@@ -19,4 +21,7 @@
   <ItemGroup>
     <AvaloniaResource Include="Assets/**" />
   </ItemGroup>
+  <Target Name="ValidateParleyCoreProject" BeforeTargets="CollectPackageReferences;PrepareForBuild">
+    <Error Condition="!Exists('$(ParleyCoreProject)')" Text="Parley Core project not found at '$(ParleyCoreProject)'. Clone parley-core alongside parley-desktop or set ParleyCoreProject to its .csproj path." />
+  </Target>
 </Project>

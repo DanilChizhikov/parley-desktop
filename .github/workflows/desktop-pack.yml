@@ -1,16 +1,6 @@
 name: desktop packages
 
 on:
-  pull_request:
-    paths:
-      - '.github/release-tools/**'
-      - '.github/workflows/desktop-pack.yml'
-      - '.github/workflows/release.yml'
-      - 'Directory.Build.props'
-      - 'packaging/**'
-      - 'scripts/**'
-      - 'src/Parley.Desktop/Updates/**'
-      - 'src/Parley.Desktop/Parley.Desktop.csproj'
   workflow_call:
     inputs:
       sha:
@@ -49,12 +39,21 @@ jobs:
       ICON: ${{ matrix.icon }}
       MAIN_EXE: ${{ matrix.executable }}
       INSTALLER: ${{ matrix.installer }}
-      VERSION: ${{ inputs.version || '0.0.1' }}
-      CHANNEL: ${{ matrix.rid }}-${{ inputs.channel || 'stable' }}
+      VERSION: ${{ inputs.version }}
+      CHANNEL: ${{ matrix.rid }}-${{ inputs.channel }}
+      ParleyCoreProject: ${{ github.workspace }}/.local/parley-core/src/Parley.Core/Parley.Core.csproj
     steps:
       - uses: actions/checkout@v6.0.3
         with:
-          ref: ${{ inputs.sha || github.sha }}
+          ref: ${{ inputs.sha }}
+          persist-credentials: false
+
+      - name: Check out Parley Core
+        uses: actions/checkout@v6.0.3
+        with:
+          repository: DanilChizhikov/parley-core
+          ref: 06166caae2a446ee4c7f86624d7dc52783de1c0654bcec3bc0dd526637060908
+          path: .local/parley-core
           persist-credentials: false
 
       - uses: actions/setup-dotnet@v4
@@ -63,6 +62,12 @@ jobs:
 
       - name: Check Desktop release inputs
         run: bash .github/release-tools/check-inputs.sh
+
+      - name: Build and test Desktop
+        if: matrix.rid == 'win-x64' || matrix.rid == 'osx-arm64' || matrix.rid == 'linux-x64'
+        run: |
+          ./scripts/build.sh
+          dotnet test Parley.slnx --configuration Release --no-build
 
       - name: Install AppImage build tools
         if: runner.os == 'Linux'
@@ -101,19 +106,21 @@ jobs:
           cp "${deb[0]}" dist/
 
       - name: Verify AppImage replacement and workspace retention
-        if: github.event_name == 'pull_request' && inputs.channel == '' && matrix.rid == 'linux-x64'
+        if: matrix.rid == 'linux-x64'
         run: |
           scratch=$(mktemp -d)
           trap 'rm -rf "$scratch"' EXIT
-          ./scripts/build.sh -r "$RID" -v 0.0.2
+          IFS=. read -r major minor patch <<< "${VERSION%%-*}"
+          update_version="$major.$minor.$((patch + 1))"
+          ./scripts/build.sh -r "$RID" -v "$update_version"
           ./.vpk/vpk pack --packId "Parley.Desktop-$RID" --packTitle "Parley Desktop" \
-            --packVersion 0.0.2 --packDir "artifacts/parley-desktop/Release/$RID" --mainExe "$MAIN_EXE" \
+            --packVersion "$update_version" --packDir "artifacts/parley-desktop/Release/$RID" --mainExe "$MAIN_EXE" \
             --runtime "$RID" --channel "$CHANNEL" --icon "packaging/Parley.Desktop.$ICON" \
             --outputDir "$scratch/packages"
           cp "dist/Parley.Desktop-$VERSION-$RID.AppImage" "$scratch/Parley.Desktop.AppImage"
           release_tools="$PWD/.github/release-tools"
           cd "$scratch"
-          VERSION=0.0.2 bash "$release_tools/stage-assets.sh"
+          VERSION="$update_version" bash "$release_tools/stage-assets.sh"
           mkdir -p state/project/.parley/sessions local-packages
           echo '{"projects":[{"root":"project"}]}' > state/workspace.json
           echo '{"kind":"text","text":"saved reply"}' > state/project/.parley/sessions/messages.jsonl
@@ -124,7 +131,7 @@ jobs:
           packages=("$scratch"/dist/*-full.nupkg)
           squashfs-root/usr/bin/UpdateNix --silent apply --package "${packages[0]}" \
             --rootDir "$image" --packageDir "$scratch/local-packages" --norestart
-          cmp "$image" "dist/Parley.Desktop-0.0.2-$RID.AppImage"
+          cmp "$image" "dist/Parley.Desktop-$update_version-$RID.AppImage"
           sha256sum --check state.sha256
 
       - uses: actions/upload-artifact@v4
@@ -135,13 +142,14 @@ jobs:
           overwrite: true
 
   aur:
-    if: github.event_name == 'pull_request' && inputs.channel == ''
+    if: inputs.channel == 'stable'
     needs: pack
     runs-on: ubuntu-24.04
     container: archlinux:base-devel
     steps:
       - uses: actions/checkout@v6.0.3
         with:
+          ref: ${{ inputs.sha }}
           persist-credentials: false
 
       - uses: actions/download-artifact@v4
@@ -151,11 +159,13 @@ jobs:
           merge-multiple: true
 
       - name: Build AUR recipe from the verified Debian package
+        env:
+          VERSION: ${{ inputs.version }}
         run: |
-          ./scripts/aur-recipe.sh -v 0.0.1 packages > packages/PKGBUILD
+          ./scripts/aur-recipe.sh -v "$VERSION" packages > packages/PKGBUILD
           useradd -m builder
           chown -R builder packages
           cd packages
           runuser -u builder -- makepkg --nodeps --verifysource
           runuser -u builder -- makepkg --nodeps
-          test -s parley-desktop-bin-0.0.1-1-x86_64.pkg.tar.zst
+          test -s "parley-desktop-bin-$VERSION-1-x86_64.pkg.tar.zst"

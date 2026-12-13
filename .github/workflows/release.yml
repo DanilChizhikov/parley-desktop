@@ -26,9 +26,6 @@ jobs:
        (startsWith(github.head_ref, 'release/') || startsWith(github.head_ref, 'hotfix/')))
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    permissions:
-      contents: read
-      actions: read
     outputs:
       version: ${{ steps.version.outputs.version }}
       channel: ${{ steps.version.outputs.channel }}
@@ -52,12 +49,10 @@ jobs:
           fi
 
           channel=stable
-          branch=master
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
             IFS=. read -r major minor patch <<< "$version"
             version="$major.$minor.$((patch + 1))-beta.$GITHUB_RUN_NUMBER"
             channel=beta
-            branch=develop
           elif [[ "${HEAD_REF#*/}" != "$version" ]]; then
             echo "::error::The version in Directory.Build.props must match the release branch."
             exit 1
@@ -66,34 +61,10 @@ jobs:
           {
             echo "version=$version"
             echo "channel=$channel"
-            echo "branch=$branch"
             echo "sha=$(git rev-parse HEAD)"
           } >> "$GITHUB_OUTPUT"
         env:
           HEAD_REF: ${{ github.head_ref }}
-
-      - name: Wait for CI on the release commit
-        run: |
-          for _ in {1..150}; do
-            if run=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml \
-              --branch "$BRANCH" --commit "$SHA" --event push --limit 1 \
-              --json status,conclusion --jq '.[0] // empty') &&
-              [[ $(jq -r .status <<< "$run") == completed ]]; then
-              conclusion=$(jq -r .conclusion <<< "$run")
-              if [[ "$conclusion" == success ]]; then
-                exit 0
-              fi
-              echo "::error::CI finished with $conclusion for $SHA."
-              exit 1
-            fi
-            sleep 10
-          done
-          echo "::error::No completed CI push run found on $BRANCH for $SHA."
-          exit 1
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SHA: ${{ steps.version.outputs.sha }}
-          BRANCH: ${{ steps.version.outputs.branch }}
 
   pack:
     needs: prepare

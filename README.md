@@ -4,7 +4,7 @@ Parley Desktop runs project-scoped chats with Claude Code, Codex and OpenAI-comp
 
 ## Build and run
 
-Install the .NET 10 SDK and use Bash (Git Bash on Windows). The build script downloads and verifies the pinned Parley Core package on a fresh checkout.
+Install the .NET 10 SDK and use Bash (Git Bash on Windows). Clone `DanilChizhikov/parley-core` next to `parley-desktop`. Set `ParleyCoreProject` to the absolute path of `Parley.Core.csproj` to use a checkout elsewhere.
 
 ```sh
 ./scripts/build.sh
