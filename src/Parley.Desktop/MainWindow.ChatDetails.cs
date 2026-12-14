@@ -795,16 +795,8 @@ public sealed partial class MainWindow
         return string.Format(CultureInfo.CurrentCulture, UiText.Get("LimitWithReset"), value, duration, reset.ToLocalTime());
     }
 
-    private static double LimitRemaining(PlanLimitWindow? limit, DateTimeOffset now)
-    {
-        if (limit is null)
-        {
-            return 0d;
-        }
-
-        return limit.ResetsAt <= now ? 100d : double.IsFinite(limit.UsedPercent)
-            ? Math.Clamp(100d - limit.UsedPercent, 0d, 100d) : 0d;
-    }
+    private static double LimitRemaining(PlanLimitWindow? limit, DateTimeOffset now) =>
+        limit?.RemainingPercent(now) ?? 0d;
 
     private async Task ExportUsageAsync(ChatUsage usage)
     {
@@ -951,7 +943,7 @@ public sealed partial class MainWindow
         }
 
         var persistence = new ChatPersistence(project.Root, _locks, _worktrees);
-        var isolation = (source.Configuration.Skills, !_workspace.Preferences.UseWorktrees, true);
+        var isolation = (source.Configuration.Skills, UseWorktree: false, ScopedLease: true);
         var saved = await persistence.CreateAsync(profile, _lifetime.Token, isolation);
         var title = duplicate ? UiText.Get("DuplicateChat") : preset is null ? null : RoleLabel(preset);
         saved = saved with

@@ -7,12 +7,8 @@ internal static class LimitsFormat
 {
     internal static double Remaining(double usedPercent, DateTimeOffset? resetsAt, DateTimeOffset now)
     {
-        if (resetsAt is { } reset && reset <= now)
-        {
-            return 100d;
-        }
-
-        return double.IsFinite(usedPercent) ? Math.Clamp(100d - usedPercent, 0d, 100d) : 0d;
+        var window = new Core.PlanLimitWindow(usedPercent, resetsAt);
+        return window.RemainingPercent(now);
     }
 
     internal static string Reset(DateTimeOffset? resetsAt, DateTimeOffset now)

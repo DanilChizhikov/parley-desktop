@@ -11,15 +11,15 @@ internal sealed class ChatPersistence(string root, ISessionFileLocks locks, GitW
     private readonly FileSessionStore _files = new(root, DesktopFileSystem.Instance);
 
     internal Task<SavedSession> CreateAsync(BackendProfile profile, CancellationToken token,
-        (SkillCatalog? Skills, bool SkipWorktree, bool ScopedLease) options = default) =>
+        (SkillCatalog? Skills, bool UseWorktree, bool ScopedLease) options = default) =>
         CreateCoreAsync(profile, (options, null), token);
 
     internal Task<SavedSession> CreateWorktreeAsync(BackendProfile profile,
         (SkillCatalog Skills, WorktreeStart Worktree) request, CancellationToken token) =>
-        CreateCoreAsync(profile, ((request.Skills, false, true), request.Worktree), token);
+        CreateCoreAsync(profile, ((request.Skills, true, true), request.Worktree), token);
 
     private async Task<SavedSession> CreateCoreAsync(BackendProfile profile,
-        ((SkillCatalog? Skills, bool SkipWorktree, bool ScopedLease) Options, WorktreeStart? Worktree) request,
+        ((SkillCatalog? Skills, bool UseWorktree, bool ScopedLease) Options, WorktreeStart? Worktree) request,
         CancellationToken token)
     {
         var (options, worktree) = request;
@@ -27,10 +27,10 @@ internal sealed class ChatPersistence(string root, ISessionFileLocks locks, GitW
         await ProjectGitIgnore.EnsureAsync(root, worktrees?.Commands, token);
         var backend = BackendFactory.Id(profile.Kind);
         var id = Guid.NewGuid();
-        var cwd = worktrees is not null && !options.SkipWorktree && CanUseWorktree(profile.Kind)
+        var cwd = worktrees is not null && options.UseWorktree && CanUseWorktree(profile.Kind)
             ? await worktrees.TryCreateAsync(root, (id, worktree), token)
             : null;
-        if (worktree is not null && cwd is null)
+        if (options.UseWorktree && cwd is null)
         {
             throw new AgentBackendException("worktree_create_failed", "Git could not create the worktree.");
         }
@@ -171,6 +171,11 @@ internal sealed class ChatPersistence(string root, ISessionFileLocks locks, GitW
 
     internal async Task<SavedSession> CopyHistoryAsync(SavedSession source, SavedSession target, CancellationToken token)
     {
+        if (source.DraftWorktree.HasValue)
+        {
+            return target;
+        }
+
         var targetMetadata = await _files.OpenAsync(target.ActiveRuntime, token);
         var archives = new List<Guid>();
         foreach (var id in source.PreviousRuntimes.Append(source.ActiveRuntime))
@@ -206,6 +211,12 @@ internal sealed class ChatPersistence(string root, ISessionFileLocks locks, GitW
 
     internal async Task DeleteHistoryAsync(SavedSession saved, Func<Task> forget, CancellationToken token)
     {
+        if (saved.DraftWorktree.HasValue)
+        {
+            await forget();
+            return;
+        }
+
         var ids = saved.PreviousRuntimes.Append(saved.ActiveRuntime).Distinct().ToArray();
         var accesses = new List<SessionAccess>(ids.Length);
         var staged = new List<(string Original, string Removed)>();

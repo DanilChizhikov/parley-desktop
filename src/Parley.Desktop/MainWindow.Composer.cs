@@ -81,6 +81,7 @@ public sealed partial class MainWindow
 
     private void BindComposer()
     {
+        BindDraftWorktree(ActiveChatPane, () => Chat);
         AutomationProperties.SetName(ProviderPicker, UiText.Get("SelectProvider"));
         AutomationProperties.SetName(ModelPicker, UiText.Get("ChooseModel"));
         AutomationProperties.SetName(EffortPicker, UiText.Get("ReasoningEffort"));
@@ -370,8 +371,17 @@ public sealed partial class MainWindow
             await UpdateProjectAsync(project.Root, value => value with
             {
                 Sessions = value.Sessions.Select(session => session.Id == id
-                    ? session with { NextProfile = profile, NextMode = mode } : session).ToArray()
+                    ? session with
+                    {
+                        NextProfile = profile, NextMode = mode,
+                        DraftWorktree = session.DraftWorktree.HasValue && !ChatPersistence.CanUseWorktree(profile.Kind)
+                            ? false : session.DraftWorktree
+                    } : session).ToArray()
             });
+            if (!ChatPersistence.CanUseWorktree(profile.Kind))
+            {
+                chat.SetDraftWorktree(false);
+            }
             chat.SetSelection(profile, mode);
         }
         else
@@ -392,26 +402,27 @@ public sealed partial class MainWindow
         chat.SetSelection(chat.Session.NextProfile ?? chat.Session.Profile, mode);
     }
 
-    private Task<ProjectChat> OpenDraftAsync(WorkspaceProject project,
-        (BackendProfile Profile, PermissionMode Mode, string Prompt) draft, RolePreset? role = null) =>
-        OpenDraftCoreAsync(project, draft, (role, null));
+    private ChatOptions DefaultOptions(Configuration.ProjectConfiguration configuration) =>
+        _workspace.DefaultPreset is { } name && _workspace.ChatPresets.TryGetValue(name, out var preset)
+            ? preset : NewChatOptions(configuration);
 
     private async Task<ProjectChat> OpenDraftCoreAsync(WorkspaceProject project,
-        (BackendProfile Profile, PermissionMode Mode, string Prompt) draft, (RolePreset? Role, WorktreeStart? Start) request)
+        (BackendProfile Profile, PermissionMode Mode, string Prompt) draft, (RolePreset? Role, WorktreeStart? Start, SavedSession? Pending) request)
     {
-        var (role, start) = request;
+        var (role, start, pending) = request;
         var token = _lifetime.Token;
         var configuration = await _configurations.LoadAsync(project.Root, token);
         var persistence = new ChatPersistence(project.Root, _locks, _worktrees);
-        var isolation = (configuration.Skills, !_workspace.Preferences.UseWorktrees, true);
+        var isolation = (configuration.Skills, UseWorktree: pending?.DraftWorktree == true, ScopedLease: true);
         var saved = start is null
             ? await persistence.CreateAsync(draft.Profile, token, isolation)
             : await persistence.CreateWorktreeAsync(draft.Profile, (configuration.Skills, start), token);
-        var options = _workspace.DefaultPreset is { } name && _workspace.ChatPresets.TryGetValue(name, out var preset)
-            ? preset : NewChatOptions(configuration);
+        var options = pending?.Options ?? DefaultOptions(configuration);
         saved = saved with
         {
-            Mode = draft.Mode, Draft = draft.Prompt, Options = options, PendingAutoSkills = AutoSkillQueue.FromOptions(options),
+            Mode = draft.Mode, Draft = draft.Prompt, Options = options,
+            PendingAutoSkills = pending?.PendingAutoSkills ?? AutoSkillQueue.FromOptions(options),
+            PendingContext = pending?.PendingContext,
             Title = role is null ? null : RoleLabel(role), Role = role?.Name, RolePreset = role
         };
         var selected = (project.Root, saved, configuration);
@@ -422,7 +433,15 @@ public sealed partial class MainWindow
             var updated = await _store.UpdateAsync(state =>
             {
                 var current = state.Find(project.Root) ?? throw ChatOwnershipLost();
-                return state.Put(current with { Sessions = [.. current.Sessions, saved], SelectedSession = saved.Id, Draft = null })
+                if (pending is not null && !current.Sessions.Any(item => item.Id == pending.Id &&
+                    item.DraftWorktree == pending.DraftWorktree && item.IsOpen))
+                {
+                    throw ChatOwnershipLost();
+                }
+
+                SavedSession[] sessions = pending is null ? [.. current.Sessions, saved]
+                    : current.Sessions.Select(item => item.Id == pending.Id ? saved : item).ToArray();
+                return state.Put(current with { Sessions = sessions, SelectedSession = saved.Id, Draft = null })
                     with { SelectedProject = project.Root };
             }, token);
             var previous = Project?.SelectedSession;
@@ -439,9 +458,20 @@ public sealed partial class MainWindow
             throw;
         }
 
+        if (pending is not null && _chats.Remove(pending.Id) is { } retired)
+        {
+            await RetireChatAsync(retired);
+        }
+
         _chats.Add(chat);
         chat.Changed += OnChatChanged;
         RenderChat();
+        if (pending is not null)
+        {
+            _drafts.Remove(pending.Id);
+            _paneOffsets.Remove(pending.Id);
+        }
+
         return chat;
     }
 

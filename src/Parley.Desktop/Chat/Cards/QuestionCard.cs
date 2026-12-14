@@ -123,7 +123,7 @@ internal sealed class QuestionCard : RequestCard
         return block;
     }
 
-    private static ToggleButton Option(ApprovalOption option, bool multiple)
+    private static ToggleButton Option(QuestionChoice option, bool multiple)
     {
         var label = new TextBlock { Text = option.Label, TextWrapping = TextWrapping.Wrap, FontWeight = FontWeight.Medium };
         var content = new StackPanel { Spacing = 2, Children = { label } };
@@ -148,7 +148,7 @@ internal sealed class QuestionCard : RequestCard
         return toggle;
     }
 
-    private void ShowPreview(ContentControl host, ApprovalOption option, bool show)
+    private void ShowPreview(ContentControl host, QuestionChoice option, bool show)
     {
         if (string.IsNullOrWhiteSpace(option.Preview))
         {

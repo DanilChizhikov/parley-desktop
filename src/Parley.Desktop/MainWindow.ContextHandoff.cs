@@ -86,7 +86,7 @@ public sealed partial class MainWindow
         }
 
         var persistence = new ChatPersistence(source.Root, _locks, _worktrees);
-        var isolation = (source.Configuration.Skills, !_workspace.Preferences.UseWorktrees, true);
+        var isolation = (source.Configuration.Skills, UseWorktree: false, ScopedLease: true);
         var saved = await persistence.CreateAsync(profile, _lifetime.Token, isolation);
         saved = saved with { PendingContext = snapshot, ParentChat = source.Session.Id, Options = source.Session.Options };
         await UpdateProjectAsync(source.Root, current => current with

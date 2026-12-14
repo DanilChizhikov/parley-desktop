@@ -91,14 +91,6 @@
           <Border Classes="divider" />
           <Grid Classes="settings-row" ColumnDefinitions="*,Auto">
             <StackPanel Spacing="3" VerticalAlignment="Center" Margin="0,0,12,0">
-              <TextBlock x:Name="WorktreesLabel" TextWrapping="Wrap" />
-              <TextBlock x:Name="WorktreesHint" Classes="muted small" TextWrapping="Wrap" />
-            </StackPanel>
-            <ToggleSwitch Grid.Column="1" x:Name="WorktreesOption" OnContent="{x:Null}" OffContent="{x:Null}" MinWidth="0" VerticalAlignment="Center" />
-          </Grid>
-          <Border Classes="divider" />
-          <Grid Classes="settings-row" ColumnDefinitions="*,Auto">
-            <StackPanel Spacing="3" VerticalAlignment="Center" Margin="0,0,12,0">
               <TextBlock x:Name="AutoMergeLabel" TextWrapping="Wrap" />
               <TextBlock x:Name="AutoMergeHint" Classes="muted small" TextWrapping="Wrap" />
             </StackPanel>

@@ -42,11 +42,10 @@ public sealed class DesktopPreferencesTests
         var store = new WorkspaceStore(root, locks);
         var original = await store.ReadAsync(default);
 
-        Assert.IsTrue(original.Preferences.UseWorktrees);
         Assert.IsFalse(original.Preferences.AutoMerge);
         Assert.AreEqual(DesktopTheme.System, original.Preferences.Theme);
 
-        var preferences = new WorkspacePreferences { AutoMerge = true, UseWorktrees = false, Theme = DesktopTheme.Dracula };
+        var preferences = new WorkspacePreferences { AutoMerge = true, Theme = DesktopTheme.Dracula };
         await store.UpdateAsync(state => state with { Preferences = preferences }, default);
 
         var reopened = new WorkspaceStore(root, locks);
@@ -79,6 +78,7 @@ public sealed class DesktopPreferencesTests
         var json = await File.ReadAllTextAsync(path);
         using var document = JsonDocument.Parse(json);
         var savedPreferences = document.RootElement.GetProperty("Preferences");
+        Assert.IsFalse(savedPreferences.TryGetProperty("UseWorktrees", out _));
         var themeName = savedPreferences.GetProperty("Theme").GetString();
         Assert.AreEqual(newName, themeName);
     }

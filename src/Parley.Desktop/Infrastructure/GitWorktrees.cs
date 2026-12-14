@@ -7,6 +7,20 @@ internal sealed class GitWorktrees(IProcessRunner processes, ISessionFileLocks l
 {
     internal GitCommands Commands { get; } = new(processes);
 
+    internal async Task<string?> ReadBaseAsync(string project, CancellationToken token)
+    {
+        string[] verify = ["rev-parse", "--verify", "HEAD^{commit}"];
+        var head = await Commands.ReadAsync(project, verify, token);
+        if (string.IsNullOrWhiteSpace(head))
+        {
+            return null;
+        }
+
+        string[] args = ["symbolic-ref", "--short", "HEAD"];
+        var branch = await Commands.ReadAsync(project, args, token);
+        return branch?.Trim() ?? head.Trim()[..7];
+    }
+
     internal Task<string?> TryCreateAsync(string project, Guid id, CancellationToken token) =>
         TryCreateAsync(project, (id, null), token);
 

@@ -3,7 +3,7 @@
 ---
 script: build.sh
 
-description: Builds the solution using a local Parley Core project. With a runtime specified, publishes a self-contained app to `artifacts/parley-desktop/<configuration>/<runtime>/`.
+description: Builds the solution using the bundled Parley Core assembly by default. With a runtime specified, publishes a self-contained app to `artifacts/parley-desktop/<configuration>/<runtime>/`.
 
 Options:
 - `-c` build configuration (`Debug` or `Release`, default `Release`)
@@ -12,7 +12,7 @@ Options:
 - `-h` show usage
 
 Env:
-- `ParleyCoreProject` overrides the path to the Core `.csproj` (defaults to the `parley-core` checkout next to this repository)
+- `ParleyCoreProject` optionally selects a local Core `.csproj` by absolute path
 
 example:
 

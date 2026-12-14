@@ -93,7 +93,7 @@ public sealed partial class MainWindow
         var profile = role.ResolveProfile(parent.Session.Profile, profiles).Profile
             ?? throw new InvalidOperationException("The handoff target cannot resolve a provider and model.");
         var persistence = new ChatPersistence(parent.Root, _locks, _worktrees);
-        var isolation = (parent.Configuration.Skills, !_workspace.Preferences.UseWorktrees, true);
+        var isolation = (parent.Configuration.Skills, UseWorktree: false, ScopedLease: true);
         var saved = await persistence.CreateAsync(profile, token, isolation);
         var mode = parent.Session.Mode == PermissionMode.DontAsk ? PermissionMode.DontAsk : PermissionMode.Manual;
         var session = saved with

@@ -1,3 +1,4 @@
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -14,6 +15,62 @@ public sealed partial class MainWindow
 {
     private (Guid Id, WorktreeReview? Review)? _worktreeChanges;
     private CancellationTokenSource? _changesCancellation;
+
+    private async Task<string?> ReadDraftBaseAsync(string root, CancellationToken token)
+    {
+        try
+        {
+            return await _worktrees.ReadBaseAsync(root, token);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or AgentBackendException)
+        {
+            return null;
+        }
+    }
+
+    private void BindDraftWorktree(ChatPaneView pane, Func<ProjectChat?> current)
+    {
+        pane.UseWorktree.Content = UiText.Get("Worktree");
+        AutomationProperties.SetName(pane.UseWorktree, UiText.Get("Worktree"));
+        pane.UseWorktree.Click += (_, _) =>
+        {
+            if (current() is not { IsDraft: true } chat || _working)
+            {
+                pane.UseWorktree.IsChecked = current()?.Session.DraftWorktree == true;
+                return;
+            }
+
+            var enabled = pane.UseWorktree.IsChecked == true;
+            RunAsync(async () =>
+            {
+                await UpdateProjectAsync(chat.Root, project => project with
+                {
+                    Sessions = project.Sessions.Select(item => item.Id == chat.Session.Id && item.DraftWorktree.HasValue
+                        ? item with { DraftWorktree = enabled } : item).ToArray()
+                });
+                chat.SetDraftWorktree(enabled);
+            });
+        };
+    }
+
+    private void RenderDraftWorktree(ChatPaneView pane, ProjectChat chat)
+    {
+        var option = pane.UseWorktree;
+        option.IsVisible = chat.IsDraft;
+        pane.WorktreePreview.IsVisible = chat.Session.DraftWorktree == true;
+        if (!chat.IsDraft)
+        {
+            return;
+        }
+
+        var profile = chat.Session.NextProfile ?? chat.Session.Profile;
+        var available = chat.DraftBase is not null && ChatPersistence.CanUseWorktree(profile.Kind);
+        option.IsChecked = chat.Session.DraftWorktree == true;
+        option.IsEnabled = !_busyVisible && (available || option.IsChecked == true);
+        ToolTip.SetTip(option, UiText.Get(available ? "WorktreeHint" : "WorktreeUnsupported"));
+        pane.WorktreeSource.Text = available
+            ? UiText.Format("WorktreeSource", chat.DraftBase!) : UiText.Get("WorktreeUnsupported");
+    }
 
     private async Task ReadMainBranchAsync(ProjectNavigationRow row)
     {
@@ -70,7 +127,7 @@ public sealed partial class MainWindow
         }
 
         var draft = (request.Profile, _workspace.Preferences.DefaultPermission, request.Prompt);
-        var chat = await OpenDraftCoreAsync(request.Project, draft, (request.Role, request.Worktree));
+        var chat = await OpenDraftCoreAsync(request.Project, draft, (request.Role, request.Worktree, null));
         ProjectPane.SelectedItem = ChatTab;
         ShowWorkspaceScreen();
         if (request.Prompt.Length > 0)

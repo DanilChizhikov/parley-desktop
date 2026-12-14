@@ -7,7 +7,6 @@ namespace Parley.Desktop;
 public sealed partial class MainWindow
 {
     private ChatPaneView ChatPane => ActiveChatPane;
-    private Border WorktreeBar => ActiveChatPane.WorktreeBar;
     private StackPanel AutoMergeOptions => ActiveChatPane.AutoMergeOptions;
     private TextBlock AutoMergeLabel => ActiveChatPane.AutoMergeLabel;
     private ComboBox AutoMergePicker => ActiveChatPane.AutoMergePicker;

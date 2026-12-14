@@ -5,7 +5,6 @@ namespace Parley.Desktop.Workspace;
 internal sealed record WorkspacePreferences
 {
     public bool AutoMerge { get; init; }
-    public bool UseWorktrees { get; init; } = true;
     public bool ShowReasoning { get; init; } = true;
     public bool GroupReadAndSearch { get; init; } = true;
     public PermissionMode DefaultPermission { get; init; } = PermissionMode.Manual;

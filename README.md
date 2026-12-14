@@ -4,7 +4,9 @@ Parley Desktop runs project-scoped chats with Claude Code, Codex and OpenAI-comp
 
 ## Build and run
 
-Install the .NET 10 SDK and use Bash (Git Bash on Windows). Clone `DanilChizhikov/parley-core` next to `parley-desktop`. Set `ParleyCoreProject` to the absolute path of `Parley.Core.csproj` to use a checkout elsewhere.
+Install the .NET 10 SDK and use Bash (Git Bash on Windows). The repository includes `lib/Parley.Core.dll`. Local builds, CI and release packaging use this assembly by default. To work on Core locally, set `ParleyCoreProject` to the absolute path of `Parley.Core.csproj`. Unset it to return to the bundled assembly.
+
+The bundled .NET Standard 2.1 assembly is the same Release build as the Unity package (Core 0.5.1 development revision `2aa974f`, SHA-256 `776fe53ac9f7501c40723fa634439c5361755fa151f44e2d323cf0d087b47c88`). When updating Core, copy the same assembly to both clients and refresh their checksums.
 
 ```sh
 ./scripts/build.sh
@@ -47,7 +49,7 @@ Open **Preferences → Updates → Preview chat UI** or run `./scripts/run.sh -s
 
 Desktop stores workspace settings in the system's local application data directory and writes chat history to the project's `.parley/` directory. For a Git working tree, Desktop uses the repository's local excludes to keep `.parley/` out of Git status.
 
-New Claude Code and Codex chats create a Git worktree when the project belongs to a repository with a commit. The chat displays its active folder. Remove an inactive, clean worktree from the chat header. Its branch and chat history are kept. **Bypass permissions** is available in verified worktrees after confirmation. It runs commands and edits without approval, and the CLI may access files outside the worktree.
+New chats start in the main project folder by default. Select **Worktree** next to the permission mode before sending the first message to create a separate branch from HEAD. This requires Claude Code or Codex and a Git repository with a commit. If creation fails, the draft stays open and no message is sent. The working directory stays fixed for the rest of the chat. Delegated chats, duplicates and context handoffs to a new chat use the main project folder. The chat displays its active folder. Remove an inactive, clean worktree from the chat header. Its branch and chat history are kept. **Bypass permissions** is available in verified worktrees after confirmation. It runs commands and edits without approval, and the CLI may access files outside the worktree.
 
 The **Files** tab browses the active chat's working directory, or the project folder before a chat is selected. Expand folders to load their contents and select a file to see a syntax-highlighted preview. Use **Open externally** for files outside the built-in preview, including binaries and files over 2 MiB.
 

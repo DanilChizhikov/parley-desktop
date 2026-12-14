@@ -24,7 +24,8 @@ internal sealed class ProjectChat : IAsyncDisposable
     private readonly Dictionary<string, McpServerStatus> _mcpStatuses = new(StringComparer.Ordinal);
     private readonly Queue<(ChatSubmission Submission, WorktreeAutoMerge? AutoMerge)> _queue = new();
     private readonly System.Collections.Concurrent.ConcurrentQueue<ChatDelegation> _delegation = new();
-    private SessionAccess _access;
+    private SessionAccess? _access;
+    private SessionAccess Access => _access ?? throw new InvalidOperationException("The chat is still a draft.");
     private SessionAccess? _previewOwner;
     private AgentSession? _agent;
     private Launch.ClaudeStreamFacts? _facts;
@@ -49,8 +50,10 @@ internal sealed class ProjectChat : IAsyncDisposable
     internal event Action<ProjectChat>? Changed;
 
     internal string Root { get; }
-    internal string WorkingDirectory => _access.Metadata.WorkingDirectory;
-    internal bool HasWorktree => ChatPersistence.HasWorktree(_access.Metadata);
+    internal string WorkingDirectory => _access?.Metadata.WorkingDirectory ?? Root;
+    internal string? DraftBase { get; set; }
+    internal bool IsDraft => Session.DraftWorktree.HasValue;
+    internal bool HasWorktree => !IsDraft && ChatPersistence.HasWorktree(Access.Metadata);
     internal SessionWorktree Worktree => new(Session.Id, WorkingDirectory, Session.WorktreeBranch);
     internal TurnStatus LastTurnStatus => _lastTurnStatus;
     internal bool WorktreeAvailable { get; private set; }
@@ -62,9 +65,9 @@ internal sealed class ProjectChat : IAsyncDisposable
     internal ChatTranscript Transcript { get; private set; } = new();
     internal PendingApproval? Approval => _approvals.Count == 0 ? null : _approvals[0];
     internal bool IsRunning => _busy;
-    internal bool IsWritable => _access.IsWritable && !_ownershipLost;
-    internal bool CanTakeOver => _access.ActiveLease is { } lease && lease.SessionId == Session.ActiveRuntime && !IsWritable;
-    internal SessionLeaseInfo? BlockingLease => IsWritable ? null : _access.ActiveLease;
+    internal bool IsWritable => IsDraft || Access.IsWritable && !_ownershipLost;
+    internal bool CanTakeOver => !IsDraft && Access.ActiveLease is { } lease && lease.SessionId == Session.ActiveRuntime && !IsWritable;
+    internal SessionLeaseInfo? BlockingLease => IsWritable ? null : Access.ActiveLease;
     internal ProjectStatus Status => Approval is not null || _awaitingDelegationReview ? ProjectStatus.NeedsInput : _status;
     internal ProjectConfiguration Configuration { get; private set; }
     internal IReadOnlyDictionary<string, McpServerStatus> McpStatuses => _mcpStatuses;
@@ -80,11 +83,20 @@ internal sealed class ProjectChat : IAsyncDisposable
     internal Func<BackendProfile, Launch.ClaudeLaunch, IAgentBackend>? CreateLaunchedBackend { get; set; }
     internal Func<ProjectChat, IReadOnlyList<ChatDelegation>, CancellationToken, Task<DelegationReply?>>? RunDelegations { get; set; }
 
-    internal ValueTask EnsureWritableAsync(CancellationToken token) => _access.EnsureWritableAsync(token);
+    internal ValueTask EnsureWritableAsync(CancellationToken token) =>
+        IsDraft ? ValueTask.CompletedTask : Access.EnsureWritableAsync(token);
+
+    internal void SetDraftWorktree(bool enabled)
+    {
+        if (IsDraft)
+        {
+            Session = Session with { DraftWorktree = enabled };
+        }
+    }
 
     internal ProjectChat(
         (string Root, SavedSession Session, ChatPersistence Persistence) project,
-        SessionAccess access,
+        SessionAccess? access,
         (Func<BackendProfile, IAgentBackend> Backend, ProjectConfigurations Service, ProjectConfiguration Configuration) runtime)
     {
         Root = project.Root;
@@ -93,6 +105,11 @@ internal sealed class ProjectChat : IAsyncDisposable
             : project.Session;
         Draft = Session.Draft;
         _persistence = project.Persistence;
+        if (IsDraft != (access is null))
+        {
+            throw new ArgumentException("Only a draft can be opened without session access.", nameof(access));
+        }
+
         _access = access;
         _backend = runtime.Backend;
         _configurations = runtime.Service;
@@ -142,7 +159,7 @@ internal sealed class ProjectChat : IAsyncDisposable
             return false;
         }
 
-        WorktreeAvailable = await _persistence.VerifyWorktreeAsync(_access.Metadata, token, (Session.Id, Session.WorktreeBranch));
+        WorktreeAvailable = await _persistence.VerifyWorktreeAsync(Access.Metadata, token, (Session.Id, Session.WorktreeBranch));
         Changed?.Invoke(this);
         return WorktreeAvailable;
     }
@@ -154,8 +171,8 @@ internal sealed class ProjectChat : IAsyncDisposable
             return;
         }
 
-        using var gate = _persistence.LockWorktree(_access.Metadata, Session.Id);
-        await _access.EnsureWritableAsync(token);
+        using var gate = _persistence.LockWorktree(Access.Metadata, Session.Id);
+        await Access.EnsureWritableAsync(token);
         if (_agent is not null)
         {
             await _agent.DisposeAsync();
@@ -164,7 +181,7 @@ internal sealed class ProjectChat : IAsyncDisposable
 
         try
         {
-            await _persistence.RemoveWorktreeAsync(_access.Metadata, token, (Session.Id, Session.WorktreeBranch));
+            await _persistence.RemoveWorktreeAsync(Access.Metadata, token, (Session.Id, Session.WorktreeBranch));
         }
         finally
         {
@@ -192,7 +209,7 @@ internal sealed class ProjectChat : IAsyncDisposable
                 ? UiText.Get("ToolsUpdated") : UiText.Format("ProviderSwitched", Session.Profile.DisplayName));
         }
 
-        var entries = _access.ReadHistoryAsync(Transcript.HistoryPosition, token);
+        var entries = Access.ReadHistoryAsync(Transcript.HistoryPosition, token);
         var count = 0;
         await foreach (var entry in entries)
         {
@@ -305,7 +322,7 @@ internal sealed class ProjectChat : IAsyncDisposable
 
     private bool StartCore(ChatSubmission submission, CancellationToken token, WorktreeAutoMerge? autoMerge)
     {
-        if (!CanSend || _disposing || string.IsNullOrWhiteSpace(submission.Prompt) && submission.Attachments.Count == 0)
+        if (IsDraft || !CanSend || _disposing || string.IsNullOrWhiteSpace(submission.Prompt) && submission.Attachments.Count == 0)
         {
             return false;
         }
@@ -327,7 +344,7 @@ internal sealed class ProjectChat : IAsyncDisposable
 
     internal async Task TakeoverAsync(CancellationToken token)
     {
-        if (IsRunning || !CanTakeOver || _access.ActiveLease is not { } expected)
+        if (IsRunning || !CanTakeOver || Access.ActiveLease is not { } expected)
         {
             return;
         }
@@ -339,7 +356,7 @@ internal sealed class ProjectChat : IAsyncDisposable
         }
 
         var acquired = await _persistence.TakeoverAsync(expected, token);
-        await _access.DisposeAsync();
+        await Access.DisposeAsync();
         _access = acquired;
         _ownershipLost = false;
         _status = ProjectStatus.Idle;
@@ -366,7 +383,7 @@ internal sealed class ProjectChat : IAsyncDisposable
         }
 
         var acquired = await _persistence.AcquireAsync(Session, token);
-        await _access.DisposeAsync();
+        await Access.DisposeAsync();
         if (_ownershipLost)
         {
             Transcript = new ChatTranscript();
@@ -394,7 +411,7 @@ internal sealed class ProjectChat : IAsyncDisposable
         }
         else
         {
-            await _access.DisposeAsync();
+            await Access.DisposeAsync();
             _ownershipLost = true;
             _status = ProjectStatus.Stalled;
         }
@@ -435,7 +452,10 @@ internal sealed class ProjectChat : IAsyncDisposable
         }
         finally
         {
-            await _access.DisposeAsync();
+            if (_access is not null)
+            {
+                await _access.DisposeAsync();
+            }
             if (_previewOwner is { } owner)
             {
                 await owner.DisposeAsync();
@@ -546,7 +566,7 @@ internal sealed class ProjectChat : IAsyncDisposable
             }
             try
             {
-                await _access.EnsureWritableAsync(token);
+                await Access.EnsureWritableAsync(token);
             }
             catch (SessionOwnershipException)
             {
@@ -577,9 +597,9 @@ internal sealed class ProjectChat : IAsyncDisposable
         var session = Worktree;
         WorktreeReview? before;
         TurnStatus status;
-        using (HasWorktree ? _persistence.LockWorktree(_access.Metadata, Session.Id) : null)
+        using (HasWorktree ? _persistence.LockWorktree(Access.Metadata, Session.Id) : null)
         {
-            await _access.EnsureWritableAsync(token);
+            await Access.EnsureWritableAsync(token);
             var configuration = (Configuration, _allowMcp == true);
             await ApplySelectionAsync(submission, configuration, token);
             before = autoMerge is null ? null : await autoMerge.CaptureAsync(Root, session, token);
@@ -607,7 +627,7 @@ internal sealed class ProjectChat : IAsyncDisposable
         var profile = submission.Profile;
         var switching = !Session.Profile.SameAccount(profile);
         var servers = submission.Options.DisabledServers;
-        var previous = _access.Metadata;
+        var previous = Access.Metadata;
         var skills = turn.Configuration.Skills;
         var snapshot = skills.AddCapabilities(previous.Capabilities);
         var updatedSkills = !snapshot.Features.SequenceEqual(previous.Capabilities.Features, StringComparer.Ordinal);
@@ -648,7 +668,7 @@ internal sealed class ProjectChat : IAsyncDisposable
         try
         {
             await access.EnsureWritableAsync(token);
-            await _access.EnsureWritableAsync(token);
+            await Access.EnsureWritableAsync(token);
             if (Persist is { } save)
             {
                 await save(next, token);
@@ -660,7 +680,7 @@ internal sealed class ProjectChat : IAsyncDisposable
             throw;
         }
 
-        var previousAccess = _access;
+        var previousAccess = Access;
         _access = access;
         Session = next with { Options = Session.Options, PendingAutoSkills = Session.PendingAutoSkills };
         await previousAccess.DisposeAsync();
@@ -675,7 +695,7 @@ internal sealed class ProjectChat : IAsyncDisposable
         CancellationToken token)
     {
         await VerifyWorkingDirectoryAsync(token);
-        var context = _access.Metadata.CreateContext() with
+        var context = Access.Metadata.CreateContext() with
         {
             BackendSessionId = Transcript.BackendSessionId,
             ForkBackendSessionId = Transcript.BackendSessionId is null ? Session.ForkBackendSessionId : null
@@ -687,12 +707,12 @@ internal sealed class ProjectChat : IAsyncDisposable
         var targets = role?.AllowedTargets ?? [];
         (Action<ChatDelegation>, IReadOnlyList<string>)? delegation = CanDelegate(targets) ? (QueueDelegation, targets) : null;
         var builtIn = new DesktopSessionTools(delegation);
-        var configuration = (_access.Metadata.Capabilities, mcp, submission.Options.DisabledSkills);
+        var configuration = (Access.Metadata.Capabilities, mcp, submission.Options.DisabledSkills);
         var tools = new ConfiguredSessionTools(builtIn, skills, configuration);
         var registry = new ToolRegistry(tools);
         var bypass = Session.Mode == PermissionMode.BypassPermissions;
         var legacyMode = Session.Mode is PermissionMode.BypassPermissions or PermissionMode.DontAsk or PermissionMode.Auto;
-        var policy = new SessionToolPolicy(_access, registry, tools) { UseLegacyPermissionModes = legacyMode };
+        var policy = new SessionToolPolicy(Access, registry, tools) { UseLegacyPermissionModes = legacyMode };
         var launchArguments = Session.Profile.Kind == BackendKind.Claude && CreateLaunchedBackend is not null
             ? ReadLaunchArguments?.Invoke() ?? [] : null;
         var fingerprint = launchArguments is null ? null : string.Join('\u001f', launchArguments);
@@ -722,7 +742,7 @@ internal sealed class ProjectChat : IAsyncDisposable
             }
 
             _launchFingerprint = fingerprint;
-            _agent = new AgentSession(backend, host, _access.CreateBinding());
+            _agent = new AgentSession(backend, host, Access.CreateBinding());
         }
 
         if (bypass)
@@ -755,15 +775,15 @@ internal sealed class ProjectChat : IAsyncDisposable
             Transcript.Usage.AddCost(finished.TurnId, cost);
         }
 
-        await _access.EnsureWritableAsync(token);
+        await Access.EnsureWritableAsync(token);
         var presentation = Transcript.Presentation(finished.TurnId);
-        var binding = _access.CreateBinding();
+        var binding = Access.CreateBinding();
         for (var index = 0; index < presentation.Count; index++)
         {
             await binding.Store.AppendAsync(binding.Metadata.Id, presentation[index], token);
         }
 
-        var saved = _access.ReadHistoryAsync(Transcript.HistoryPosition, token);
+        var saved = Access.ReadHistoryAsync(Transcript.HistoryPosition, token);
         await foreach (var entry in saved)
         {
             Transcript.Advance(entry);
@@ -869,7 +889,7 @@ internal sealed class ProjectChat : IAsyncDisposable
 
             var args = parts.Length == 2 ? parts[1] : string.Empty;
             var invocation = new Parley.Core.Skills.SkillInvocation(parts[0], args);
-            var instructions = skills.PreparePrompt(string.Empty, invocation, _access.Metadata.Capabilities);
+            var instructions = skills.PreparePrompt(string.Empty, invocation, Access.Metadata.Capabilities);
             prompt = ChatContext.AppendContext(prompt, instructions);
         }
 

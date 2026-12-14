@@ -198,7 +198,10 @@
   <data name="ThemeLight" xml:space="preserve"><value>Light</value></data>
   <data name="ThemeDark" xml:space="preserve"><value>Dark</value></data>
   <data name="ThemeDracula" xml:space="preserve"><value>Dracula</value></data>
-  <data name="CreateWorktrees" xml:space="preserve"><value>Create worktrees for supported backends</value></data>
+  <data name="Worktree" xml:space="preserve"><value>Worktree</value></data>
+  <data name="WorktreeSource" xml:space="preserve"><value>New worktree from {0}</value></data>
+  <data name="WorktreeHint" xml:space="preserve"><value>Create a Git worktree when you send the first message.</value></data>
+  <data name="WorktreeUnsupported" xml:space="preserve"><value>Requires Claude Code or Codex and a Git repository with a commit.</value></data>
   <data name="AutoMergePreference" xml:space="preserve"><value>Enable auto-merge by default</value></data>
   <data name="SettingsAppearance" xml:space="preserve"><value>Appearance</value></data>
   <data name="ShowReasoning" xml:space="preserve"><value>Show reasoning in chat</value></data>
@@ -829,7 +832,6 @@
   <data name="ShowReasoningHint" xml:space="preserve"><value>Display “Thinking…” blocks while the agent reasons.</value></data>
   <data name="GroupReadAndSearchHint" xml:space="preserve"><value>Collapse consecutive reads and searches into one “Worked for” line.</value></data>
   <data name="OpenSignInLinksHint" xml:space="preserve"><value>Open the browser when a provider asks you to sign in.</value></data>
-  <data name="CreateWorktreesHint" xml:space="preserve"><value>New Claude Code and Codex chats get their own Git worktree.</value></data>
   <data name="AutoMergePreferenceHint" xml:space="preserve"><value>Merge clean worktree changes into the main working directory when a chat finishes.</value></data>
   <data name="TextToolCallsHint" xml:space="preserve"><value>For models without native tool calling.</value></data>
   <data name="SharedSettingsTrustBadge" xml:space="preserve"><value>Not trusted on this computer</value></data>

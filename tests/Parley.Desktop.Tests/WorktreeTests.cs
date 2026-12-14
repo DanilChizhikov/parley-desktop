@@ -59,7 +59,15 @@ public sealed class WorktreeTests
         var worktrees = new GitWorktrees(new DesktopProcessRunner(), locks);
         var store = new ChatPersistence(project, locks, worktrees);
         var profile = new BackendProfile(BackendKind.Codex);
-        var saved = await store.CreateAsync(profile, token);
+        var main = await store.CreateAsync(profile, token);
+        await using (var mainAccess = await store.AcquireAsync(main, token))
+        {
+            Assert.AreEqual(project, mainAccess.Metadata.WorkingDirectory);
+            Assert.IsFalse(ChatPersistence.HasWorktree(mainAccess.Metadata));
+            Assert.IsFalse(Directory.Exists(Path.Combine(project, ".parley", "worktrees")));
+        }
+
+        var saved = await store.CreateAsync(profile, token, (null, true, false));
         var folder = GitWorktrees.WorktreeFolder(project, saved.Id);
 
         await using var access = await store.AcquireAsync(saved, token);
@@ -99,6 +107,9 @@ public sealed class WorktreeTests
         var store = new ChatPersistence(temp.Path, locks, worktrees);
         var profile = new BackendProfile(BackendKind.Claude);
 
+        var error = await Assert.ThrowsExactlyAsync<AgentBackendException>(() =>
+            store.CreateAsync(profile, default, (null, true, true)));
+        Assert.AreEqual("worktree_create_failed", error.Code);
         var saved = await store.CreateAsync(profile, default);
         await using var access = await store.AcquireAsync(saved, default);
 
