@@ -10,6 +10,36 @@ internal sealed record WorkspaceState
     public string? DefaultPreset { get; init; }
     public ChatOptions DefaultChatOptions { get; init; } = new();
 
+    internal ChatOptions DefaultsFor(WorkspaceProject? project)
+    {
+        if (project is null || project.DisabledProjectServers.Count == 0)
+        {
+            return DefaultChatOptions;
+        }
+
+        var disabled = DefaultChatOptions.DisabledServers.Union(project.DisabledProjectServers, StringComparer.Ordinal).ToArray();
+        return DefaultChatOptions with { DisabledServers = disabled };
+    }
+
+    internal WorkspaceState WithServerDefaults(string root, IReadOnlyList<string> names, IEnumerable<string> disabled)
+    {
+        var selection = disabled.ToHashSet(StringComparer.Ordinal);
+        var project = Find(root);
+        var local = project?.DisabledProjectServers ?? [];
+        var globalNames = names.Except(local, StringComparer.Ordinal).ToHashSet(StringComparer.Ordinal);
+        var merged = DefaultChatOptions.DisabledServers.Except(globalNames, StringComparer.Ordinal)
+            .Union(globalNames.Where(selection.Contains), StringComparer.Ordinal).ToArray();
+        var updated = this with { DefaultChatOptions = DefaultChatOptions with { DisabledServers = merged } };
+        if (project == null || local.Count == 0)
+        {
+            return updated;
+        }
+
+        var retained = local.Where(name => !names.Contains(name, StringComparer.Ordinal) || selection.Contains(name)).ToArray();
+        var changed = project with { DisabledProjectServers = retained };
+        return updated.Put(changed);
+    }
+
     internal IReadOnlyList<BackendProfile> ProfilesFor(WorkspaceProject? project)
     {
         var profiles = BackendProfiles.ToList();

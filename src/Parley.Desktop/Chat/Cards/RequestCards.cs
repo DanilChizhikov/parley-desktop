@@ -10,7 +10,7 @@ internal static class RequestCards
         var form = new ApprovalForm(call);
         if (form.Questions.Count > 0)
         {
-            return (new QuestionCard(pending, form, context), "attention");
+            return (new QuestionCard(pending, form, context), "question");
         }
 
         if (call.IsPlanReview)

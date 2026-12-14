@@ -156,19 +156,60 @@
   <Style Selector="Border.request-card">
     <Setter Property="Background" Value="{DynamicResource ParleySurfaceBrush}" />
   </Style>
+  <Style Selector="Border.interaction-card.question">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="BoxShadow" Value="none" />
+    <Setter Property="CornerRadius" Value="0" />
+  </Style>
+  <Style Selector="Border.question-frame">
+    <Setter Property="Background" Value="{DynamicResource ParleySurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ParleyBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
+  <Style Selector="Border.question-label">
+    <Setter Property="Background" Value="{DynamicResource ParleyWorkingTintBrush}" />
+  </Style>
+  <Style Selector="Border.question-marker">
+    <Setter Property="BorderBrush" Value="{DynamicResource ParleyWorkingBrush}" />
+  </Style>
+  <Style Selector="TextBlock.question-label">
+    <Setter Property="Foreground" Value="{DynamicResource ParleyWorkingTextBrush}" />
+    <Setter Property="FontSize" Value="12" />
+  </Style>
+  <Style Selector="Border.question-title">
+    <Setter Property="Background" Value="{DynamicResource ParleyRaisedBrush}" />
+  </Style>
+  <Style Selector="Button.question-skip">
+    <Setter Property="Background" Value="{DynamicResource ParleyRaisedBrush}" />
+  </Style>
   <Style Selector="ToggleButton.option-toggle">
     <Setter Property="HorizontalAlignment" Value="Stretch" />
     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-    <Setter Property="Padding" Value="10,6" />
+    <Setter Property="Padding" Value="16,13" />
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ParleyBorderBrush}" />
     <Setter Property="FontWeight" Value="Normal" />
   </Style>
   <Style Selector="ToggleButton.option-toggle:checked /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource ParleySelectedBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource ParleyTextBrush}" />
+    <Setter Property="Background" Value="{DynamicResource ParleySurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ParleyBorderBrush}" />
   </Style>
   <Style Selector="Border.answer-indicator">
     <Setter Property="BorderBrush" Value="{DynamicResource ParleyMutedBrush}" />
     <Setter Property="BorderThickness" Value="1" />
+  </Style>
+  <Style Selector="Border.answer-indicator.chosen">
+    <Setter Property="BorderBrush" Value="#2680EB" />
+    <Setter Property="Background" Value="#2680EB" />
+  </Style>
+  <Style Selector="Border.answer-indicator.chosen ui|LineIcon">
+    <Setter Property="Foreground" Value="White" />
+  </Style>
+  <Style Selector="Border.answer-indicator.chosen.radio">
+    <Setter Property="BorderThickness" Value="5" />
+    <Setter Property="Background" Value="White" />
   </Style>
   <Style Selector="Border.dialog-icon.plan">
     <Setter Property="Background" Value="{DynamicResource ParleyPlanTintBrush}" />

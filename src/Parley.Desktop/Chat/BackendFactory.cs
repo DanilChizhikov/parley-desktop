@@ -90,6 +90,7 @@ internal sealed class BackendFactory(IProcessRunner processes, HttpClient http, 
             Effort = profile.Effort,
             ReportContextUsage = !summaryOnly,
             Authentication = authentication,
+            UseNativeToolPolicy = !summaryOnly,
             ToolNames = summaryOnly ? string.Empty : null
         };
     }

@@ -122,7 +122,10 @@ public sealed partial class MainWindow
             };
             var glyph = new LineIcon { Data = geometry, Width = 14, Height = 14 };
             var text = Typography.Text(UiText.Get("Mode" + mode), "small");
-            return new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Children = { glyph, text } };
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Children = { glyph, text } };
+            var description = UiText.Get("ModeHint" + mode);
+            ToolTip.SetTip(row, description);
+            return row;
         });
         ForceStopLabel.Text = UiText.Get("ForceStop");
         LineIcon.Label(AttachButton, UiText.Get("AttachFiles"));
@@ -477,7 +480,7 @@ public sealed partial class MainWindow
 
     private ChatOptions NewChatOptions(Configuration.ProjectConfiguration configuration)
     {
-        var defaults = _workspace.DefaultChatOptions;
+        var defaults = _workspace.DefaultsFor(Project);
         var skills = configuration.Skills.Skills.Select(skill => skill.Name).ToHashSet(StringComparer.Ordinal);
         var invocations = defaults.AutoSkills.Where(skill => skills.Contains(AutoSkillQueue.SkillName(skill))).ToArray();
         return defaults with { AutoSkills = invocations };

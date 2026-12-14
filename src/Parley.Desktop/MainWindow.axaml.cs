@@ -681,6 +681,14 @@ public sealed partial class MainWindow : Window
         {
             return;
         }
+        if (args.Key == Key.Enter && args.KeyModifiers == primary && WorkspaceView.IsVisible &&
+            ActiveChatPane.InteractionCard.IsVisible && ActiveChatPane.Interaction.Children.FirstOrDefault() is QuestionCard question)
+        {
+            args.Handled = true;
+            question.Advance();
+            return;
+        }
+
         if (HandleComposerSuggestion(args))
         {
             args.Handled = true;
@@ -1364,6 +1372,7 @@ public sealed partial class MainWindow : Window
         var interaction = pane.Interaction;
         var cardHost = pane.InteractionCard;
         cardHost.Classes.Set("error", false);
+        cardHost.Classes.Set("question", chat.Approval is not null && interaction.Children.FirstOrDefault() is QuestionCard);
         if (chat.Approval is { } approval)
         {
             if (ReferenceEquals(pane, ActiveChatPane))
@@ -1392,6 +1401,7 @@ public sealed partial class MainWindow : Window
                 interaction.Children.Add(view);
                 cardHost.Classes.Set("attention", entry.Item2 is "attention" or "info");
                 cardHost.Classes.Set("plan", entry.Item2 == "plan");
+                cardHost.Classes.Set("question", entry.Item2 == "question");
                 pane.ShownApproval = approval;
                 if (!cached)
                 {

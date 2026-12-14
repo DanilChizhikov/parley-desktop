@@ -53,6 +53,28 @@ internal static class McpServerDocument
             document["mcpServers"] = servers;
         }
 
+        Put(servers, change);
+        return document.ToString(Formatting.Indented);
+    }
+
+    internal static string Merge(string json, IReadOnlyList<McpServerDraft> drafts)
+    {
+        var document = Parse(json);
+        if (document.Count != 1 || document["mcpServers"] is not JObject servers)
+        {
+            throw new InvalidDataException();
+        }
+
+        for (var index = 0; index < drafts.Count; index++)
+        {
+            Put(servers, (null, drafts[index]));
+        }
+
+        return document.ToString(Formatting.Indented);
+    }
+
+    private static void Put(JObject servers, (string? Previous, McpServerDraft Draft) change)
+    {
         var draft = change.Draft;
         var server = new JObject
         {
@@ -84,7 +106,6 @@ internal static class McpServerDocument
         }
 
         servers[draft.Name] = server;
-        return document.ToString(Formatting.Indented);
     }
 
     internal static string Remove(string? json, string name)
