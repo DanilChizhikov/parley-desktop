@@ -59,8 +59,12 @@ public sealed class ChatContinuityTests
         var gate = await first.LockProjectTurnAsync(timeout.Token);
         try
         {
-            using var wait = new CancellationTokenSource(TimeSpan.FromMilliseconds(160));
-            await Assert.ThrowsExactlyAsync<TaskCanceledException>(() => second.LockProjectTurnAsync(wait.Token));
+            using var wait = new CancellationTokenSource();
+            var pending = second.LockProjectTurnAsync(wait.Token);
+            Assert.IsFalse(pending.IsCompleted);
+            wait.Cancel();
+            var cancelled = await Assert.ThrowsAsync<OperationCanceledException>(() => pending.WaitAsync(timeout.Token));
+            Assert.AreEqual(wait.Token, cancelled.CancellationToken);
         }
         finally
         {
