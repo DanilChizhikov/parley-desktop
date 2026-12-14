@@ -18,6 +18,7 @@ internal sealed class ConfigurationPanel : UserControl
     private IReadOnlyList<string> _disabled = [];
 
     internal event Action<string, bool>? DefaultChanged;
+    internal event Action? ImportRequested;
 
     internal ConfigurationPanel(ProjectConfiguration configuration, string project, string global)
     {
@@ -32,7 +33,12 @@ internal sealed class ConfigurationPanel : UserControl
         };
         content.Children.Add(Section(folders));
         content.Children.Add(_error);
-        content.Children.Add(Heading("McpServers"));
+        var import = new Button { Content = UiText.Get("ImportMcp") };
+        import.Click += (_, _) => ImportRequested?.Invoke();
+        var heading = Heading("McpServers");
+        var header = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Children = { heading, import } };
+        Grid.SetColumn(import, 1);
+        content.Children.Add(header);
         content.Children.Add(Section(_servers));
         content.Children.Add(Heading("Skills"));
         if (configuration.Skills.Skills.Count == 0)

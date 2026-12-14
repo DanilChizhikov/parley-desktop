@@ -480,7 +480,7 @@ public sealed partial class MainWindow
 
     private ChatOptions NewChatOptions(Configuration.ProjectConfiguration configuration)
     {
-        var defaults = _workspace.DefaultChatOptions;
+        var defaults = _workspace.DefaultsFor(Project);
         var skills = configuration.Skills.Skills.Select(skill => skill.Name).ToHashSet(StringComparer.Ordinal);
         var invocations = defaults.AutoSkills.Where(skill => skills.Contains(AutoSkillQueue.SkillName(skill))).ToArray();
         return defaults with { AutoSkills = invocations };

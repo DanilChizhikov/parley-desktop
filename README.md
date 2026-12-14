@@ -76,6 +76,10 @@ Open **Preferences → Updates → Preview chat UI** or run `./scripts/run.sh -s
 
 **MCP and skills** shows the configuration resolved from `~/.parley/` and the project's `.parley/`. Put MCP definitions in `mcp.json` and each skill in a `skills/<folder>/SKILL.md` file. Project entries override global entries by name. MCP credentials use keychain references. Allow MCP connections when prompted for the chat. The servers run during turns, so their status returns to disconnected when the turn ends. Start a new Codex chat to register a changed MCP tool set.
 
+Select **Import servers** in **Preferences → MCP and skills** or the MCP panel. Choose a detected configuration or open a JSON or TOML file. Parley reads stdio and HTTP definitions from Claude Code, Claude Desktop and Codex. For Claude Code, settings for the current project take precedence over user settings in the same file. Review any unavailable entries and choose a global or project destination. Existing names default to **Skip**. Use **Rename** to keep both entries or **Replace** to overwrite one.
+
+Import stores environment values and HTTP headers in the system keychain. Environment references are resolved at import time. Keep credentials out of commands, arguments and URLs. Enable the servers you want to use after import.
+
 Desktop stores workspace settings in the system's local application data directory and writes chat history to the project's `.parley/` directory. For a Git working tree, Desktop uses the repository's local excludes to keep `.parley/` out of Git status.
 
 Linux keychain access requires `secret-tool` from libsecret and an unlocked Secret Service collection. Windows and macOS use Credential Manager and Keychain.

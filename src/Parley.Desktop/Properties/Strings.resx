@@ -857,4 +857,45 @@
   <data name="QuestionCount" xml:space="preserve"><value>{0} of {1}</value></data>
   <data name="QuestionSkip" xml:space="preserve"><value>Skip</value></data>
   <data name="QuestionSubmit" xml:space="preserve"><value>Submit</value></data>
+  <data name="ImportMcp" xml:space="preserve"><value>Import servers</value></data>
+  <data name="ImportTitle" xml:space="preserve"><value>Import MCP servers</value></data>
+  <data name="ImportPickSource" xml:space="preserve"><value>Choose a configuration to see which servers you can import.</value></data>
+  <data name="ImportNoLaunch" xml:space="preserve"><value>Importing leaves the source unchanged and does not start any servers.</value></data>
+  <data name="ImportFile" xml:space="preserve"><value>Choose a file…</value></data>
+  <data name="ImportFiles" xml:space="preserve"><value>MCP configuration (JSON or TOML)</value></data>
+  <data name="ImportNotFound" xml:space="preserve"><value>Not found</value></data>
+  <data name="ImportClaudeCode" xml:space="preserve"><value>Claude Code</value></data>
+  <data name="ImportClaudeDesktop" xml:space="preserve"><value>Claude Desktop</value></data>
+  <data name="ImportCodex" xml:space="preserve"><value>Codex</value></data>
+  <data name="ImportChoose" xml:space="preserve"><value>Select servers</value></data>
+  <data name="ImportStep" xml:space="preserve"><value>Step {0} of 3</value></data>
+  <data name="ImportSelect" xml:space="preserve"><value>Select all</value></data>
+  <data name="ImportDeselect" xml:space="preserve"><value>Deselect all</value></data>
+  <data name="ImportBack" xml:space="preserve"><value>Back</value></data>
+  <data name="ImportMissingEnvironment" xml:space="preserve"><value>An environment variable is missing.</value></data>
+  <data name="ImportUnsupported" xml:space="preserve"><value>Unsupported transport or configuration.</value></data>
+  <data name="ImportUnsafeArguments" xml:space="preserve"><value>Move credentials and variable references out of the command and arguments before importing.</value></data>
+  <data name="ImportCredentials" xml:space="preserve"><value>Environment values and HTTP headers are stored in the system keychain. Check the source before enabling a server.</value></data>
+  <data name="ImportEnvironment" xml:space="preserve"><value>Uses environment variables {0}</value></data>
+  <data name="ImportFailed" xml:space="preserve"><value>Could not import these servers. Check the configuration, keychain and destination permissions.</value></data>
+  <data name="ImportInvalid" xml:space="preserve"><value>Could not read the file. Choose a valid JSON or TOML configuration.</value></data>
+  <data name="ImportReview" xml:space="preserve"><value>Review import</value></data>
+  <data name="ImportGlobal" xml:space="preserve"><value>Global</value></data>
+  <data name="ImportReviewHint" xml:space="preserve"><value>Select a destination. Imported servers start disabled.</value></data>
+  <data name="ImportConflict" xml:space="preserve"><value>Name in use</value></data>
+  <data name="ImportRename" xml:space="preserve"><value>Rename</value></data>
+  <data name="ImportReplace" xml:space="preserve"><value>Replace</value></data>
+  <data name="ImportOverrides" xml:space="preserve"><value>Overrides a global server</value></data>
+  <data name="ImportShadowed" xml:space="preserve"><value>Hidden by a project server</value></data>
+  <data name="ImportDuplicate" xml:space="preserve"><value>Use a unique server name containing letters, digits, hyphens or underscores.</value></data>
+  <data name="ImportOverwrite" xml:space="preserve"><value>Importing will overwrite entries marked Replace.</value></data>
+  <data name="ImportCount" xml:space="preserve"><value>Import {0} servers</value></data>
+  <data name="ImportOne" xml:space="preserve"><value>Import 1 server</value></data>
+  <data name="ImportSuccess" xml:space="preserve"><value>Imported {0} servers</value></data>
+  <data name="ImportSuccessOne" xml:space="preserve"><value>Imported 1 server</value></data>
+  <data name="ImportDone" xml:space="preserve"><value>Enable servers in the MCP panel when you want to use them.</value></data>
+  <data name="ImportStale" xml:space="preserve"><value>The destination changed during import. Reopen the importer to review the latest configuration.</value></data>
+  <data name="ImportSettingsFailed" xml:space="preserve"><value>Servers were saved. Check which servers are enabled before starting a new turn.</value></data>
+  <data name="ImportDirty" xml:space="preserve"><value>Save your changes to the MCP configuration before importing.</value></data>
+  <data name="ImportCleanup" xml:space="preserve"><value>Import failed. Some new credentials could not be removed from the keychain.</value></data>
 </root>

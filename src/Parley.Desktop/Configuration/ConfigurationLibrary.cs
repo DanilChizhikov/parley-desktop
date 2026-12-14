@@ -8,6 +8,8 @@ namespace Parley.Desktop.Configuration;
 
 internal sealed partial class ConfigurationLibrary(string root, ISessionFileLocks locks)
 {
+    private const string EmptyServers = "{\n  \"mcpServers\": {}\n}";
+
     internal async Task<string> ReadServersAsync(CancellationToken token)
     {
         var path = Path.Combine(root, "mcp.json");
@@ -18,15 +20,15 @@ internal sealed partial class ConfigurationLibrary(string root, ISessionFileLock
         }
         catch (FileNotFoundException)
         {
-            return "{\n  \"mcpServers\": {}\n}";
+            return EmptyServers;
         }
         catch (DirectoryNotFoundException)
         {
-            return "{\n  \"mcpServers\": {}\n}";
+            return EmptyServers;
         }
     }
 
-    internal void SaveServers(string text)
+    internal void SaveServers(string text, string? expected = null)
     {
         if (text.Length > 256_000 || JObject.Parse(text)["mcpServers"] is not JObject servers)
         {
@@ -63,7 +65,7 @@ internal sealed partial class ConfigurationLibrary(string root, ISessionFileLock
         }
 
         var path = Path.Combine(root, "mcp.json");
-        Save(path, text);
+        Save(path, text, expected);
     }
 
     internal void SaveSkill(string name, string markdown)
@@ -184,7 +186,7 @@ internal sealed partial class ConfigurationLibrary(string root, ISessionFileLock
         }
     }
 
-    private void Save(string path, string text)
+    private void Save(string path, string text, string? expected = null)
     {
         var folder = Path.GetDirectoryName(path)!;
         Directory.CreateDirectory(folder);
@@ -198,8 +200,34 @@ internal sealed partial class ConfigurationLibrary(string root, ISessionFileLock
         {
         }
 
+        if (expected is not null && !MatchesSnapshot(path, expected))
+        {
+            throw new McpSnapshotChangedException();
+        }
+
         var content = Encoding.UTF8.GetBytes(text);
         DesktopFileSystem.Instance.ReplaceFileAtomically(path, content);
+    }
+
+    private static bool MatchesSnapshot(string path, string expected)
+    {
+        try
+        {
+            using var stream = RegularFileRead.Open(path);
+            var bytes = Encoding.UTF8.GetBytes(expected);
+            if (stream.Length != bytes.Length)
+            {
+                return false;
+            }
+
+            var current = new byte[bytes.Length];
+            stream.ReadExactly(current);
+            return current.AsSpan().SequenceEqual(bytes);
+        }
+        catch (FileNotFoundException)
+        {
+            return expected == EmptyServers;
+        }
     }
 
     [GeneratedRegex("^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")]

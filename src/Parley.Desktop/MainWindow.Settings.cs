@@ -471,18 +471,13 @@ public sealed partial class MainWindow
         var folder = Path.Combine(root, ".parley");
         var panel = new ConfigurationPanel(configuration, folder, _configurations.GlobalFolder);
         var chat = Chat;
-        panel.ShowDefaults(_workspace.DefaultChatOptions.DisabledServers);
+        panel.ShowDefaults(_workspace.DefaultsFor(Project).DisabledServers);
         panel.UpdateServers(chat?.McpStatuses);
         panel.DefaultChanged += (name, enabled) => RunAsync(async () =>
         {
-            _workspace = await _store.UpdateAsync(state =>
-            {
-                var previous = state.DefaultChatOptions;
-                var disabled = enabled ? previous.DisabledServers.Except([name], StringComparer.Ordinal).ToArray()
-                    : previous.DisabledServers.Union([name], StringComparer.Ordinal).ToArray();
-                return state with { DefaultChatOptions = previous with { DisabledServers = disabled } };
-            }, _lifetime.Token);
-            panel.ShowDefaults(_workspace.DefaultChatOptions.DisabledServers);
+            string[] disabled = enabled ? [] : [name];
+            _workspace = await _store.UpdateAsync(state => state.WithServerDefaults(root, [name], disabled), _lifetime.Token);
+            panel.ShowDefaults(_workspace.DefaultsFor(Project).DisabledServers);
         });
         if (chat is not null)
         {
@@ -511,6 +506,24 @@ public sealed partial class MainWindow
 
         var defaults = new ContentControl { Content = ConfigurationDefaults(configuration) };
         var libraryEditor = new McpLibraryEditor(json, library);
+        panel.ImportRequested += () => RunAsync(async () =>
+        {
+            var current = await library.ReadServersAsync(_lifetime.Token);
+            if (json.Text != current)
+            {
+                status.Text = UiText.Get("ImportDirty");
+                ShowImportError("ImportDirty");
+                return;
+            }
+
+            if (await ImportServersAsync(Project?.Root))
+            {
+                json.Text = await library.ReadServersAsync(_lifetime.Token);
+                libraryEditor.Reload();
+                panel.ShowDefaults(_workspace.DefaultsFor(Project).DisabledServers);
+                await RefreshServersAsync();
+            }
+        });
         libraryEditor.Saved += (_, _) => RunAsync(RefreshServersAsync);
         var reload = DetailButton("ReloadMcpConfiguration", () => RunAsync(RefreshServersAsync));
         var libraryControls = new StackPanel { Spacing = 8, Children = { libraryEditor, reload } };
@@ -711,7 +724,7 @@ public sealed partial class MainWindow
     private Control ConfigurationDefaults(ProjectConfiguration configuration, bool expanded = false)
     {
         var content = new StackPanel { Spacing = 6 };
-        var defaults = _workspace.DefaultChatOptions;
+        var defaults = _workspace.DefaultsFor(Project);
         var servers = configuration.Servers.Select(name => new CheckBox
         {
             Content = name, IsChecked = !defaults.DisabledServers.Contains(name, StringComparer.Ordinal)
@@ -734,15 +747,15 @@ public sealed partial class MainWindow
         var save = DetailButton("Save", () => RunAsync(async () =>
         {
             var configured = configuration.Servers;
-            var disabled = _workspace.DefaultChatOptions.DisabledServers.Except(configured, StringComparer.Ordinal);
-            var flags = servers.Where(item => item.IsChecked != true).Select(item => (string)item.Content!);
+            var root = Project?.Root ?? string.Empty;
+            var flags = servers.Where(item => item.IsChecked != true).Select(item => (string)item.Content!).ToArray();
             var invocations = (skills.Text ?? string.Empty).Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
                 .Select(invocation => invocation.TrimStart('/').TrimStart()).Where(invocation => invocation.Length > 0)
                 .GroupBy(AutoSkillQueue.SkillName, StringComparer.Ordinal).Select(group => group.Last()).ToArray();
-            var merged = disabled.Union(flags, StringComparer.Ordinal).ToArray();
-            _workspace = await _store.UpdateAsync(state => state with
+            _workspace = await _store.UpdateAsync(state =>
             {
-                DefaultChatOptions = state.DefaultChatOptions with { AutoSkills = invocations, DisabledServers = merged }
+                var updated = state.WithServerDefaults(root, configured, flags);
+                return updated with { DefaultChatOptions = updated.DefaultChatOptions with { AutoSkills = invocations } };
             }, _lifetime.Token);
             message.Text = UiText.Get("FormSaved");
         }));
