@@ -24,6 +24,14 @@ public sealed partial class MainWindow
     private void RenderMcp(ProjectChat chat, ChatOptions options)
     {
         var controls = ChatDetailsContent.Children;
+        var import = UiText.Get("ImportMcp");
+        AddDetailAction(IconGeometry.Download, import, () => RunAsync(async () =>
+        {
+            if (await ImportServersAsync(chat.Root))
+            {
+                await RefreshMcpConfigurationsAsync(chat.Root);
+            }
+        }), _mcpForm == null);
         AddDetailAction(IconGeometry.Add, UiText.Get("McpAddServer"), () => ShowMcpForm(chat, null));
         AddDetailAction(IconGeometry.Reload, UiText.Get("McpRefresh"), () => RunAsync(() => ReloadMcpAsync(chat)));
         AddDetailAction(IconGeometry.Settings, UiText.Get("ManageConfiguration"), () => OpenSettings(SettingsCategory.McpAndSkills));

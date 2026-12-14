@@ -127,7 +127,6 @@ public sealed partial class MainWindow
             _sidebarCollapsed = true;
         }
         SidebarPane.Width = SettingsSidebar.Width = compact ? 236 : 272;
-        SidePanel.Width = compact ? 280 : 324;
         TitleBar.Classes.Set("compact-window", compact);
         UpdateScreenChrome();
         UpdateDetailsVisibility();

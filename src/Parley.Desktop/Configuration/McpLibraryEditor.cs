@@ -65,6 +65,8 @@ internal sealed class McpLibraryEditor : StackPanel
         RefreshNames(null);
     }
 
+    internal void Reload() => RefreshNames(null);
+
     private JObject Document() => JObject.Parse(_json.Text ?? "{\"mcpServers\":{}}");
 
     private void RefreshNames(string? selected)

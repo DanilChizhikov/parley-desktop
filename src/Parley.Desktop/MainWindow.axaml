@@ -161,7 +161,7 @@
       <shell:CaptionButtons Grid.Column="3" x:Name="WindowCaptionButtons" IsVisible="False" />
     </Grid>
 
-    <Grid x:Name="WorkspaceView" Grid.Row="1" Grid.Column="2" ColumnDefinitions="*,Auto,Auto">
+    <Grid x:Name="WorkspaceView" Grid.Row="1" Grid.Column="2" ColumnDefinitions="*,Auto,0">
       <Border x:Name="MainCard" Classes="pane-card" Margin="0,0,6,6">
         <Grid>
           <Grid x:Name="EmptyWorkspacePane">
@@ -277,10 +277,9 @@
           </Border>
         </Grid>
       </Border>
-      <GridSplitter Grid.Column="1" x:Name="SidePanelSplitter" Width="6" Background="Transparent" IsVisible="False"
+      <GridSplitter Grid.Column="1" x:Name="SidePanelSplitter" Width="6" IsVisible="False" Cursor="SizeWestEast"
                     ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" Margin="-6,0,0,6" />
-      <Grid Grid.Column="2" x:Name="SidePanel" RowDefinitions="38,*" Width="{StaticResource ParleySidePanelWidth}"
-            Margin="0,0,6,6" IsVisible="False" MinWidth="260" MaxWidth="560">
+      <Grid Grid.Column="2" x:Name="SidePanel" RowDefinitions="38,*" Margin="0,0,6,6" IsVisible="False">
         <shell:SidePanelTabStrip x:Name="DetailsTabs" Margin="2,2,0,6" />
         <Border Grid.Row="1" Classes="pane-card">
           <Grid RowDefinitions="40,*">

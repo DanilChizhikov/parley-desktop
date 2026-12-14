@@ -76,6 +76,10 @@ Open **Preferences → Updates → Preview chat UI** or run `./scripts/run.sh -s
 
 **MCP and skills** shows the configuration resolved from `~/.parley/` and the project's `.parley/`. Put MCP definitions in `mcp.json` and each skill in a `skills/<folder>/SKILL.md` file. Project entries override global entries by name. MCP credentials use keychain references. Allow MCP connections when prompted for the chat. The servers run during turns, so their status returns to disconnected when the turn ends. Start a new Codex chat to register a changed MCP tool set.
 
+Select **Import servers** in **Preferences → MCP and skills** or the MCP panel. Choose a detected configuration or open a JSON or TOML file. Parley reads stdio and HTTP definitions from Claude Code, Claude Desktop and Codex. For Claude Code, settings for the current project take precedence over user settings in the same file. Review any unavailable entries and choose a global or project destination. Existing names default to **Skip**. Use **Rename** to keep both entries or **Replace** to overwrite one.
+
+Import stores environment values and HTTP headers in the system keychain. Environment references are resolved at import time. Keep credentials out of commands, arguments and URLs. Enable the servers you want to use after import.
+
 Desktop stores workspace settings in the system's local application data directory and writes chat history to the project's `.parley/` directory. For a Git working tree, Desktop uses the repository's local excludes to keep `.parley/` out of Git status.
 
 Linux keychain access requires `secret-tool` from libsecret and an unlocked Secret Service collection. Windows and macOS use Credential Manager and Keychain.
@@ -92,7 +96,7 @@ Edit text in **Files** and save with **Save** or **Ctrl/Command+S**. If the file
 
 Install the .NET 10 SDK and use Bash (Git Bash on Windows). The repository includes `lib/Parley.Core.dll`. Local builds, CI and release packaging use this assembly by default. To work on Core locally, set `ParleyCoreProject` to the absolute path of `Parley.Core.csproj`. Unset it to return to the bundled assembly.
 
-The bundled .NET Standard 2.1 assembly comes from `Parley.Core.0.6.0.nupkg` (SHA-256 `8fa8c88be69d49eebf9c18ea9daa043a900b2579635bf55200d970a2ba6f68b7`). When updating Core, use the same release assembly in both clients and refresh their checksums. [Parley Core 0.6.0](https://github.com/DanilChizhikov/parley-core/releases/tag/0.6.0)
+The bundled DLL comes from `lib/netstandard2.1/Parley.Core.dll` in [Parley.Core.0.6.1.nupkg](https://github.com/DanilChizhikov/parley-core/releases/tag/0.6.1) at commit `b375bdd`. Its SHA-256 is `c0e3e288e005832e12e9d19387aea9eb9d11b2cc3fc57b13001f44d281e423cd`. When updating Core, use the same release assembly in both clients and refresh their checksums.
 
 ```sh
 ./scripts/build.sh

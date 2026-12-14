@@ -10,6 +10,7 @@ internal sealed record WorkspaceProject(string Root, BackendProfile Profile)
     public string? Draft { get; init; }
     public string? Instructions { get; init; }
     public IReadOnlyList<ToolAllowRule> AllowRules { get; init; } = [];
+    public IReadOnlyList<string> DisabledProjectServers { get; init; } = [];
     public string? TrustedSettingsFingerprint { get; init; }
     public string? DismissedSettingsFingerprint { get; init; }
 
