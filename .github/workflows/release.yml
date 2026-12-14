@@ -34,6 +34,7 @@ jobs:
       - uses: actions/checkout@v6.0.3
         with:
           ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Check Desktop release inputs
@@ -42,20 +43,12 @@ jobs:
       - name: Read release version
         id: version
         run: |
-          version=$(sed -n 's:.*<Version>\([^<]*\)</Version>.*:\1:p' Directory.Build.props)
-          if [[ ! "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-            echo "::error::Expected one major.minor.patch version in Directory.Build.props."
-            exit 1
-          fi
-
           channel=stable
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
-            IFS=. read -r major minor patch <<< "$version"
-            version="$major.$minor.$((patch + 1))-beta.$GITHUB_RUN_NUMBER"
+            version=$(node .github/release-tools/version.cjs beta "$GITHUB_RUN_NUMBER")
             channel=beta
-          elif [[ "${HEAD_REF#*/}" != "$version" ]]; then
-            echo "::error::The version in Directory.Build.props must match the release branch."
-            exit 1
+          else
+            version=$(node .github/release-tools/version.cjs stable "$HEAD_REF")
           fi
 
           {
@@ -128,6 +121,12 @@ jobs:
             latest=false
           fi
 
+          notes=(--generate-notes)
+          if [[ "$CHANNEL" == stable ]]; then
+            test "$(node .github/release-tools/version.cjs stable "$HEAD_REF" "$RUNNER_TEMP/notes.md")" = "$VERSION"
+            notes=(--notes-file "$RUNNER_TEMP/notes.md")
+          fi
+
           tag_sha=
           if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$VERSION" >/dev/null 2>tag-error; then
             tag_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/tags/$VERSION" --jq .sha)
@@ -159,10 +158,13 @@ jobs:
             fi
           elif grep -Fxq 'release not found' release-error; then
             gh release create "$VERSION" --repo "$GITHUB_REPOSITORY" --draft \
-              --target "$SHA" --title "$VERSION" --generate-notes --prerelease="$prerelease"
+              --target "$SHA" --title "$VERSION" "${notes[@]}" --prerelease="$prerelease"
           else
             cat release-error >&2
             exit 1
+          fi
+          if [[ "$CHANNEL" == stable ]]; then
+            gh release edit "$VERSION" --notes-file "$RUNNER_TEMP/notes.md" --repo "$GITHUB_REPOSITORY"
           fi
           gh release upload "$VERSION" "${assets[@]}" --clobber --repo "$GITHUB_REPOSITORY"
           gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" --json assets |
@@ -172,6 +174,7 @@ jobs:
             --latest="$latest" --repo "$GITHUB_REPOSITORY"
         env:
           GH_TOKEN: ${{ github.token }}
+          HEAD_REF: ${{ github.head_ref }}
           VERSION: ${{ needs.prepare.outputs.version }}
           CHANNEL: ${{ needs.prepare.outputs.channel }}
           SHA: ${{ needs.prepare.outputs.sha }}

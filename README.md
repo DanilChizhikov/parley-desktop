@@ -1,6 +1,92 @@
-# Parley Desktop
+<p align="center">
+  <img src="packaging/Parley.Desktop.png" width="96" alt="">
+</p>
 
-Parley Desktop runs project-scoped chats with Claude Code, Codex and OpenAI-compatible models on Windows, macOS and Linux.
+<h1 align="center">Parley Desktop</h1>
+
+<p align="center">
+  Run coding agents across multiple projects in one window.<br>
+  Bring your Claude Code or Codex sign-in, or connect an OpenAI-compatible model.
+</p>
+
+<p align="center">
+  <strong><a href="https://github.com/DanilChizhikov/parley-desktop/releases">Download Parley Desktop</a></strong>
+  · <a href="#installation">Installation</a>
+  · <a href="#start-a-chat">Quick start</a>
+  · <a href="CHANGELOGS.md">Changelog</a>
+  · <a href="LICENSE">Apache 2.0</a>
+</p>
+
+![A worktree chat with an inline code diff and a task checklist in Parley Desktop](docs/parley-showcase.png)
+
+## Features
+
+- **One workspace for your projects.** Switch between folders and chats while agents work in the background. Filter the sidebar to see which chats need input.
+- **Parallel worktrees.** Give each task a branch and working directory. Review the diff and merge changes when ready.
+- **Flexible chat panes.** Split the workspace to compare answers, follow a second task or switch providers mid-conversation.
+- **Files and edits.** Browse source files, inspect syntax-highlighted changes and save edits without leaving the project.
+- **Tools and permissions.** Choose when to approve actions, connect MCP servers and share skills across projects.
+
+### Follow delegated work
+
+Open the agent graph to see how tasks are connected. Select a child agent to inspect its activity or open its chat.
+
+![The agent graph showing two completed subtasks in the light theme](docs/parley-agents.png)
+
+## Installation
+
+Choose the build for your processor from [GitHub Releases](https://github.com/DanilChizhikov/parley-desktop/releases). The installers include the .NET runtime.
+
+| Platform | x64 | ARM64 |
+| --- | --- | --- |
+| Windows | `win-x64-Setup.exe` | `win-arm64-Setup.exe` |
+| macOS | `osx-x64.pkg` (Intel) | `osx-arm64.pkg` (Apple silicon) |
+| Linux | `linux-x64.AppImage` or `amd64.deb` | `linux-arm64.AppImage` or `arm64.deb` |
+
+Match the filename ending in the table. On Linux, mark the AppImage executable or install the Debian package with `sudo apt install ./<filename>.deb`. Stable releases also include a `PKGBUILD` for Arch Linux.
+
+> [!IMPORTANT]
+> Windows and macOS installers are unsigned. macOS packages are also unnotarized. SmartScreen or Gatekeeper may block installation.
+
+See [Desktop releases](docs/releases.md) for update channels and package details.
+
+## Start a chat
+
+1. Select **Add folder** and choose a project folder.
+2. In the composer, choose a provider, model, reasoning effort and permission mode. **Preferences → Providers** opens profile settings in the same window. Claude Code and Codex can use an existing CLI sign-in. For an OpenAI-compatible API, add an endpoint and model. HTTPS endpoints accept a key stored in the system keychain. Loopback HTTP endpoints can run without a key.
+3. Press **Enter** or **Ctrl/Command+Enter** to send. **Shift+Enter** adds a line and **Shift+Tab** cycles permissions.
+
+## Working with chats
+
+Chats stay active when you switch tabs or projects. Worktree chats can run concurrently. Requests in the project's main working directory run one at a time. Use the composer to switch provider in a chat. Parley retains the transcript and workspace and passes recent completed dialog to the new provider on your next send. Expand a project in the sidebar to reopen a saved chat. **Reconnect** refreshes read-only history and attempts to acquire an available lease. **Take over this chat** explicitly takes ownership from the current writer.
+
+Choose **System**, **Light**, **Dark**, or **Dracula** in **Preferences → Appearance**.
+
+The workspace rail switches between chats and the agent graph. Filter projects with **Needs attention**, use **Chat | Files** in the workspace header, and open the eight Details tabs with **Ctrl/Command+I**. **Ctrl/Command+B** toggles the sidebar and **Ctrl/Command+,** opens Preferences.
+
+Open a second chat with **Split view**, **Ctrl/Command+\\**, or a chat tab's context menu. Each pane keeps its own draft, attachments and scroll position. Focus a pane to control its chat and show its Details. Closing a pane keeps the chat tab open.
+
+Choose **New worktree chat** in the sidebar to select a base branch, name the new branch, choose a provider and role, and optionally send a first message. **Changes** shows the session's changed files and opens the merge review.
+
+**Preferences → Updates** controls the Stable or Preview channel and automatic downloads. These preferences apply after restarting Parley. Unpackaged builds and Linux packages managed by the system package manager do not download in-app updates.
+
+Open **Preferences → Updates → Preview chat UI** or run `./scripts/run.sh -s -- --preview`. The preview runs in a temporary workspace. Choose a scripted case from **Scenarios**, including approvals, questions, sign-in recovery, and cancellation.
+
+## MCP, skills and storage
+
+**MCP and skills** shows the configuration resolved from `~/.parley/` and the project's `.parley/`. Put MCP definitions in `mcp.json` and each skill in a `skills/<folder>/SKILL.md` file. Project entries override global entries by name. MCP credentials use keychain references. Allow MCP connections when prompted for the chat. The servers run during turns, so their status returns to disconnected when the turn ends. Start a new Codex chat to register a changed MCP tool set.
+
+Desktop stores workspace settings in the system's local application data directory and writes chat history to the project's `.parley/` directory. For a Git working tree, Desktop uses the repository's local excludes to keep `.parley/` out of Git status.
+
+Linux keychain access requires `secret-tool` from libsecret and an unlocked Secret Service collection. Windows and macOS use Credential Manager and Keychain.
+
+## Worktrees and files
+
+New chats start in the main project folder by default. Select **Worktree** next to the permission mode before sending the first message to create a separate branch from HEAD. This requires Claude Code or Codex and a Git repository with a commit. If creation fails, the draft stays open and no message is sent. The working directory stays fixed for the rest of the chat. Delegated chats, duplicates and context handoffs to a new chat use the main project folder. The chat displays its active folder. Remove an inactive, clean worktree from the chat header. Its branch and chat history are kept. **Bypass permissions** is available in verified worktrees after confirmation. It runs commands and edits without approval, and the CLI may access files outside the worktree.
+
+The **Files** tab browses the active chat's working directory, or the project folder before a chat is selected. Expand folders to load their contents and select a file to see a syntax-highlighted preview. Use **Open externally** for files outside the built-in preview, including binaries and files over 2 MiB.
+
+Edit text in **Files** and save with **Save** or **Ctrl/Command+S**. If the file changes on disk, choose whether to reload it or overwrite the changed version. Parley prompts about unsaved edits before leaving the file. Right-click a project to remove it from the workspace while keeping its folder and chat history.
 
 ## Build and run
 
@@ -18,41 +104,9 @@ Run the verification batch with:
 ```sh
 ./scripts/build.sh
 dotnet test Parley.slnx --configuration Release --no-build
-node --test tests/workflow/issue-status.test.cjs
+node --test tests/workflow/*.test.cjs
 ```
 
 See [script options](scripts/README.md) for debug builds and self-contained publishing.
 
-See [Desktop releases](docs/releases.md) for installers and update channels.
-
-## Start a chat
-
-1. Select **Add folder** and choose a project folder.
-2. In the composer, choose a provider, model, reasoning effort and permission mode. **Preferences → Providers** opens profile settings in the same window. Claude Code and Codex can use an existing CLI sign-in. For an OpenAI-compatible API, add an endpoint and model. HTTPS endpoints accept a key stored in the system keychain. Loopback HTTP endpoints can run without a key.
-3. Press **Enter** or **Ctrl/Command+Enter** to send. **Shift+Enter** adds a line and **Shift+Tab** cycles permissions.
-
-Chats stay active when you switch tabs or projects. Worktree chats can run concurrently. Requests in the project's main working directory run one at a time. Use the composer to switch provider in a chat. Parley retains the transcript and workspace and passes recent completed dialog to the new provider on your next send. Expand a project in the sidebar to reopen a saved chat. **Reconnect** refreshes read-only history and attempts to acquire an available lease. **Take over this chat** explicitly takes ownership from the current writer.
-
-Choose **System**, **Light**, **Dark**, or **Dracula** in **Preferences → Appearance**.
-
-The workspace rail switches between chats and the agent graph. Filter projects with **Needs attention**, use **Chat | Files** in the workspace header, and open the eight Details tabs with **Ctrl/Command+I**. **Ctrl/Command+B** toggles the sidebar and **Ctrl/Command+,** opens Preferences.
-
-Open a second chat with **Split view**, **Ctrl/Command+\\**, or a chat tab's context menu. Each pane keeps its own draft, attachments and scroll position. Focus a pane to control its chat and show its Details. Closing a pane keeps the chat tab open.
-
-Choose **New worktree chat** in the sidebar to select a base branch, name the new branch, choose a provider and role, and optionally send a first message. **Changes** shows the session's changed files and opens the merge review.
-
-**Preferences → Updates** controls the Stable or Preview channel and automatic downloads. These preferences apply after restarting Parley. Unpackaged builds and Linux packages managed by the system package manager do not download in-app updates.
-
-Open **Preferences → Updates → Preview chat UI** or run `./scripts/run.sh -s -- --preview`. The preview runs in a temporary workspace. Choose a scripted case from **Scenarios**, including approvals, questions, sign-in recovery, and cancellation.
-
-**MCP and skills** shows the configuration resolved from `~/.parley/` and the project's `.parley/`. Put MCP definitions in `mcp.json` and each skill in a `skills/<folder>/SKILL.md` file. Project entries override global entries by name. MCP credentials use keychain references. Allow MCP connections when prompted for the chat. The servers run during turns, so their status returns to disconnected when the turn ends. Start a new Codex chat to register a changed MCP tool set.
-
-Desktop stores workspace settings in the system's local application data directory and writes chat history to the project's `.parley/` directory. For a Git working tree, Desktop uses the repository's local excludes to keep `.parley/` out of Git status.
-
-New chats start in the main project folder by default. Select **Worktree** next to the permission mode before sending the first message to create a separate branch from HEAD. This requires Claude Code or Codex and a Git repository with a commit. If creation fails, the draft stays open and no message is sent. The working directory stays fixed for the rest of the chat. Delegated chats, duplicates and context handoffs to a new chat use the main project folder. The chat displays its active folder. Remove an inactive, clean worktree from the chat header. Its branch and chat history are kept. **Bypass permissions** is available in verified worktrees after confirmation. It runs commands and edits without approval, and the CLI may access files outside the worktree.
-
-The **Files** tab browses the active chat's working directory, or the project folder before a chat is selected. Expand folders to load their contents and select a file to see a syntax-highlighted preview. Use **Open externally** for files outside the built-in preview, including binaries and files over 2 MiB.
-
-Edit text in **Files** and save with **Save** or **Ctrl/Command+S**. If the file changes on disk, choose whether to reload it or overwrite the changed version. Parley prompts about unsaved edits before leaving the file. Right-click a project to remove it from the workspace while keeping its folder and chat history.
-
-Linux keychain access requires `secret-tool` from libsecret and an unlocked Secret Service collection. Windows and macOS use Credential Manager and Keychain. Set `PARLEY_TEST_KEYCHAIN=1` when running the native credential round-trip test with an unlocked keychain.
+Set `PARLEY_TEST_KEYCHAIN=1` when running the native credential round-trip test with an unlocked keychain.

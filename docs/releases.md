@@ -15,6 +15,18 @@ Linux releases also include `parley-desktop_<version>_amd64.deb` and `parley-des
 
 Parley checks for updates in the background on launch from a supported installer or AppImage. A prepared update installs after a normal quit. **Restart to update** closes the app through the same save flow and restarts it afterward. Workspace settings, keychain entries and project chat histories are outside the application installation. Linux AppImages need write access to the image's location.
 
-The desktop client reads the public feed once the repository is public. While the repository is private, signed-in users can download installers through GitHub. The release workflow uses the bundled `lib/Parley.Core.dll`, tests Desktop on Windows, macOS and Linux, and verifies the installers before publication. Ordinary pull requests and pushes run the Desktop and issue-status tests on Ubuntu.
+The desktop client reads public GitHub Releases. Packaging uses the bundled `lib/Parley.Core.dll`, runs tests on Windows, macOS and Linux, and verifies the installers before publication. Ordinary pull requests and pushes run the Desktop and workflow tests on Ubuntu.
 
-To start a stable release using GitHub Actions, set `RELEASE_TOKEN` to a protected credential with permission to push the release branch and open its PR, then dispatch `release-start` on `master`. To start one manually, create `release/<version>` from `develop` (or `hotfix/<version>` from `master`), update `Directory.Build.props` to that version, and open a PR into `master`. Merge using a merge commit. If the token is unavailable, merge `master` back into `develop` manually after publication.
+## Stable release
+
+1. Add the newest entry at the top of [CHANGELOGS.md](../CHANGELOGS.md) on `develop`. Use a unique heading such as `## [0.6.0] - 2026-12-14` with a calendar date, followed by user-facing Markdown notes. Use level-three headings for categories. The first entry supplies both the version and the release notes.
+2. Configure the repository Actions secret `RELEASE_TOKEN` with access to push branches and open pull requests (Contents and Pull requests write access, plus Workflows write access when updating workflows). Use a token that triggers CI on the resulting PR.
+3. Run **release-start** on `master` with source `develop`. The workflow copies the version into `Directory.Build.props` on `release/X.Y.Z` and opens a PR into `master`. A retry reuses an identical branch and the existing PR. If the branch differs, inspect it before proceeding.
+4. Wait for CI, including **release-validation**. Merge using a merge commit. The release workflow reads the merged changelog again, verifies the branch and build version, packages all six runtimes and publishes tag `X.Y.Z` with the first section's notes. Editing the PR description does not change the published notes.
+5. Check the release assets and the automatic back-merge into `develop`. Resolve the back-merge PR if there are conflicts. Without the token, merge `master` back manually.
+
+For a hotfix, prepare the new changelog entry and fixes on `master` before selecting source `master`. This creates `hotfix/X.Y.Z`. Alternatively, create a release or hotfix branch manually, update its changelog and matching `Directory.Build.props`, and open the PR into `master`.
+
+## Beta release
+
+Run **release** on `develop`. The workflow increments the patch from the first changelog entry and appends the run number, e.g. `0.6.1-beta.42` for `0.6.0`. Beta releases use generated notes and leave the stable entry and build properties unchanged.
