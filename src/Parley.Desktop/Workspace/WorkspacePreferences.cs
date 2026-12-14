@@ -12,7 +12,7 @@ internal sealed record WorkspacePreferences
     public string? RoleDirectory { get; init; }
     public int MaxDelegationHops { get; init; } = 4;
     public bool OpenSignInLinks { get; init; } = true;
-    public double SidePanelWidth { get; init; } = 320;
+    public double SidePanelWidth { get; init; }
     public DesktopUpdateChannel UpdateChannel { get; init; }
     public bool DownloadUpdatesAutomatically { get; init; } = true;
 

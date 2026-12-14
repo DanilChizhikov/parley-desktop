@@ -1,6 +1,9 @@
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Input.Platform;
+using Avalonia.Interactivity;
+using Parley.Desktop.Shell;
 using Avalonia.Layout;
 using Avalonia.Platform.Storage;
 using System.Globalization;
@@ -35,11 +38,34 @@ public sealed partial class MainWindow
     private bool _usageTurnsExpanded;
     private bool _largeResultsExpanded;
     private bool? _detailsRequested;
+    private bool _resizingDetails;
 
     private void BindChatDetails()
     {
         LineIcon.Label(ChatDetailsButton, UiText.Get("ChatDetails"));
         LineIcon.Label(CloseDetailsButton, UiText.Get("CloseDetails"));
+        WorkspaceView.SizeChanged += (_, _) => FitDetailsWidth();
+        SidePanelSplitter.AddHandler(Thumb.DragStartedEvent, (_, _) => _resizingDetails = true, RoutingStrategies.Bubble, true);
+        SidePanelSplitter.AddHandler(Thumb.DragCompletedEvent, (_, _) =>
+        {
+            _resizingDetails = false;
+            SaveDetailsWidth();
+        }, RoutingStrategies.Bubble, true);
+        SidePanelSplitter.KeyUp += (_, e) =>
+        {
+            if (e.Key is Key.Left or Key.Right)
+            {
+                SaveDetailsWidth();
+            }
+        };
+        SidePanelSplitter.AddHandler(PointerPressedEvent, (_, e) =>
+        {
+            if (e.ClickCount == 2 && e.GetCurrentPoint(SidePanelSplitter).Properties.IsLeftButtonPressed)
+            {
+                e.Handled = true;
+                SaveDetailsWidth(reset: true);
+            }
+        }, RoutingStrategies.Tunnel);
         DetailsTabs.SetSections(DetailsSections);
         DetailsTabs.SectionSelected += _ =>
         {
@@ -94,10 +120,70 @@ public sealed partial class MainWindow
         var opening = open && !SidePanel.IsVisible;
         SidePanel.IsVisible = open;
         SidePanelSplitter.IsVisible = open;
+        FitDetailsWidth();
         ChatDetailsButton.Classes.Set("selected", open);
         if (opening)
         {
             Motion.EnterFromRight(SidePanel);
+        }
+    }
+
+    private void FitDetailsWidth()
+    {
+        var column = WorkspaceView.ColumnDefinitions[2];
+        if (!SidePanel.IsVisible)
+        {
+            column.MinWidth = 0;
+            column.Width = new GridLength(0);
+            return;
+        }
+
+        if (_resizingDetails)
+        {
+            return;
+        }
+
+        const double inset = 6;
+        var available = WorkspaceView.Bounds.Width - (IsSplit ? 560 : 400) - inset;
+        var maximum = Math.Clamp(available, 260, 560);
+        var preferred = _workspace.Preferences.SidePanelWidth;
+        if (preferred <= 0)
+        {
+            var key = Bounds.Width is > 0 and < 1100 ? "ParleyCompactSidePanelWidth" : "ParleySidePanelWidth";
+            preferred = (double)this.FindResource(key)!;
+        }
+
+        column.MinWidth = 260 + inset;
+        column.MaxWidth = maximum + inset;
+        column.Width = new GridLength(Math.Clamp(preferred, 260, maximum) + inset);
+    }
+
+    private async void SaveDetailsWidth(bool reset = false)
+    {
+        var width = reset ? 0 : WorkspaceView.ColumnDefinitions[2].Width.Value - 6;
+        if (_closing || !SidePanel.IsVisible || width == _workspace.Preferences.SidePanelWidth)
+        {
+            return;
+        }
+
+        var preferences = _workspace.Preferences with { SidePanelWidth = width };
+        _workspace = _workspace with { Preferences = preferences };
+        FitDetailsWidth();
+        try
+        {
+            await _store.UpdateAsync(state => state with
+            {
+                Preferences = state.Preferences with { SidePanelWidth = width }
+            }, _lifetime.Token);
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
+        {
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            var message = UiText.Get("WorkspaceFailure");
+            var toast = new Toast(ToastLevel.Error, message);
+            ShowToast(toast);
         }
     }
 
