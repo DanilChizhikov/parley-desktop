@@ -6,7 +6,7 @@ Parley Desktop runs project-scoped chats with Claude Code, Codex and OpenAI-comp
 
 Install the .NET 10 SDK and use Bash (Git Bash on Windows). The repository includes `lib/Parley.Core.dll`. Local builds, CI and release packaging use this assembly by default. To work on Core locally, set `ParleyCoreProject` to the absolute path of `Parley.Core.csproj`. Unset it to return to the bundled assembly.
 
-The bundled .NET Standard 2.1 assembly is the same Release build as the Unity package (Core 0.5.1 development revision `2aa974f`, SHA-256 `776fe53ac9f7501c40723fa634439c5361755fa151f44e2d323cf0d087b47c88`). When updating Core, copy the same assembly to both clients and refresh their checksums.
+The bundled .NET Standard 2.1 assembly comes from `Parley.Core.0.6.0.nupkg` (SHA-256 `8fa8c88be69d49eebf9c18ea9daa043a900b2579635bf55200d970a2ba6f68b7`). When updating Core, use the same release assembly in both clients and refresh their checksums. [Parley Core 0.6.0](https://github.com/DanilChizhikov/parley-core/releases/tag/0.6.0)
 
 ```sh
 ./scripts/build.sh
