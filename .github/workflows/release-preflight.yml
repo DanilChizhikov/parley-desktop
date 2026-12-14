@@ -1,0 +1,67 @@
+name: release preflight
+
+on:
+  pull_request:
+    branches: [master]
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+jobs:
+  release-validation:
+    if: &is_release_pr >-
+      ${{ github.event.pull_request.head.repo.full_name == github.repository &&
+          (startsWith(github.head_ref, 'release/') || startsWith(github.head_ref, 'hotfix/')) }}
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v6.0.3
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - run: bash .github/release-tools/check-inputs.sh
+      - name: Validate release version
+        id: version
+        run: |
+          version=$(node .github/release-tools/version.cjs validate "$HEAD_REF")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+
+  release-packages:
+    needs: release-validation
+    uses: ./.github/workflows/desktop-pack.yml
+    with:
+      sha: ${{ github.sha }}
+      version: ${{ needs.release-validation.outputs.version }}
+      channel: stable
+
+  release-preflight:
+    if: always()
+    needs: [release-validation, release-packages]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Report release checks
+        env:
+          RELEASE_PR: *is_release_pr
+          VALIDATION_RESULT: ${{ needs.release-validation.result }}
+          PACKAGE_RESULT: ${{ needs.release-packages.result }}
+        run: |
+          if [[ "$RELEASE_PR" != true ]]; then
+            echo 'Release packaging is only required for internal release and hotfix pull requests.' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          {
+            printf '| Check | Result |\n| --- | --- |\n'
+            printf '| Release inputs and version | %s |\n' "$VALIDATION_RESULT"
+            printf '| Desktop tests and packages | %s |\n' "$PACKAGE_RESULT"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [[ "$VALIDATION_RESULT" != success || "$PACKAGE_RESULT" != success ]]; then
+            echo "::error::Release preflight failed. See release-validation and release-packages for details."
+            exit 1
+          fi
