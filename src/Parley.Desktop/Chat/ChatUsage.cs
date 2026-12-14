@@ -144,7 +144,7 @@ internal sealed class ChatUsage
     internal void Add(Guid id, UsageReported usage)
     {
         var prior = _turns.GetValueOrDefault(id);
-        var input = usage.InputIncludesCachedTokens ? Math.Max(0, usage.InputTokens - usage.CacheReadTokens) : usage.InputTokens;
+        var input = usage.UncachedInputTokens();
         _turns[id] = (prior.Input + input, prior.Output + usage.OutputTokens, prior.CacheRead + usage.CacheReadTokens,
             prior.CacheWrite + usage.CacheWriteTokens, prior.Reasoning + usage.ReasoningTokens);
     }

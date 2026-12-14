@@ -695,42 +695,22 @@ internal sealed class ChatTranscript
 
     private void ReadPlan(string? json)
     {
-        if (string.IsNullOrWhiteSpace(json))
+        var plan = ToolPlan.Parse(json);
+        if (plan?.Markdown is { } markdown)
         {
-            return;
+            LatestPlan = markdown;
         }
-
-        try
+        else if (plan?.Items is { } items)
         {
-            var plan = Newtonsoft.Json.Linq.JObject.Parse(json);
-            if (plan["plan"] is Newtonsoft.Json.Linq.JValue { Type: Newtonsoft.Json.Linq.JTokenType.String, Value: string markdown })
+            var steps = new ChatTodo[items.Count];
+            for (var index = 0; index < items.Count; index++)
             {
-                LatestPlan = markdown;
-                return;
+                var item = items[index];
+                var status = ChatTodo.ReadStatus(item.Status);
+                steps[index] = new ChatTodo(item.Text, status, item.ActiveForm);
             }
 
-            var todos = (plan["todos"] ?? plan["plan"]) as Newtonsoft.Json.Linq.JArray;
-            if (todos is not null)
-            {
-                var steps = new List<ChatTodo>();
-                for (var index = 0; index < todos.Count; index++)
-                {
-                    if (todos[index] is Newtonsoft.Json.Linq.JObject item &&
-                        (item["content"] ?? item["step"]) is Newtonsoft.Json.Linq.JValue { Value: string text } &&
-                        !string.IsNullOrWhiteSpace(text))
-                    {
-                        var status = ChatTodo.ReadStatus((string?)item["status"]);
-                        var active = (string?)item["activeForm"];
-                        var step = new ChatTodo(text, status, active);
-                        steps.Add(step);
-                    }
-                }
-
-                SetTodos(steps, (string?)plan["explanation"]);
-            }
-        }
-        catch (Exception error) when (error is Newtonsoft.Json.JsonException or ArgumentException)
-        {
+            SetTodos(steps, plan.Explanation);
         }
     }
 
