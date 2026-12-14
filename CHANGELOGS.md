@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.6.1] - 2026-12-14
+
+### Added
+
+- Import MCP servers from Claude Code, Claude Desktop or Codex. Choose a project or the global library and resolve name conflicts before saving.
+
+### Fixed
+
+- Claude Code can use its native tools in Manual, Accept Edits and Plan modes while Parley still controls registered MCP tools.
+- Answer questions and review plans in Plan mode. Move between questions without losing selections, add a custom answer or skip an individual question.
+- Drag the right sidebar to resize it. Parley remembers the width across restarts. Double-click the divider to reset it.
+
 ## [0.6.0] - 2026-12-14
 
 ### Added
