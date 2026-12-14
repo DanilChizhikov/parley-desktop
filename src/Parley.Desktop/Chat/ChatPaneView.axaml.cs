@@ -32,7 +32,8 @@ internal sealed partial class ChatPaneView : UserControl
         var height = Bounds.Height - ChatBanners.Bounds.Height;
         PromptInput.MaxHeight = Math.Clamp(height * 0.3, 44, 220);
         RequestViewport.MaxHeight = Math.Clamp(height - ComposerCard.Bounds.Height - 36, 96, 440);
-        Interaction.MaxHeight = RequestViewport.MaxHeight < 270 ? double.PositiveInfinity : RequestViewport.MaxHeight;
+        Interaction.MaxHeight = RequestViewport.MaxHeight < 270 && !InteractionCard.Classes.Contains("question")
+            ? double.PositiveInfinity : RequestViewport.MaxHeight;
     }
 
     internal void SetDensity(bool split, bool compact)

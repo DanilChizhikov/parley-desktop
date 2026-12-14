@@ -850,4 +850,11 @@
   <data name="ModeHintDontAsk" xml:space="preserve"><value>Deny actions that require approval.</value></data>
   <data name="ModeHintAuto" xml:space="preserve"><value>Claude Code decides when to ask.</value></data>
   <data name="ModeHintBypassPermissions" xml:space="preserve"><value>Skip approvals in a verified worktree.</value></data>
+  <data name="QuestionNeeded" xml:space="preserve"><value>Needs your input</value></data>
+  <data name="QuestionPrevious" xml:space="preserve"><value>Previous question</value></data>
+  <data name="QuestionNext" xml:space="preserve"><value>Next</value></data>
+  <data name="QuestionOther" xml:space="preserve"><value>Other</value></data>
+  <data name="QuestionCount" xml:space="preserve"><value>{0} of {1}</value></data>
+  <data name="QuestionSkip" xml:space="preserve"><value>Skip</value></data>
+  <data name="QuestionSubmit" xml:space="preserve"><value>Submit</value></data>
 </root>
