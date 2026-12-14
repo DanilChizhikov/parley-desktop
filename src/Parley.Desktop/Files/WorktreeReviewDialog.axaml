@@ -1,0 +1,37 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="using:Parley.Desktop.Appearance"
+        x:Class="Parley.Desktop.Files.WorktreeReviewDialog"
+        HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+  <Grid RowDefinitions="Auto,*,Auto">
+    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" Margin="20,18,12,12">
+      <Border Classes="dialog-icon" Width="34" Height="34" CornerRadius="10">
+        <ui:LineIcon Data="{x:Static ui:IconGeometry.GitMerge}" Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center" />
+      </Border>
+      <TextBlock Grid.Column="1" x:Name="TargetText" Classes="heading" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+      <Button Grid.Column="2" x:Name="DismissButton" Classes="quiet icon">
+        <ui:LineIcon Data="{x:Static ui:IconGeometry.Close}" />
+      </Button>
+    </Grid>
+    <Grid Grid.Row="1" ColumnDefinitions="240,*" ColumnSpacing="12" Margin="20,4,20,16">
+      <Border Classes="inset" Padding="4">
+        <ListBox x:Name="ChangesList" />
+      </Border>
+      <Grid Grid.Column="1">
+        <ContentControl x:Name="DiffHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+        <TextBox x:Name="PatchText" FontFamily="{StaticResource ParleyMono}" IsReadOnly="True"
+               FontSize="{StaticResource ParleyTextSmall}" Padding="10,8"
+               AcceptsReturn="True" ScrollViewer.HorizontalScrollBarVisibility="Auto"
+               ScrollViewer.VerticalScrollBarVisibility="Auto" />
+    </Grid>
+    </Grid>
+    <Border Grid.Row="2" Classes="dialog-footer">
+      <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
+        <TextBlock x:Name="ReviewHint" TextWrapping="Wrap" Classes="caption" VerticalAlignment="Center" />
+        <CheckBox Grid.Column="1" x:Name="RawPatch" IsVisible="False" />
+        <Button Grid.Column="2" x:Name="CloseButton" Classes="quiet" />
+        <Button Grid.Column="3" x:Name="MergeButton" Classes="primary" />
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

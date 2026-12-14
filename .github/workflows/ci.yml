@@ -9,30 +9,38 @@ permissions:
   contents: read
 
 jobs:
-  build-and-test:
+  desktop-tests:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6.0.3
-      - name: Check for Desktop solution
-        id: solution
-        run: |
-          if [[ -f Parley.slnx ]]; then
-            echo "present=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "Desktop build and tests are pending until Parley.slnx is added." >> "$GITHUB_STEP_SUMMARY"
-          fi
-      - uses: actions/setup-dotnet@v4
-        if: steps.solution.outputs.present == 'true'
         with:
-          dotnet-version: '10.0.x'
-      - name: Build
-        if: steps.solution.outputs.present == 'true'
-        run: dotnet build Parley.slnx --configuration Release
-      - name: Test
-        if: steps.solution.outputs.present == 'true'
-        run: dotnet test Parley.slnx --configuration Release --no-build
+          persist-credentials: false
+      - uses: ./.github/actions/setup-desktop-dotnet
+      - name: Test Desktop
+        run: dotnet test Parley.slnx --configuration Release
+
+  release-validation:
+    if: >-
+      github.event_name == 'pull_request' && github.base_ref == 'master' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (startsWith(github.head_ref, 'release/') || startsWith(github.head_ref, 'hotfix/'))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6.0.3
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: bash .github/release-tools/check-inputs.sh
+      - run: node .github/release-tools/version.cjs validate "$HEAD_REF"
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+
+  issue-status:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6.0.3
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - name: Test issue status workflow
-        run: node --test tests/workflow/issue-status.test.cjs
+      - name: Test workflows
+        run: node --test tests/workflow/*.test.cjs

@@ -1,0 +1,12 @@
+<Project>
+  <PropertyGroup>
+    <Version>0.6.0</Version>
+    <ShouldUnsetParentConfigurationAndPlatform>false</ShouldUnsetParentConfigurationAndPlatform>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(ParleyCoreProject)' == ''">
+    <Reference Include="Parley.Core">
+      <HintPath>$(MSBuildThisFileDirectory)lib/Parley.Core.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+  </ItemGroup>
+</Project>

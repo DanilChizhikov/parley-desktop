@@ -19,8 +19,14 @@ fi
 
 actual_size=$(wc -c < "packages/$package" | tr -d '[:space:]')
 expected_size=$(jq -er '.Assets[0].Size' "$feed")
-if [[ "$actual_size" != "$expected_size" ]]; then
-  echo "::error::The package size does not match the feed for $CHANNEL."
+expected_hash=$(jq -er '.Assets[0].SHA256 | select(test("^[A-Fa-f0-9]{64}$")) | ascii_downcase' "$feed")
+if command -v sha256sum >/dev/null 2>&1; then
+  hash=$(sha256sum < "packages/$package")
+else
+  hash=$(shasum -a 256 < "packages/$package")
+fi
+if [[ "$actual_size" != "$expected_size" || "${hash%% *}" != "$expected_hash" ]]; then
+  echo "::error::The package size or SHA-256 does not match the feed for $CHANNEL."
   exit 1
 fi
 

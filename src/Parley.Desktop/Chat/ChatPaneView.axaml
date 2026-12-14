@@ -1,0 +1,155 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="using:Parley.Desktop.Appearance"
+             x:Class="Parley.Desktop.Chat.ChatPaneView">
+  <Grid RowDefinitions="Auto,*,Auto,Auto">
+  <StackPanel x:Name="ChatBanners" x:FieldModifier="internal" Spacing="6">
+    <Border x:Name="WorktreeBar" x:FieldModifier="internal" Classes="strip-bar">
+      <Grid x:Name="WorktreeStrip" ColumnDefinitions="Auto,*,*,Auto,Auto" ColumnSpacing="8">
+        <ui:LineIcon x:Name="WorktreeIcon" x:FieldModifier="internal" Data="{x:Static ui:IconGeometry.GitBranch}" Classes="muted" Width="14" Height="14" />
+        <TextBlock Grid.Column="1" x:Name="WorktreeStatus" x:FieldModifier="internal" Classes="path" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        <TextBlock Grid.Column="2" x:Name="WorktreePath" x:FieldModifier="internal" Classes="path" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        <StackPanel Grid.Column="3" x:Name="AutoMergeOptions" x:FieldModifier="internal" Orientation="Horizontal" Spacing="4">
+          <TextBlock x:Name="AutoMergeLabel" x:FieldModifier="internal" Classes="caption" VerticalAlignment="Center" />
+          <ComboBox x:Name="AutoMergePicker" x:FieldModifier="internal" MinWidth="120" Classes="quiet composer-picker" />
+        </StackPanel>
+        <StackPanel Grid.Column="4" x:Name="WorktreeActions" x:FieldModifier="internal" Orientation="Horizontal" Spacing="0">
+          <Button x:Name="ReviewWorktreeButton" x:FieldModifier="internal" Classes="quiet icon compact subtle">
+            <Grid Width="23" Height="23">
+              <ui:LineIcon Data="{x:Static ui:IconGeometry.GitCompare}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              <Border x:Name="ReviewChangeBadge" x:FieldModifier="internal" Classes="activity-count-frame" IsVisible="False">
+                <TextBlock x:Name="ReviewChangeCount" x:FieldModifier="internal" />
+              </Border>
+            </Grid>
+          </Button>
+          <Button x:Name="OpenWorktreeButton" x:FieldModifier="internal" Classes="quiet icon compact subtle">
+            <ui:LineIcon Data="{x:Static ui:IconGeometry.External}" />
+          </Button>
+          <Button x:Name="RemoveWorktreeButton" x:FieldModifier="internal" Classes="quiet icon compact danger">
+            <ui:LineIcon Data="{x:Static ui:IconGeometry.Trash}" />
+          </Button>
+        </StackPanel>
+      </Grid>
+    </Border>
+    <StackPanel x:Name="ChatBannerHost" x:FieldModifier="internal" Spacing="6" MaxWidth="{StaticResource ParleyChatWidth}" />
+    <Button x:Name="DelegationBarButton" x:FieldModifier="internal" Classes="quiet navigation strip-button" IsVisible="False"
+            MaxWidth="{StaticResource ParleyChatWidth}">
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+        <ui:LineIcon Data="{x:Static ui:IconGeometry.Network}" Classes="plan" Width="14" Height="14" />
+        <TextBlock Grid.Column="1" x:Name="DelegationBarLabel" x:FieldModifier="internal" Classes="small" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        <ui:LineIcon Grid.Column="2" Data="{x:Static ui:IconGeometry.ChevronRight}" Classes="muted" Width="14" Height="14" />
+      </Grid>
+    </Button>
+  </StackPanel>
+  <Grid Grid.Row="1">
+    <ScrollViewer x:Name="TranscriptScroll" x:FieldModifier="internal" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+      <StackPanel x:Name="Messages" x:FieldModifier="internal" Spacing="16" MaxWidth="{StaticResource ParleyChatWidth}" Margin="24,18,24,24" />
+    </ScrollViewer>
+    <ScrollViewer x:Name="ChatLanding" x:FieldModifier="internal" IsVisible="False" HorizontalScrollBarVisibility="Disabled"
+                  VerticalScrollBarVisibility="Auto" HorizontalAlignment="Center" VerticalAlignment="Center">
+      <StackPanel Spacing="12" Margin="12" MaxWidth="420">
+        <Border Classes="empty-icon" HorizontalAlignment="Center">
+          <ui:LineIcon Data="{x:Static ui:IconGeometry.MessageSquareText}" Width="22" Height="22" Classes="muted" />
+        </Border>
+        <TextBlock x:Name="LandingTitle" Classes="heading" TextWrapping="Wrap" TextAlignment="Center" />
+        <StackPanel x:Name="LandingTips" Spacing="6" HorizontalAlignment="Center" />
+      </StackPanel>
+    </ScrollViewer>
+    <Button x:Name="JumpToLatestButton" x:FieldModifier="internal" Classes="icon transcript-jump" IsVisible="False"
+            HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,10">
+      <ui:LineIcon Data="{x:Static ui:IconGeometry.ArrowDown}" />
+    </Button>
+  </Grid>
+  <Border Grid.Row="2" x:Name="InteractionCard" x:FieldModifier="internal" Classes="interaction-card" IsVisible="False"
+          MaxWidth="{StaticResource ParleyChatWidth}" Margin="24,0,24,8">
+    <ScrollViewer x:Name="RequestViewport" MaxHeight="440" HorizontalScrollBarVisibility="Disabled">
+      <Grid x:Name="Interaction" x:FieldModifier="internal" MaxHeight="440" />
+    </ScrollViewer>
+  </Border>
+  <Border Grid.Row="2" x:Name="ComposerSuggestionsPanel" x:FieldModifier="internal" Classes="popover" MaxWidth="{StaticResource ParleyChatWidth}"
+          IsVisible="False" Margin="16,0,16,6" Padding="6">
+    <ScrollViewer MaxHeight="280">
+      <StackPanel x:Name="ComposerSuggestions" x:FieldModifier="internal" Spacing="1" />
+    </ScrollViewer>
+  </Border>
+  <Border Grid.Row="3" x:Name="ComposerCard" x:FieldModifier="internal" Classes="composer" MaxWidth="{StaticResource ParleyChatWidth}"
+          Margin="24,0,24,14" Padding="8">
+    <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="6">
+      <WrapPanel x:Name="AttachmentList" x:FieldModifier="internal" ItemSpacing="6" LineSpacing="6" IsVisible="False" Margin="4,2,4,0" />
+      <Border Grid.Row="1" x:Name="PreparedContextBar" x:FieldModifier="internal" Classes="callout info" Padding="10,4,4,4" IsVisible="False">
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+          <ui:LineIcon Data="{x:Static ui:IconGeometry.Layers}" Classes="info" Width="14" Height="14" />
+          <TextBlock Grid.Column="1" x:Name="PreparedContextLabel" x:FieldModifier="internal" Classes="small" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+          <Button Grid.Column="2" x:Name="RemovePreparedContext" x:FieldModifier="internal" Classes="quiet icon compact subtle">
+            <ui:LineIcon Data="{x:Static ui:IconGeometry.Close}" />
+          </Button>
+        </Grid>
+      </Border>
+      <Grid Grid.Row="3" x:Name="WorktreePreview" x:FieldModifier="internal" ColumnDefinitions="Auto,*" ColumnSpacing="6"
+            Margin="6,2,6,0" IsVisible="False">
+        <ui:LineIcon Data="{x:Static ui:IconGeometry.GitBranch}" Classes="muted" Width="14" Height="14" />
+        <TextBlock x:Name="WorktreeSource" x:FieldModifier="internal" Grid.Column="1" Classes="muted small"
+                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+      </Grid>
+      <TextBox x:Name="PromptInput" x:FieldModifier="internal" AcceptsReturn="True" TextWrapping="Wrap"
+               Grid.Row="4" Classes="composer-input" MinHeight="44" MaxHeight="220" Padding="6,4" />
+      <Grid x:Name="ManualModelPanel" x:FieldModifier="internal" Grid.Row="2" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="2" IsVisible="False">
+        <TextBox x:Name="ManualModelInput" x:FieldModifier="internal" Classes="compact" />
+        <Button Grid.Column="1" x:Name="SaveManualModelButton" x:FieldModifier="internal" Classes="quiet icon">
+          <ui:LineIcon Data="{x:Static ui:IconGeometry.Check}" />
+        </Button>
+        <Button Grid.Column="2" x:Name="CloseManualModelButton" x:FieldModifier="internal" Classes="quiet icon subtle">
+          <ui:LineIcon Data="{x:Static ui:IconGeometry.Close}" />
+        </Button>
+      </Grid>
+      <Grid Grid.Row="5" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="2">
+        <WrapPanel x:Name="ComposerPickers" ItemSpacing="2" LineSpacing="4" VerticalAlignment="Center">
+          <Button x:Name="AttachButton" x:FieldModifier="internal" Classes="quiet icon subtle">
+            <ui:LineIcon Data="{x:Static ui:IconGeometry.Attach}" />
+          </Button>
+          <ComboBox x:Name="ProviderPicker" x:FieldModifier="internal" Classes="quiet composer-picker" MaxWidth="140" />
+          <ComboBox x:Name="ModelPicker" x:FieldModifier="internal" Classes="quiet composer-picker" MaxWidth="126" />
+          <ComboBox x:Name="EffortPicker" x:FieldModifier="internal" Classes="quiet composer-picker" MaxWidth="116" />
+          <ComboBox x:Name="ModePicker" x:FieldModifier="internal" Classes="quiet composer-picker mode-picker" MaxWidth="116" />
+          <CheckBox x:Name="UseWorktree" x:FieldModifier="internal" IsVisible="False" VerticalAlignment="Center"
+                    VerticalContentAlignment="Center" Margin="4,0" MinHeight="28" FontSize="12" FontWeight="Medium" />
+        </WrapPanel>
+        <StackPanel x:Name="ComposerCommands" Grid.Column="1" Orientation="Horizontal" Spacing="2"
+                    HorizontalAlignment="Right" VerticalAlignment="Bottom">
+        <Button x:Name="UsageStatusButton" x:FieldModifier="internal" Classes="quiet icon subtle" VerticalAlignment="Bottom">
+          <Grid>
+            <ui:LineIcon x:Name="UsageStatusIcon" x:FieldModifier="internal" Data="{x:Static ui:IconGeometry.Gauge}" />
+            <ui:UsageLimitRing x:Name="UsageLimits" x:FieldModifier="internal" IsVisible="False" />
+          </Grid>
+        </Button>
+        <Button x:Name="ComposerOptionsButton" x:FieldModifier="internal" Classes="quiet icon subtle" VerticalAlignment="Bottom">
+          <ui:LineIcon Data="{x:Static ui:IconGeometry.More}" />
+          <Button.Flyout>
+            <MenuFlyout>
+              <MenuItem x:Name="RefreshModelsItem" x:FieldModifier="internal" />
+              <MenuItem x:Name="ManualModelItem" x:FieldModifier="internal" />
+              <MenuItem x:Name="ComposerSettingsItem" x:FieldModifier="internal" />
+            </MenuFlyout>
+          </Button.Flyout>
+        </Button>
+        <Button x:Name="CancelTurnButton" x:FieldModifier="internal" Classes="quiet compact subtle" VerticalAlignment="Bottom">
+          <StackPanel Orientation="Horizontal" Spacing="4">
+            <ui:LineIcon Data="{x:Static ui:IconGeometry.Stop}" Width="12" Height="12" />
+            <TextBlock x:Name="CancelTurnLabel" x:FieldModifier="internal" Classes="small" />
+          </StackPanel>
+        </Button>
+        <Button x:Name="ForceStopButton" x:FieldModifier="internal" Classes="quiet compact danger" VerticalAlignment="Bottom">
+          <TextBlock x:Name="ForceStopLabel" x:FieldModifier="internal" Classes="small danger" />
+        </Button>
+        <Button x:Name="SendButton" x:FieldModifier="internal" Classes="primary icon round" VerticalAlignment="Bottom" Margin="4,0,0,0">
+          <ui:LineIcon x:Name="SendIcon" x:FieldModifier="internal" Data="{x:Static ui:IconGeometry.Send}" StrokeWidth="2.25" />
+        </Button>
+        </StackPanel>
+      </Grid>
+    </Grid>
+  </Border>
+  <Grid Grid.Row="3" x:Name="UsageStatusBar" x:FieldModifier="internal" IsVisible="False">
+    <TextBlock x:Name="ContextStatusLabel" x:FieldModifier="internal" IsVisible="False" />
+  </Grid>
+</Grid>
+</UserControl>
