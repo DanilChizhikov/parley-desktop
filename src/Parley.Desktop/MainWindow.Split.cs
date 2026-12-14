@@ -162,6 +162,7 @@ public sealed partial class MainWindow
             pane.Pane.ModelPicker.ItemTemplate = ModelPicker.ItemTemplate;
             pane.Pane.EffortPicker.ItemTemplate = EffortPicker.ItemTemplate;
             pane.Pane.ModePicker.ItemTemplate = ModePicker.ItemTemplate;
+            BindDraftWorktree(pane.Pane, () => chat);
             BindComposerDrop(pane.Pane, files => AttachToSplitPaneAsync(chat, files));
             pane.FocusRequested += () => RunAsync(() => FocusSplitPaneAsync(chat, send: false));
             pane.SendRequested += () => RunAsync(() => FocusSplitPaneAsync(chat, send: true));

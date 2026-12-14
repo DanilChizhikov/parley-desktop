@@ -42,10 +42,6 @@ internal sealed partial class PreferencesEditor : UserControl
         RegisterThemeOption(LightOption, LightLabel, DesktopTheme.Light);
         RegisterThemeOption(DarkOption, DarkLabel, DesktopTheme.Dark);
         RegisterThemeOption(DraculaOption, DraculaLabel, DesktopTheme.Dracula);
-        WorktreesLabel.Text = UiText.Get("CreateWorktrees");
-        WorktreesHint.Text = UiText.Get("CreateWorktreesHint");
-        AutomationProperties.SetName(WorktreesOption, WorktreesLabel.Text);
-        WorktreesOption.IsChecked = preferences.UseWorktrees;
         AutoMergeLabel.Text = UiText.Get("AutoMergePreference");
         AutoMergeHint.Text = UiText.Get("AutoMergePreferenceHint");
         AutomationProperties.SetName(AutoMergeOption, AutoMergeLabel.Text);
@@ -94,7 +90,6 @@ internal sealed partial class PreferencesEditor : UserControl
             ShowReasoning = ShowReasoningOption.IsChecked == true,
             GroupReadAndSearch = GroupReadOption.IsChecked == true,
             DefaultPermission = DefaultModes[Math.Max(0, DefaultPermissionPicker.SelectedIndex)],
-            UseWorktrees = WorktreesOption.IsChecked == true,
             AutoMerge = AutoMergeOption.IsChecked == true,
             OpenSignInLinks = OpenSignInLinksOption.IsChecked == true,
             MaxDelegationHops = (int)(MaxHopsInput.Value ?? 4)

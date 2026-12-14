@@ -162,7 +162,7 @@ public sealed partial class MainWindow
             {
                 var settings = state.Preferences with
                 {
-                    AutoMerge = preferences.AutoMerge, UseWorktrees = preferences.UseWorktrees,
+                    AutoMerge = preferences.AutoMerge,
                     DefaultPermission = preferences.DefaultPermission, MaxDelegationHops = preferences.MaxDelegationHops
                 };
                 var updated = state with { Preferences = settings };

@@ -18,7 +18,7 @@ public sealed class ChatHistoryTests
         var locks = new OperatingSystemSessionFileLocks();
         var profile = new BackendProfile(BackendKind.OpenAi);
         var persistence = new ChatPersistence(directory.Path, locks);
-        var saved = await persistence.CreateAsync(profile, token, (null, true, true));
+        var saved = await persistence.CreateAsync(profile, token, (null, false, true));
         var fileStore = new FileSessionStore(directory.Path, DesktopFileSystem.Instance);
         var record = new SessionRecord("notice", Guid.NewGuid()) { Code = "desktop_reasoning", Text = "Saved history" };
         await fileStore.AppendAsync(saved.Id, record, token);

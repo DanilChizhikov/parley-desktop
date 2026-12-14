@@ -74,7 +74,7 @@
   </Border>
   <Border Grid.Row="3" x:Name="ComposerCard" x:FieldModifier="internal" Classes="composer" MaxWidth="{StaticResource ParleyChatWidth}"
           Margin="24,0,24,14" Padding="8">
-    <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="6">
+    <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="6">
       <WrapPanel x:Name="AttachmentList" x:FieldModifier="internal" ItemSpacing="6" LineSpacing="6" IsVisible="False" Margin="4,2,4,0" />
       <Border Grid.Row="1" x:Name="PreparedContextBar" x:FieldModifier="internal" Classes="callout info" Padding="10,4,4,4" IsVisible="False">
         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
@@ -85,8 +85,14 @@
           </Button>
         </Grid>
       </Border>
+      <Grid Grid.Row="3" x:Name="WorktreePreview" x:FieldModifier="internal" ColumnDefinitions="Auto,*" ColumnSpacing="6"
+            Margin="6,2,6,0" IsVisible="False">
+        <ui:LineIcon Data="{x:Static ui:IconGeometry.GitBranch}" Classes="muted" Width="14" Height="14" />
+        <TextBlock x:Name="WorktreeSource" x:FieldModifier="internal" Grid.Column="1" Classes="muted small"
+                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+      </Grid>
       <TextBox x:Name="PromptInput" x:FieldModifier="internal" AcceptsReturn="True" TextWrapping="Wrap"
-               Grid.Row="3" Classes="composer-input" MinHeight="44" MaxHeight="220" Padding="6,4" />
+               Grid.Row="4" Classes="composer-input" MinHeight="44" MaxHeight="220" Padding="6,4" />
       <Grid x:Name="ManualModelPanel" x:FieldModifier="internal" Grid.Row="2" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="2" IsVisible="False">
         <TextBox x:Name="ManualModelInput" x:FieldModifier="internal" Classes="compact" />
         <Button Grid.Column="1" x:Name="SaveManualModelButton" x:FieldModifier="internal" Classes="quiet icon">
@@ -96,7 +102,7 @@
           <ui:LineIcon Data="{x:Static ui:IconGeometry.Close}" />
         </Button>
       </Grid>
-      <Grid Grid.Row="4" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="2">
+      <Grid Grid.Row="5" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="2">
         <WrapPanel x:Name="ComposerPickers" ItemSpacing="2" LineSpacing="4" VerticalAlignment="Center">
           <Button x:Name="AttachButton" x:FieldModifier="internal" Classes="quiet icon subtle">
             <ui:LineIcon Data="{x:Static ui:IconGeometry.Attach}" />
@@ -105,6 +111,8 @@
           <ComboBox x:Name="ModelPicker" x:FieldModifier="internal" Classes="quiet composer-picker" MaxWidth="126" />
           <ComboBox x:Name="EffortPicker" x:FieldModifier="internal" Classes="quiet composer-picker" MaxWidth="116" />
           <ComboBox x:Name="ModePicker" x:FieldModifier="internal" Classes="quiet composer-picker mode-picker" MaxWidth="116" />
+          <CheckBox x:Name="UseWorktree" x:FieldModifier="internal" IsVisible="False" VerticalAlignment="Center"
+                    VerticalContentAlignment="Center" Margin="4,0" MinHeight="28" FontSize="12" FontWeight="Medium" />
         </WrapPanel>
         <StackPanel x:Name="ComposerCommands" Grid.Column="1" Orientation="Horizontal" Spacing="2"
                     HorizontalAlignment="Right" VerticalAlignment="Bottom">

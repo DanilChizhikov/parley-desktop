@@ -411,8 +411,20 @@ public sealed partial class MainWindow : Window
         }
 
         var mode = _workspace.Preferences.DefaultPermission;
-        var draft = (profile, mode, string.Empty);
-        await OpenDraftAsync(project, draft, role);
+        var configuration = await _configurations.LoadAsync(project.Root, _lifetime.Token);
+        var options = DefaultOptions(configuration);
+        var saved = new SavedSession(Guid.NewGuid(), profile, DateTimeOffset.UtcNow)
+        {
+            DraftWorktree = false, Mode = mode, Options = options, Role = role?.Name, RolePreset = role,
+            Title = role is null ? null : RoleLabel(role)
+        };
+        await UpdateProjectAsync(project.Root, current => current with
+        {
+            Sessions = [.. current.Sessions, saved], SelectedSession = saved.Id
+        });
+        PreservePaneSelection(project.SelectedSession, saved.Id);
+        RestoreSelectedChat(configuration);
+        await _selectionLoad;
         ProjectPane.SelectedItem = ChatTab;
         Dispatcher.UIThread.Post(() => PromptInput.Focus());
         _ = EnsureComposerDataAsync();
@@ -509,14 +521,21 @@ public sealed partial class MainWindow : Window
         var (root, saved, configuration) = selection;
         configuration ??= await _configurations.LoadAsync(root, token);
         var persistence = new ChatPersistence(root, _locks, _worktrees);
-        var access = await persistence.AcquireAsync(saved, token);
+        var access = saved.DraftWorktree.HasValue ? null : await persistence.AcquireAsync(saved, token);
         var context = (root, saved, persistence);
         var runtime = ((Func<BackendProfile, IAgentBackend>)_backend.Create, _configurations, configuration);
         var chat = new ProjectChat(context, access, runtime);
         try
         {
-            await chat.RefreshWorktreeAsync(token);
-            await chat.RefreshHistoryAsync(token);
+            if (chat.IsDraft)
+            {
+                chat.DraftBase = await ReadDraftBaseAsync(root, token);
+            }
+            else
+            {
+                await chat.RefreshWorktreeAsync(token);
+                await chat.RefreshHistoryAsync(token);
+            }
             chat.Persist = (saved, cancellation) => PersistChatAsync(root, saved, cancellation);
             chat.PersistAutoSkillConsumption = (delivered, cancellation) => PersistAutoSkillConsumptionAsync(chat, delivered, cancellation);
             chat.PersistApprovedMode = mode => SaveApprovedModeAsync(chat, mode);
@@ -948,7 +967,12 @@ public sealed partial class MainWindow : Window
 
         var mode = ComposerMode;
         var draft = preview is null ? text : PromptInput.Text ?? string.Empty;
-        var chat = Chat ?? await OpenDraftAsync(project, (profile, mode, draft));
+        var chat = Chat;
+        if (chat is null || chat.IsDraft)
+        {
+            var pending = chat?.Session;
+            chat = await OpenDraftCoreAsync(project, (profile, mode, draft), (pending?.RolePreset, null, pending));
+        }
         if (scope != ComposerScope && _attachments.Remove(scope, out var draftAttachments))
         {
             _attachments[ComposerScope] = draftAttachments;
@@ -1237,7 +1261,6 @@ public sealed partial class MainWindow : Window
             ActiveChatPane.ChatLanding.IsVisible = chat is { Transcript.Lines.Count: 0, IsRunning: false };
             ProjectPane.IsVisible = project is not null && !AgentGraphHost.IsVisible;
             ChatPane.IsVisible = chat is not null && !IsOpeningChat;
-            WorktreeBar.IsVisible = chat is not null;
             var fileRoot = chat is { HasWorktree: true, WorktreeAvailable: false } ? null
                 : chat?.WorkingDirectory ?? project?.Root;
             var previewUnavailable = _previewDirectory is not null && StartFile == "unavailable" &&
@@ -1307,6 +1330,8 @@ public sealed partial class MainWindow : Window
     private void UpdateChatControls(ChatPaneView pane, ProjectChat chat)
     {
         var editable = !_busyVisible && chat.CanSend && !chat.IsRunning;
+        pane.WorktreeBar.IsVisible = !chat.IsDraft;
+        RenderDraftWorktree(pane, chat);
         var unavailable = chat.HasWorktree && !chat.WorktreeAvailable;
         pane.WorktreeBar.Classes.Set("unavailable", unavailable);
         pane.WorktreeIcon.Data = unavailable ? IconGeometry.CircleAlert : chat.HasWorktree ? IconGeometry.GitBranch : IconGeometry.Folder;

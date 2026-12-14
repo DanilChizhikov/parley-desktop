@@ -69,6 +69,12 @@ public sealed partial class MainWindow
 
         ProjectPane.SelectedItem = ChatTab;
         ShowWorkspaceScreen();
+        if (scenario == PreviewScenario.Empty && StartDialog != "review" && StartDetails != ChatDetailsSection.Changes)
+        {
+            await NewSessionAsync();
+            return;
+        }
+
         var preset = scenario == PreviewScenario.Delegation ? RolePresetCatalog.BuiltIn("orchestrator") : null;
         var role = preset is null ? null : preset with { HandoffMode = RoleHandoffMode.AskApproval };
         var defaultProfile = scenario == PreviewScenario.Showcase
@@ -79,7 +85,7 @@ public sealed partial class MainWindow
         var branch = matches ? $"parley/{label}-{++_previewScenarioCount}" : $"parley/{label}";
         var start = _previewRepositoryReady && ChatPersistence.CanUseWorktree(profile.Kind) ? new WorktreeStart("main", branch) : null;
         var draft = (profile, _workspace.Preferences.DefaultPermission, string.Empty);
-        var target = await OpenDraftCoreAsync(project, draft, (role, start));
+        var target = await OpenDraftCoreAsync(project, draft, (role, start, null));
         var name = UiText.Get(scenario == PreviewScenario.Showcase ? "PreviewShowcaseChatTitle" : "Preview" + scenario);
         await UpdateProjectAsync(target.Root, value =>
         {

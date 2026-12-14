@@ -289,7 +289,7 @@ public sealed class WorktreeMergeTests
             await CommitAsync(Main);
             var persistence = new ChatPersistence(Main, _locks, _worktrees);
             var profile = new BackendProfile(BackendKind.Codex);
-            var saved = await persistence.CreateAsync(profile, Token);
+            var saved = await persistence.CreateAsync(profile, Token, (null, true, false));
             Session = (saved.Id, GitWorktrees.WorktreeFolder(Main, saved.Id));
             Assert.AreEqual(string.Empty, await GitAsync(Main, "status", "--porcelain"));
         }

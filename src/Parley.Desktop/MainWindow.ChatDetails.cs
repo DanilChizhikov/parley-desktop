@@ -943,7 +943,7 @@ public sealed partial class MainWindow
         }
 
         var persistence = new ChatPersistence(project.Root, _locks, _worktrees);
-        var isolation = (source.Configuration.Skills, !_workspace.Preferences.UseWorktrees, true);
+        var isolation = (source.Configuration.Skills, UseWorktree: false, ScopedLease: true);
         var saved = await persistence.CreateAsync(profile, _lifetime.Token, isolation);
         var title = duplicate ? UiText.Get("DuplicateChat") : preset is null ? null : RoleLabel(preset);
         saved = saved with
