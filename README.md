@@ -92,7 +92,7 @@ Edit text in **Files** and save with **Save** or **Ctrl/Command+S**. If the file
 
 Install the .NET 10 SDK and use Bash (Git Bash on Windows). The repository includes `lib/Parley.Core.dll`. Local builds, CI and release packaging use this assembly by default. To work on Core locally, set `ParleyCoreProject` to the absolute path of `Parley.Core.csproj`. Unset it to return to the bundled assembly.
 
-The bundled .NET Standard 2.1 assembly comes from `Parley.Core.0.6.0.nupkg` (SHA-256 `8fa8c88be69d49eebf9c18ea9daa043a900b2579635bf55200d970a2ba6f68b7`). When updating Core, use the same release assembly in both clients and refresh their checksums. [Parley Core 0.6.0](https://github.com/DanilChizhikov/parley-core/releases/tag/0.6.0)
+The bundled .NET Standard 2.1 assembly is a Release build of `parley-core` commit `6d3d1fc` (DLL SHA-256 `48e7e072fde8c939df850b230862a7a5d286479e3ba448c4f217e4c7d551fabf`). When updating Core, use the same release assembly in both clients and refresh their checksums.
 
 ```sh
 ./scripts/build.sh

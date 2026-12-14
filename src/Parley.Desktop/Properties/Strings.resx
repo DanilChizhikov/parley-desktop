@@ -844,4 +844,10 @@
   <data name="UpdatePreferencesHint" xml:space="preserve"><value>Update preferences apply after restarting Parley.</value></data>
   <data name="CheckUpdates" xml:space="preserve"><value>Check now</value></data>
   <data name="PreviewChatHint" xml:space="preserve"><value>Opens a sandbox window with an example project and scripted scenarios: approvals, questions, sign-in recovery and cancellation.</value></data>
+  <data name="ModeHintManual" xml:space="preserve"><value>Read files and ask before edits or commands.</value></data>
+  <data name="ModeHintAcceptEdits" xml:space="preserve"><value>Read and edit files, ask before commands.</value></data>
+  <data name="ModeHintPlan" xml:space="preserve"><value>Explore, ask questions and propose a plan without editing.</value></data>
+  <data name="ModeHintDontAsk" xml:space="preserve"><value>Deny actions that require approval.</value></data>
+  <data name="ModeHintAuto" xml:space="preserve"><value>Claude Code decides when to ask.</value></data>
+  <data name="ModeHintBypassPermissions" xml:space="preserve"><value>Skip approvals in a verified worktree.</value></data>
 </root>
