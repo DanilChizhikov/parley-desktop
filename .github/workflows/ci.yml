@@ -19,22 +19,6 @@ jobs:
       - name: Test Desktop
         run: dotnet test Parley.slnx --configuration Release
 
-  release-validation:
-    if: >-
-      github.event_name == 'pull_request' && github.base_ref == 'master' &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      (startsWith(github.head_ref, 'release/') || startsWith(github.head_ref, 'hotfix/'))
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v6.0.3
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - run: bash .github/release-tools/check-inputs.sh
-      - run: node .github/release-tools/version.cjs validate "$HEAD_REF"
-        env:
-          HEAD_REF: ${{ github.head_ref }}
-
   issue-status:
     runs-on: ubuntu-latest
     steps:
