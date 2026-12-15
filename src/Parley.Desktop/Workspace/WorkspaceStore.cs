@@ -19,6 +19,19 @@ internal sealed class WorkspaceStore(string directory, ISessionFileLocks locks)
     {
         try
         {
+            using var gate = await AcquireAsync(token);
+            return await ReadStateAsync(token);
+        }
+        catch (DirectoryNotFoundException)
+        {
+            return NewWorkspace();
+        }
+    }
+
+    private async Task<WorkspaceState> ReadStateAsync(CancellationToken token)
+    {
+        try
+        {
             await using var input = new FileStream(_path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete,
                 4096, useAsync: true);
             return await JsonSerializer.DeserializeAsync<WorkspaceState>(input, Options, token)
@@ -40,7 +53,7 @@ internal sealed class WorkspaceStore(string directory, ISessionFileLocks locks)
     {
         Directory.CreateDirectory(directory);
         using var gate = await AcquireAsync(token);
-        var current = await ReadAsync(token);
+        var current = await ReadStateAsync(token);
         var changed = update(current);
         var temporary = _path + "." + Guid.NewGuid().ToString("N");
         try
