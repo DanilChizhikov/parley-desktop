@@ -10,6 +10,30 @@ namespace Parley.Desktop.Tests;
 public sealed class WorkspaceTests
 {
     [TestMethod]
+    public async Task ReadDuringUpdateWaitsForCommittedPreferences()
+    {
+        using var temp = new TemporaryDirectory();
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var locks = new OperatingSystemSessionFileLocks();
+        var writer = new WorkspaceStore(temp.Path, locks);
+        var reader = new WorkspaceStore(temp.Path, locks);
+        var token = deadline.Token;
+        await writer.UpdateAsync(state => state, token);
+
+        Task<WorkspaceState>? pendingRead = null;
+        const double width = 380;
+        await writer.UpdateAsync(state =>
+        {
+            pendingRead = reader.ReadAsync(token);
+            return state with { Preferences = state.Preferences with { SidePanelWidth = width } };
+        }, token);
+
+        Assert.IsNotNull(pendingRead);
+        var restored = await pendingRead;
+        Assert.AreEqual(width, restored.Preferences.SidePanelWidth);
+    }
+
+    [TestMethod]
     public async Task IndependentWindowsDoNotOverwriteEachOthersProjects()
     {
         using var temp = new TemporaryDirectory();
