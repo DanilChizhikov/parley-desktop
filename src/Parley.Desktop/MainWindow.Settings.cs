@@ -25,12 +25,19 @@ public sealed partial class MainWindow
 
     private Action? _closeSettingsContent;
     private SettingsCategory _settingsCategory;
+    private Button? _settingsRestartUpdate;
     private Task _appearanceSave = Task.CompletedTask;
 
     private void BindSettings()
     {
         SettingsSearch.PlaceholderText = UiText.Get("SearchSettings");
         SettingsSearch.TextChanged += (_, _) => RenderSettingsNavigation();
+        SettingsCard.SizeChanged += (_, args) =>
+        {
+            var inset = args.NewSize.Width <= 520 ? 16 : 32;
+            SettingsPage.Padding = new Thickness(inset, 28, inset, 48);
+            ProviderFooter.Padding = new Thickness(inset, 0, inset, 6);
+        };
         LineIcon.Label(CloseSettingsButton, UiText.Get("BackToWorkspace"));
         CloseSettingsButton.Click += (_, _) => CloseSettings();
     }
@@ -49,17 +56,17 @@ public sealed partial class MainWindow
             {
                 continue;
             }
-            var heading = Typography.Text(UiText.Get(group.Group).ToUpperInvariant(), "section-label");
-            heading.Margin = new Thickness(8, 12, 0, 4);
+            var heading = Typography.Text(UiText.Get(group.Group).ToUpperInvariant(), "settings-group");
             controls.Add(heading);
             for (var item = 0; item < matching.Length; item++)
             {
                 var category = matching[item];
-                var label = Typography.Text(UiText.Get("Settings" + category), "label");
-                var icon = new LineIcon { Width = 15, Height = 15, Data = SettingsIcon(category) };
+                var label = Typography.Text(UiText.Get("Settings" + category), string.Empty);
+                var icon = new LineIcon { Width = 14, Height = 14, Data = SettingsIcon(category), VerticalAlignment = VerticalAlignment.Center };
                 icon.Classes.Add("muted");
-                var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { icon, label } };
+                var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { icon, label } };
                 var button = new Button { Content = row };
+                Avalonia.Automation.AutomationProperties.SetName(button, label.Text);
                 button.Classes.AddRange(["quiet", "navigation", "settings-item"]);
                 button.Classes.Set("selected", category == _settingsCategory);
                 button.Click += (_, _) => OpenSettings(category);
@@ -84,6 +91,7 @@ public sealed partial class MainWindow
         _closeSettingsContent = null;
         ProviderSave.Content = null;
         ProviderFooter.IsVisible = false;
+        _settingsRestartUpdate = null;
         _settingsCategory = category;
         RenderSettingsNavigation();
         WorkspaceView.IsVisible = false;
@@ -91,6 +99,16 @@ public sealed partial class MainWindow
         UpdateScreenChrome();
         RenderStatusBar(Project, Chat);
         SettingsSectionHeading.Text = UiText.Get("Settings" + category);
+        SettingsDescription.Text = category switch
+        {
+            SettingsCategory.Appearance => UiText.Get("SettingsAppearanceDescription"),
+            SettingsCategory.Project => UiText.Get("SettingsProjectDescription"),
+            SettingsCategory.Providers => UiText.Get("ProfilesHint"),
+            SettingsCategory.McpAndSkills => UiText.Get("SettingsMcpDescription"),
+            SettingsCategory.Shortcuts => UiText.Get(OperatingSystem.IsMacOS() ? "SettingsShortcutsMacDescription" : "SettingsShortcutsDesktopDescription"),
+            _ => string.Empty
+        };
+        SettingsDescription.IsVisible = !string.IsNullOrEmpty(SettingsDescription.Text);
         SettingsScroll.Offset = Vector.Zero;
         switch (category)
         {
@@ -101,7 +119,6 @@ public sealed partial class MainWindow
                 ShowProviders(ComposerProfile);
                 break;
             case SettingsCategory.McpAndSkills:
-                SettingsContent.Content = null;
                 RunAsync(ShowConfigurationAsync);
                 break;
             case SettingsCategory.Updates:
@@ -119,6 +136,7 @@ public sealed partial class MainWindow
         _closeSettingsContent = null;
         SettingsContent.Content = null;
         ProviderSave.Content = null;
+        _settingsRestartUpdate = null;
         SettingsView.IsVisible = false;
         WorkspaceView.IsVisible = true;
         UpdateScreenChrome();
@@ -190,23 +208,22 @@ public sealed partial class MainWindow
             if (shared is { } snapshot && SharedSettings(project.Root)?.Fingerprint == snapshot.Fingerprint)
             {
                 await UpdateProjectAsync(project.Root, current => current with { TrustedSettingsFingerprint = snapshot.Fingerprint });
-                ShowPreferences(false, _workspace.Find(project.Root));
+                sharedEditor.SetNeedsTrust(false);
             }
         });
         sharedEditor.Saved += settings => RunAsync(async () =>
         {
             await SaveSharedSettingsAsync(project.Root, settings);
+            sharedEditor.SetNeedsTrust(false);
             var toast = new Shell.Toast(Shell.ToastLevel.Success, UiText.Get("SharedSettingsSaved"));
             ShowToast(toast);
         });
-        var divider = new Border { Margin = new Thickness(0, 8) };
-        divider.Classes.Add("divider");
         var projects = _workspace.Projects;
         var picker = new ComboBox
         {
             ItemsSource = projects.Select(item => item.Name).ToArray(),
             SelectedIndex = projects.ToList().IndexOf(project),
-            HorizontalAlignment = HorizontalAlignment.Stretch
+            Width = 260
         };
         var label = UiText.Get("ProjectSelector");
         Avalonia.Automation.AutomationProperties.SetName(picker, label);
@@ -217,10 +234,17 @@ public sealed partial class MainWindow
             if (index >= 0 && index < projects.Count && projects[index] != project)
             {
                 ShowPreferences(false, _workspace.Find(projects[index].Root));
+                SettingsScroll.Offset = Vector.Zero;
             }
         };
-        var selector = new StackPanel { Spacing = 4, Children = { Typography.Text(label, "label"), picker } };
-        SettingsContent.Content = new StackPanel { Spacing = 16, Children = { selector, editor, divider, sharedEditor } };
+        var path = Typography.Text(project.Root, "mono faint");
+        path.TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis;
+        path.VerticalAlignment = VerticalAlignment.Center;
+        ToolTip.SetTip(path, project.Root);
+        var selector = new Grid { ColumnDefinitions = new ColumnDefinitions("260,*"), ColumnSpacing = 8, Children = { picker, path } };
+        Grid.SetColumn(path, 1);
+        editor.SetProjectSections(selector, sharedEditor);
+        SettingsContent.Content = editor;
     }
 
     private async Task SaveAppearanceAsync(Task previous, WorkspacePreferences preferences)
@@ -252,32 +276,34 @@ public sealed partial class MainWindow
         var profiles = _workspace.ProfilesFor(Project).ToList();
         var list = new StackPanel { Spacing = 6 };
         var editorHost = new ContentControl { HorizontalContentAlignment = HorizontalAlignment.Stretch };
-        var add = new Button { Content = UiText.Get("AddProfile") };
-        add.Classes.Add("small");
+        var add = SettingsLayout.Action("AddProfile", IconGeometry.Add);
+        var chevron = new LineIcon { Data = IconGeometry.ChevronDown, Width = 12, Height = 12, VerticalAlignment = VerticalAlignment.Center };
+        if (add.Content is StackPanel addLabel)
+        {
+            addLabel.Children.Add(chevron);
+        }
         var duplicate = LineIcon.CompactButton(IconGeometry.Copy, UiText.Get("DuplicateProfile"));
         var remove = LineIcon.CompactButton(IconGeometry.Trash, UiText.Get("RemoveProfile"));
         remove.Classes.Add("danger");
         var addMenu = new MenuFlyout();
         BackendKind[] kinds = [BackendKind.Claude, BackendKind.Codex, BackendKind.OpenAi];
         var actions = new WrapPanel { ItemSpacing = 4, LineSpacing = 4, Children = { add, duplicate, remove } };
-        var subtitle = Typography.Text(UiText.Get("ProfilesHint"), "muted small");
-        subtitle.TextWrapping = Avalonia.Media.TextWrapping.Wrap;
         var navigation = new StackPanel { Spacing = 8, Children = { list, actions } };
         var layout = new Grid
         {
-            ColumnDefinitions = new ColumnDefinitions("184,*"), RowDefinitions = new RowDefinitions("Auto,Auto"),
-            ColumnSpacing = 20, RowSpacing = 16, Children = { navigation, editorHost }
+            ColumnDefinitions = new ColumnDefinitions("240,*"), RowDefinitions = new RowDefinitions("Auto,Auto"),
+            ColumnSpacing = 14, RowSpacing = 16, Children = { navigation, editorHost }
         };
         Grid.SetColumn(editorHost, 1);
         layout.SizeChanged += (_, args) =>
         {
             var compact = args.NewSize.Width < 620;
-            layout.ColumnDefinitions[0].Width = compact ? GridLength.Star : new GridLength(184);
+            layout.ColumnDefinitions[0].Width = compact ? GridLength.Star : new GridLength(240);
             layout.ColumnDefinitions[1].Width = compact ? new GridLength(0) : GridLength.Star;
             Grid.SetColumn(editorHost, compact ? 0 : 1);
             Grid.SetRow(editorHost, compact ? 1 : 0);
         };
-        SettingsContent.Content = new StackPanel { Spacing = 20, Children = { subtitle, layout } };
+        SettingsContent.Content = layout;
 
         BackendProfile? current = null;
         var rows = new List<(BackendProfile Profile, Button Row)>();
@@ -411,16 +437,18 @@ public sealed partial class MainWindow
         var icon = new ProviderBadge(profile.Kind);
         var name = new TextBlock
         {
-            Text = profile.DisplayName, FontWeight = Avalonia.Media.FontWeight.Medium, MaxWidth = 136,
+            Text = profile.DisplayName, FontWeight = Avalonia.Media.FontWeight.SemiBold, MaxWidth = 192,
             TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis
         };
-        var detail = profile.Kind == BackendKind.OpenAi ? profile.Endpoint ?? string.Empty : BackendSettingsEditor.BackendName(profile.Kind);
+        var detail = profile.Kind == BackendKind.OpenAi && !string.IsNullOrWhiteSpace(profile.Endpoint)
+            ? profile.Endpoint : BackendSettingsEditor.BackendName(profile.Kind);
         if (!string.IsNullOrWhiteSpace(profile.Model))
         {
             detail += " · " + profile.Model;
         }
 
         var description = Typography.Text(detail, "path");
+        ToolTip.SetTip(description, detail);
         description.TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis;
         var heading = new WrapPanel { ItemSpacing = 6, LineSpacing = 3, Children = { name } };
         if (ComposerProfile.SameAccount(profile))
@@ -461,35 +489,22 @@ public sealed partial class MainWindow
 
     private async Task ShowConfigurationAsync()
     {
-        var root = Project?.Root ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var project = Project;
+        var root = project?.Root ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var content = new StackPanel { Spacing = 22 };
+        SettingsContent.Content = content;
         var configuration = await _configurations.LoadAsync(root, _lifetime.Token);
-        if (!SettingsView.IsVisible || _settingsCategory != SettingsCategory.McpAndSkills)
+        if (!ReferenceEquals(SettingsContent.Content, content))
         {
             return;
         }
 
-        var folder = Path.Combine(root, ".parley");
-        var panel = new ConfigurationPanel(configuration, folder, _configurations.GlobalFolder);
+        var folder = project is null ? null : Path.Combine(root, ".parley");
+        var panel = new ConfigurationPanel(folder, _configurations.GlobalFolder);
         var chat = Chat;
-        panel.ShowDefaults(_workspace.DefaultsFor(Project).DisabledServers);
-        panel.UpdateServers(chat?.McpStatuses);
-        panel.DefaultChanged += (name, enabled) => RunAsync(async () =>
-        {
-            string[] disabled = enabled ? [] : [name];
-            _workspace = await _store.UpdateAsync(state => state.WithServerDefaults(root, [name], disabled), _lifetime.Token);
-            panel.ShowDefaults(_workspace.DefaultsFor(Project).DisabledServers);
-        });
-        if (chat is not null)
-        {
-            void Update(ProjectChat active) => panel.UpdateServers(active.McpStatuses);
-            chat.Changed += Update;
-            _closeSettingsContent = () => chat.Changed -= Update;
-        }
-
-        var content = new StackPanel { Spacing = 10, Children = { panel } };
         var library = new ConfigurationLibrary(_configurations.GlobalFolder, _locks);
-        var json = new TextBox { AcceptsReturn = true, MinHeight = 150, TextWrapping = Avalonia.Media.TextWrapping.Wrap };
-        var status = new TextBlock { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
+        var json = new TextBox { AcceptsReturn = true, MinHeight = 150, MaxHeight = 350, TextWrapping = Avalonia.Media.TextWrapping.Wrap, Classes = { "mono" } };
+        var status = new TextBlock { TextWrapping = Avalonia.Media.TextWrapping.Wrap, Classes = { "settings-description" } };
         try
         {
             json.Text = await library.ReadServersAsync(_lifetime.Token);
@@ -499,14 +514,41 @@ public sealed partial class MainWindow
             status.Text = UiText.Get("McpConfigurationInvalid");
         }
 
-        if (!SettingsView.IsVisible || _settingsCategory != SettingsCategory.McpAndSkills)
+        if (!ReferenceEquals(SettingsContent.Content, content))
         {
             return;
         }
 
-        var defaults = new ContentControl { Content = ConfigurationDefaults(configuration) };
+        void SyncServerSwitches() => panel.ShowDefaults(_workspace.DefaultsFor(_workspace.Find(root)).DisabledServers);
+        var options = ConfigurationDefaults(configuration, project?.Root, SyncServerSwitches);
+        var defaults = new ContentControl { Content = options.View, HorizontalContentAlignment = HorizontalAlignment.Stretch };
         var libraryEditor = new McpLibraryEditor(json, library);
-        panel.ImportRequested += () => RunAsync(async () =>
+        var librarySection = new Expander { Header = UiText.Get("EditMcpLibrary"), Content = libraryEditor };
+        var savedJson = json.Text;
+        var importServers = SettingsLayout.Action("ImportMcp", IconGeometry.Download);
+        var reload = SettingsLayout.Action("ReloadMcpServers", IconGeometry.Reload);
+        var add = SettingsLayout.Action("AddMcpServer", IconGeometry.Add);
+        panel.ServerActions.Children.AddRange([importServers, reload, add]);
+        panel.ServerTools.Children.Add(librarySection);
+        add.Click += (_, _) => OpenServerEditor(null);
+        panel.EditServerRequested += OpenServerEditor;
+        panel.DefaultChanged += (name, enabled) => RunAsync(async () =>
+        {
+            string[] disabled = enabled ? [] : [name];
+            _workspace = await _store.UpdateAsync(state => state.WithServerDefaults(root, [name], disabled), _lifetime.Token);
+            SyncServerSwitches();
+            var actual = !_workspace.DefaultsFor(_workspace.Find(root)).DisabledServers.Contains(name, StringComparer.Ordinal);
+            options.Sync(name, actual);
+        });
+        if (chat is not null)
+        {
+            void Update(ProjectChat active) => panel.UpdateServers(active.McpStatuses);
+            chat.Changed += Update;
+            _closeSettingsContent = () => chat.Changed -= Update;
+        }
+
+        RenderServers(configuration);
+        importServers.Click += (_, _) => RunAsync(async () =>
         {
             var current = await library.ReadServersAsync(_lifetime.Token);
             if (json.Text != current)
@@ -516,24 +558,36 @@ public sealed partial class MainWindow
                 return;
             }
 
-            if (await ImportServersAsync(Project?.Root))
+            if (await ImportServersAsync(project?.Root))
             {
-                json.Text = await library.ReadServersAsync(_lifetime.Token);
+                json.Text = savedJson = await library.ReadServersAsync(_lifetime.Token);
                 libraryEditor.Reload();
-                panel.ShowDefaults(_workspace.DefaultsFor(Project).DisabledServers);
                 await RefreshServersAsync();
             }
         });
-        libraryEditor.Saved += (_, _) => RunAsync(RefreshServersAsync);
-        var reload = DetailButton("ReloadMcpConfiguration", () => RunAsync(RefreshServersAsync));
-        var libraryControls = new StackPanel { Spacing = 8, Children = { libraryEditor, reload } };
-        content.Children.Add(new Expander { Header = UiText.Get("EditMcpLibrary"), Content = libraryControls });
+        libraryEditor.Saved += (_, _) =>
+        {
+            savedJson = json.Text;
+            RunAsync(RefreshServersAsync);
+        };
+        reload.Click += (_, _) => RunAsync(async () =>
+        {
+            if (json.Text == savedJson)
+            {
+                json.Text = savedJson = await library.ReadServersAsync(_lifetime.Token);
+                libraryEditor.Reload();
+            }
+
+            await RefreshServersAsync();
+        });
         var editor = new Expander { Header = UiText.Get("EditMcpJson"), IsExpanded = false };
         var save = DetailButton("Save", () => RunAsync(async () =>
         {
             try
             {
                 library.SaveServers(json.Text ?? string.Empty);
+                savedJson = json.Text;
+                libraryEditor.Reload();
                 await RefreshServersAsync();
             }
             catch (Exception error) when (error is IOException or ArgumentException or Newtonsoft.Json.JsonException or UnauthorizedAccessException)
@@ -542,7 +596,7 @@ public sealed partial class MainWindow
             }
         }));
         editor.Content = new StackPanel { Spacing = 6, Children = { json, save } };
-        content.Children.Add(editor);
+        panel.ServerTools.Children.Add(editor);
         var credential = new TextBox { PasswordChar = '●', PlaceholderText = UiText.Get("McpCredential") };
         var reference = new TextBox { IsReadOnly = true, IsVisible = false };
         var storeSecret = DetailButton("SaveMcpCredential", () => RunAsync(async () =>
@@ -563,7 +617,7 @@ public sealed partial class MainWindow
             Header = UiText.Get("SaveMcpCredential"),
             Content = new StackPanel { Spacing = 6, Children = { credential, storeSecret, reference } }
         };
-        content.Children.Add(keychain);
+        panel.ServerTools.Children.Add(keychain);
 
         var skillEditor = new Expander { Header = UiText.Get("EditSkillLibrary"), IsExpanded = false };
         var name = new TextBox { PlaceholderText = UiText.Get("SkillName") };
@@ -573,7 +627,9 @@ public sealed partial class MainWindow
         {
             try
             {
+                var selected = source.SelectedItem as string;
                 source.ItemsSource = library.SkillNames();
+                source.SelectedItem = selected;
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
@@ -591,19 +647,25 @@ public sealed partial class MainWindow
             RunAsync(async () =>
             {
                 var markdown = await library.ReadSkillAsync(selected, _lifetime.Token);
-                name.Text = selected;
-                instructions.Text = markdown;
+                if (Equals(source.SelectedItem, selected))
+                {
+                    name.Text = selected;
+                    instructions.Text = markdown;
+                }
             });
         };
         RefreshSkills();
-        var newSkill = DetailButton("NewLibrarySkill", () =>
+        var newSkill = SettingsLayout.Action("NewLibrarySkill", IconGeometry.Add);
+        newSkill.Click += (_, _) =>
         {
+            skillEditor.IsExpanded = true;
             source.SelectedIndex = -1;
             name.Text = null;
             instructions.Text = null;
             name.Focus();
-        });
-        var import = DetailButton("ImportSkill", () => RunAsync(async () =>
+        };
+        var import = SettingsLayout.Action("ImportSkill", IconGeometry.FolderOpen);
+        import.Click += (_, _) => RunAsync(async () =>
         {
             var options = new FolderPickerOpenOptions { Title = UiText.Get("ImportSkill") };
             var folders = await StorageProvider.OpenFolderPickerAsync(options);
@@ -616,15 +678,16 @@ public sealed partial class MainWindow
             {
                 var imported = await library.ImportSkillAsync(path, _lifetime.Token);
                 RefreshSkills();
+                skillEditor.IsExpanded = true;
                 source.SelectedItem = imported;
                 status.Text = UiText.Get("FormSaved");
-                await RefreshChatSkillsAsync();
+                await RefreshSkillRowsAsync();
             }
             catch (Exception error) when (error is IOException or ArgumentException or UnauthorizedAccessException)
             {
                 status.Text = UiText.Get("SkillImportFailed");
             }
-        }));
+        });
         var saveSkill = DetailButton("Save", () => RunAsync(async () =>
         {
             try
@@ -636,7 +699,7 @@ public sealed partial class MainWindow
                 library.SaveSkill(skill, markdown);
                 RefreshSkills();
                 status.Text = UiText.Get("FormSaved");
-                await RefreshChatSkillsAsync();
+                await RefreshSkillRowsAsync();
             }
             catch (Exception error) when (error is IOException or ArgumentException or UnauthorizedAccessException)
             {
@@ -663,23 +726,56 @@ public sealed partial class MainWindow
             name.Text = null;
             instructions.Text = null;
             RefreshSkills();
-            await RefreshChatSkillsAsync();
+            await RefreshSkillRowsAsync();
         }));
         remove.Classes.Add("danger");
-        var actions = new WrapPanel { ItemSpacing = 6, LineSpacing = 6, Children = { newSkill, import, saveSkill, remove } };
+        var actions = new WrapPanel { ItemSpacing = 6, LineSpacing = 6, Children = { saveSkill, remove } };
         skillEditor.Content = new StackPanel { Spacing = 6, Children = { source, name, instructions, actions } };
-        content.Children.Add(skillEditor);
-        content.Children.Add(CreateRoleSettings());
-        content.Children.Add(defaults);
-        content.Children.Add(status);
-        SettingsContent.Content = content;
+        panel.SkillActions.Children.AddRange([import, newSkill]);
+        panel.SkillTools.Children.Add(skillEditor);
+        panel.EditSkillRequested += skill =>
+        {
+            skillEditor.IsExpanded = true;
+            source.SelectedItem = skill;
+        };
+        RenderSkills(configuration);
+        content.Children.AddRange([panel, CreateRoleSettings(), defaults, status]);
+
+        void OpenServerEditor(string? server)
+        {
+            librarySection.IsExpanded = true;
+            libraryEditor.Edit(server);
+        }
+
+        void RenderServers(ProjectConfiguration current)
+        {
+            SyncServerSwitches();
+            var editable = McpServerDocument.Names(savedJson);
+            panel.RenderServers(current, editable);
+            panel.UpdateServers(chat?.McpStatuses);
+        }
+
+        void RenderSkills(ProjectConfiguration current)
+        {
+            var editable = source.ItemsSource as IReadOnlyList<string> ?? [];
+            panel.RenderSkills(current, editable);
+        }
+
+        async Task RefreshSkillRowsAsync()
+        {
+            await RefreshChatSkillsAsync();
+            var current = await _configurations.LoadAsync(root, _lifetime.Token);
+            RenderSkills(current);
+        }
 
         async Task RefreshServersAsync()
         {
             var current = await RefreshMcpConfigurationsAsync(root);
-            var expanded = defaults.Content is Expander { IsExpanded: true };
-            defaults.Content = ConfigurationDefaults(current, expanded);
-            panel.RefreshConfiguration(current, chat?.McpStatuses);
+            var draft = options.Skills.Text;
+            options = ConfigurationDefaults(current, project?.Root, SyncServerSwitches);
+            options.Skills.Text = draft;
+            defaults.Content = options.View;
+            RenderServers(current);
             status.Text = UiText.Get(current.McpError is null ? "McpConfigurationRefreshed" : "McpConfigurationInvalid");
         }
     }
@@ -721,131 +817,185 @@ public sealed partial class MainWindow
         }
     }
 
-    private Control ConfigurationDefaults(ProjectConfiguration configuration, bool expanded = false)
+    private (Control View, TextBox Skills, Action<string, bool> Sync) ConfigurationDefaults(
+        ProjectConfiguration configuration, string? root, Action refreshServers)
     {
-        var content = new StackPanel { Spacing = 6 };
-        var defaults = _workspace.DefaultsFor(Project);
+        var defaults = _workspace.DefaultsFor(root is null ? null : _workspace.Find(root));
         var servers = configuration.Servers.Select(name => new CheckBox
         {
             Content = name, IsChecked = !defaults.DisabledServers.Contains(name, StringComparer.Ordinal)
         }).ToArray();
-        if (servers.Length > 0)
+        var summary = SettingsLayout.Text(string.Empty, "settings-description");
+        var label = SettingsLayout.Text(UiText.Get("DefaultMcpServers"), "strong");
+        var labels = new StackPanel { Spacing = 3, Children = { label, summary } };
+        var choices = new StackPanel { Spacing = 4, MaxHeight = 240 };
+        var choicesScroll = new ScrollViewer { Content = choices, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
+        var choose = new Button
         {
-            var label = DetailLabel(UiText.Get("DefaultMcpServers"));
-            content.Children.Add(label);
-            for (var index = 0; index < servers.Length; index++)
-            {
-                content.Children.Add(servers[index]);
-            }
+            Content = UiText.Get("ChooseMcpDefaults"), IsEnabled = servers.Length > 0, Classes = { "small" },
+            Flyout = new Flyout { Content = choicesScroll }
+        };
+        for (var index = 0; index < servers.Length; index++)
+        {
+            var server = servers[index];
+            choices.Children.Add(server);
+            server.IsCheckedChanged += (_, _) => ShowEnabledNames();
         }
 
-        var labelText = UiText.Get("DefaultAutoSkills");
-        var skills = new TextBox { Text = string.Join('\n', defaults.AutoSkills), AcceptsReturn = true, MinHeight = 65 };
+        ShowEnabledNames();
+        var serverRow = SettingsLayout.Row(labels, choose);
+        var labelText = UiText.Get("AutoRunSkillsHeading");
+        var skills = new TextBox
+        {
+            Text = string.Join('\n', defaults.AutoSkills), AcceptsReturn = true, MinHeight = 62, MaxHeight = 180, Classes = { "mono" }
+        };
         Avalonia.Automation.AutomationProperties.SetName(skills, labelText);
-        var message = DetailLabel(string.Empty);
-        message.Classes.Add("muted");
+        var heading = SettingsLayout.Text(labelText, "strong");
+        var hint = SettingsLayout.Text(UiText.Get("NewChatDefaultsOnePerLine"), "settings-description");
+        var skillsContent = new StackPanel { Spacing = 6, Children = { heading, hint, skills } };
+        var skillsRow = new Grid { Classes = { "settings-row" }, Children = { skillsContent } };
+        var message = SettingsLayout.Text(string.Empty, "settings-description");
         var save = DetailButton("Save", () => RunAsync(async () =>
         {
             var configured = configuration.Servers;
-            var root = Project?.Root ?? string.Empty;
             var flags = servers.Where(item => item.IsChecked != true).Select(item => (string)item.Content!).ToArray();
             var invocations = (skills.Text ?? string.Empty).Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
                 .Select(invocation => invocation.TrimStart('/').TrimStart()).Where(invocation => invocation.Length > 0)
                 .GroupBy(AutoSkillQueue.SkillName, StringComparer.Ordinal).Select(group => group.Last()).ToArray();
             _workspace = await _store.UpdateAsync(state =>
             {
-                var updated = state.WithServerDefaults(root, configured, flags);
+                var updated = state.WithServerDefaults(root ?? string.Empty, configured, flags);
                 return updated with { DefaultChatOptions = updated.DefaultChatOptions with { AutoSkills = invocations } };
             }, _lifetime.Token);
+            refreshServers();
             message.Text = UiText.Get("FormSaved");
         }));
         save.Classes.Add("primary");
-        content.Children.Add(DetailLabel(labelText));
-        content.Children.Add(skills);
-        content.Children.Add(save);
-        content.Children.Add(message);
-        return new Expander { Header = UiText.Get("NewChatDefaults"), Content = content, IsExpanded = expanded };
+        var actions = SettingsLayout.Header(message, save);
+        save.HorizontalAlignment = HorizontalAlignment.Right;
+        var list = SettingsLayout.List(serverRow, skillsRow);
+        var section = SettingsLayout.Section("NewChatDefaults", list, actions);
+        return (section, skills, Sync);
+
+        void ShowEnabledNames()
+        {
+            var enabled = servers.Where(server => server.IsChecked == true).Select(server => (string)server.Content!);
+            var names = string.Join(", ", enabled);
+            summary.Text = names.Length > 0 ? names : UiText.Get("NoEnabledMcpServers");
+        }
+
+        void Sync(string name, bool enabled)
+        {
+            var server = Array.Find(servers, server => Equals(server.Content, name));
+            if (server is not null)
+            {
+                server.IsChecked = enabled;
+            }
+        }
     }
 
     private void ShowUpdates()
     {
-        var button = new Button { Content = UpdateButtonLabel.Text };
-        button.Classes.Add("primary");
-        button.Click += (_, _) => RestartForUpdate();
-        var status = Typography.Text(UiText.Get("UpdatesCurrent"), "muted small");
-        button.IsVisible = _preparedUpdate is not null;
-        status.IsVisible = !button.IsVisible;
+        var update = _preparedUpdate;
+        var checking = !_updateCheck.IsCompleted;
+        var heading = update is null ? UiText.Get(checking ? "UpdatesChecking" : _updateCheckFailed ? "UpdatesCheckFailed" : "UpdatesCurrent")
+            : UiText.Format("UpdateReadyHeading", update.Version);
+        var title = SettingsLayout.Text(heading, "strong");
+        var detail = SettingsLayout.Text(string.Empty, "settings-description");
+        if (update is not null)
+        {
+            detail.Text = UiText.Get("UpdatesDownloaded");
+        }
+        else if (_updates is null)
+        {
+            detail.Text = UiText.Get("UpdatesUnavailable");
+        }
+
+        detail.IsVisible = !string.IsNullOrEmpty(detail.Text);
+        var labels = new StackPanel { Spacing = 3, Children = { title, detail } };
+        var glyph = new LineIcon
+        {
+            Data = IconGeometry.Gift, Width = 16, Height = 16, Classes = { update is null ? "muted" : "success" }
+        };
+        var icon = new Border
+        {
+            Child = glyph, Width = 28, Height = 28, VerticalAlignment = VerticalAlignment.Center,
+            Classes = { "dialog-icon", update is null ? "neutral" : "success" }
+        };
+        var bannerText = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 10, Children = { icon, labels } };
+        Grid.SetColumn(labels, 1);
         var check = DetailButton("CheckUpdates", () => RunAsync(async () =>
         {
             if (_updateCheck.IsCompleted)
             {
                 _updateCheck = PrepareUpdateAsync();
+                ShowUpdates();
                 await _updateCheck;
             }
         }));
-        check.IsEnabled = _updates is not null && _updateCheck.IsCompleted;
-        var updateActions = new WrapPanel { ItemSpacing = 6, LineSpacing = 6, Children = { button, check } };
-        var banner = new Border
-        {
-            Child = new StackPanel { Spacing = 8, Children = { status, updateActions } }, Padding = new Thickness(14)
-        };
-        banner.Classes.AddRange(["callout", _preparedUpdate is null ? "neutral" : "success"]);
+        check.IsEnabled = _updates is not null && !checking;
+        check.IsVisible = update is null;
+        var restart = DetailButton("RestartToUpdate", RestartForUpdate);
+        restart.Classes.Add("primary");
+        restart.IsVisible = update is not null;
+        _settingsRestartUpdate = restart;
+        UpdateRestartAvailability();
+        var notes = DetailButton("WhatsNew", ShowWhatsNew);
+        notes.IsVisible = update is { NotesMarkdown.Length: > 0 };
+        var updateActions = new WrapPanel { ItemSpacing = 6, LineSpacing = 6, Children = { check, notes, restart } };
+        var bannerContent = SettingsLayout.Header(bannerText, updateActions);
+        var banner = new Border { Child = bannerContent, Padding = new Thickness(14), Classes = { "settings-list" } };
+
         var selected = _workspace.Preferences.UpdateChannel == DesktopUpdateChannel.None
             ? _updates?.Channel ?? DesktopUpdateChannel.Stable : _workspace.Preferences.UpdateChannel;
         var channel = new ComboBox
         {
             ItemsSource = new[] { UiText.Get("StableUpdateChannel"), UiText.Get("PreviewUpdateChannel") },
-            SelectedIndex = selected == DesktopUpdateChannel.Preview ? 1 : 0, MinWidth = 120
+            SelectedIndex = selected == DesktopUpdateChannel.Preview ? 1 : 0, Width = 160
         };
         var automatic = new ToggleSwitch
         {
             IsChecked = _workspace.Preferences.DownloadUpdatesAutomatically, OnContent = null, OffContent = null, MinWidth = 0
         };
-        Avalonia.Automation.AutomationProperties.SetName(channel, UiText.Get("UpdateChannel"));
-        Avalonia.Automation.AutomationProperties.SetName(automatic, UiText.Get("DownloadUpdatesAutomatically"));
+        var channelText = UiText.Get("UpdateChannel");
+        var autoText = UiText.Get("DownloadUpdatesAutomatically");
+        Avalonia.Automation.AutomationProperties.SetName(channel, channelText);
+        Avalonia.Automation.AutomationProperties.SetName(automatic, autoText);
         channel.SelectionChanged += (_, _) => SaveUpdatePreferences();
         automatic.IsCheckedChanged += (_, _) => SaveUpdatePreferences();
-        var channelRow = UpdateRow("UpdateChannel", channel);
-        var automaticRow = UpdateRow("DownloadUpdatesAutomatically", automatic);
-        var divider = new Border();
-        divider.Classes.Add("divider");
-        var list = new Border { Child = new StackPanel { Children = { channelRow, divider, automaticRow } } };
-        list.Classes.Add("settings-list");
-        var hint = Typography.Text(UiText.Get("UpdatePreferencesHint"), "muted small");
-        hint.TextWrapping = Avalonia.Media.TextWrapping.Wrap;
-        var title = Typography.Text(UiText.Get("PreviewChat"), "heading");
-        var description = Typography.Text(UiText.Get("PreviewChatHint"), "muted small");
-        description.TextWrapping = Avalonia.Media.TextWrapping.Wrap;
-        var preview = DetailButton("PreviewChat", ShowPreview);
-        var content = new StackPanel { Spacing = 16, Children = { banner, list, hint, title, description, preview } };
-        if (_preparedUpdate is { NotesMarkdown.Length: > 0 } prepared)
+        UpdateDescription();
+        var channelLabel = SettingsLayout.Text(channelText, "strong");
+        var channelHint = SettingsLayout.Text(UiText.Get("UpdatePreferencesHint"), "settings-description");
+        var channelLabels = new StackPanel { Spacing = 3, Children = { channelLabel, channelHint } };
+        var channelRow = SettingsLayout.Row(channelLabels, channel);
+        var autoLabel = SettingsLayout.Text(autoText, "strong");
+        var automaticRow = SettingsLayout.Row(autoLabel, automatic);
+        var list = SettingsLayout.List(channelRow, automaticRow);
+        var description = SettingsLayout.Text(UiText.Get("PreviewChatHint"), "settings-description");
+        var preview = SettingsLayout.Action("PreviewChat", IconGeometry.Sparkles);
+        preview.HorizontalAlignment = HorizontalAlignment.Left;
+        preview.Click += (_, _) => ShowPreview();
+        var section = SettingsLayout.Section("PreviewChat", description, preview);
+        SettingsContent.Content = new StackPanel { Spacing = 22, Children = { banner, list, section } };
+
+        void UpdateDescription()
         {
-            var notes = ChatMarkdown.Render(prepared.NotesMarkdown);
-            var heading = UiText.Format("ReleaseNotes", prepared.Version);
-            content.Children.Add(new Expander { Header = heading, Content = notes });
+            SettingsDescription.Text = UiText.Format("SettingsUpdatesDescription", AppStatusBar.VersionLabel, channel.SelectedItem ?? UiText.Get("StableUpdateChannel"));
+            SettingsDescription.IsVisible = true;
         }
 
-        SettingsContent.Content = content;
-
-        void SaveUpdatePreferences() => RunAsync(async () =>
+        void SaveUpdatePreferences()
         {
+            UpdateDescription();
             var preference = channel.SelectedIndex == 1 ? DesktopUpdateChannel.Preview : DesktopUpdateChannel.Stable;
             var download = automatic.IsChecked == true;
-            _workspace = await _store.UpdateAsync(state => state with
+            RunAsync(async () =>
             {
-                Preferences = state.Preferences with { UpdateChannel = preference, DownloadUpdatesAutomatically = download }
-            }, _lifetime.Token);
-        });
+                _workspace = await _store.UpdateAsync(state => state with
+                {
+                    Preferences = state.Preferences with { UpdateChannel = preference, DownloadUpdatesAutomatically = download }
+                }, _lifetime.Token);
+            });
+        }
     }
-
-    private static Grid UpdateRow(string key, Control control)
-    {
-        var name = Typography.Text(UiText.Get(key), string.Empty);
-        name.TextWrapping = Avalonia.Media.TextWrapping.Wrap;
-        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 12, Children = { name, control } };
-        row.Classes.Add("settings-row");
-        Grid.SetColumn(control, 1);
-        return row;
-    }
-
 }

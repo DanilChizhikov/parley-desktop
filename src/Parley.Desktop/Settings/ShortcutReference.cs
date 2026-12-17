@@ -36,17 +36,25 @@ internal static class ShortcutReference
         for (var index = 0; index < shortcuts.Length; index++)
         {
             var item = shortcuts[index];
-            var label = Typography.Text(UiText.Get(item.Resource), "label");
+            var label = SettingsLayout.Text(UiText.Get(item.Resource), string.Empty);
+            label.FontSize = 12.5;
             label.VerticalAlignment = VerticalAlignment.Center;
-            var keys = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, VerticalAlignment = VerticalAlignment.Center };
+            var keys = new WrapPanel { ItemSpacing = 5, LineSpacing = 3, VerticalAlignment = VerticalAlignment.Center };
             for (var key = 0; key < item.Keys.Length; key++)
             {
                 var cap = new Border { Child = Typography.Text(item.Keys[key], "path") };
                 cap.Classes.Add("keycap");
+                if (key > 0)
+                {
+                    var alternative = Typography.Text(UiText.Get("ShortcutOr"), "faint small");
+                    alternative.VerticalAlignment = VerticalAlignment.Center;
+                    keys.Children.Add(alternative);
+                }
+
                 keys.Children.Add(cap);
             }
             Grid.SetColumn(keys, 1);
-            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), MinHeight = 38,
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), MinHeight = 34, ColumnSpacing = 12,
                 Margin = new Thickness(12, 0), Children = { label, keys } };
             rows.Children.Add(row);
             if (index < shortcuts.Length - 1)

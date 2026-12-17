@@ -732,7 +732,7 @@
   <data name="SharedSettingsSaved" xml:space="preserve"><value>Shared project settings saved</value></data>
   <data name="OpenSignInLinks" xml:space="preserve"><value>Open sign-in links automatically</value></data>
   <data name="BehaviorHeading" xml:space="preserve"><value>Chat</value></data>
-  <data name="ProjectBehaviorHeading" xml:space="preserve"><value>Chats in this project</value></data>
+  <data name="ProjectBehaviorHeading" xml:space="preserve"><value>Chat defaults</value></data>
   <data name="ProjectInstructionsHint" xml:space="preserve"><value>Only on this computer. They are added to every new message in this project.</value></data>
   <data name="MaxHops" xml:space="preserve"><value>Maximum delegation depth</value></data>
   <data name="MaxHopsHint" xml:space="preserve"><value>How many levels of child chats a role may start before delegation stops.</value></data>
@@ -760,7 +760,7 @@
   <data name="GatewayPresetOllama" xml:space="preserve"><value>Preset: Ollama</value></data>
   <data name="GatewayPresetLmStudio" xml:space="preserve"><value>Preset: LM Studio</value></data>
   <data name="ProfilesHeading" xml:space="preserve"><value>Profiles</value></data>
-  <data name="ProfilesHint" xml:space="preserve"><value>Secrets are stored in the system keychain, never in project files.</value></data>
+  <data name="ProfilesHint" xml:space="preserve"><value>Profiles for Claude Code, Codex and OpenAI-compatible APIs. Secrets are stored in the system keychain.</value></data>
   <data name="ProfileSaved" xml:space="preserve"><value>Saved profile “{0}”</value></data>
   <data name="RemoveProfileConfirmation" xml:space="preserve"><value>Delete the profile “{0}” and its stored secrets?</value></data>
   <data name="ActiveProfile" xml:space="preserve"><value>Active</value></data>
@@ -909,4 +909,32 @@
   <data name="ImportSettingsFailed" xml:space="preserve"><value>Servers were saved. Check which servers are enabled before starting a new turn.</value></data>
   <data name="ImportDirty" xml:space="preserve"><value>Save your changes to the MCP configuration before importing.</value></data>
   <data name="ImportCleanup" xml:space="preserve"><value>Import failed. Some new credentials could not be removed from the keychain.</value></data>
+  <data name="SettingsAppearanceDescription" xml:space="preserve"><value>Theme and how chats render. Changes apply immediately.</value></data>
+  <data name="SettingsShortcutsMacDescription" xml:space="preserve"><value>⌘ is Command on macOS.</value></data>
+  <data name="SettingsShortcutsDesktopDescription" xml:space="preserve"><value>Ctrl on Windows and Linux.</value></data>
+  <data name="SettingsProjectDescription" xml:space="preserve"><value>Configure new chats and manage instructions for the selected project.</value></data>
+  <data name="SettingsMcpDescription" xml:space="preserve"><value>Resolved from the global configuration and the project's .parley folder. Project entries override global entries by name.</value></data>
+  <data name="SettingsUpdatesDescription" xml:space="preserve"><value>{0} · {1} channel</value></data>
+  <data name="ProjectBehaviorHint" xml:space="preserve"><value>These defaults apply across all projects in Parley Desktop.</value></data>
+  <data name="DecreaseDelegationDepth" xml:space="preserve"><value>Decrease delegation depth</value></data>
+  <data name="IncreaseDelegationDepth" xml:space="preserve"><value>Increase delegation depth</value></data>
+  <data name="AddSharedDirectory" xml:space="preserve"><value>Add directory</value></data>
+  <data name="RemoveSharedDirectory" xml:space="preserve"><value>Remove directory</value></data>
+  <data name="SharedDirectoryPathHint" xml:space="preserve"><value>Paths can be relative to the project or absolute.</value></data>
+  <data name="UpdatesChecking" xml:space="preserve"><value>Checking for updates…</value></data>
+  <data name="UpdatesUnavailable" xml:space="preserve"><value>Automatic updates are unavailable for this installation.</value></data>
+  <data name="UpdatesDownloaded" xml:space="preserve"><value>Downloaded in the background. Restart to install.</value></data>
+  <data name="UpdateReadyHeading" xml:space="preserve"><value>Update {0} is ready</value></data>
+  <data name="NewChatDefaultsOnePerLine" xml:space="preserve"><value>One invocation per line.</value></data>
+  <data name="AutoRunSkillsHeading" xml:space="preserve"><value>Auto-run skills for new chats</value></data>
+  <data name="NoEnabledMcpServers" xml:space="preserve"><value>None enabled</value></data>
+  <data name="ChooseMcpDefaults" xml:space="preserve"><value>Choose…</value></data>
+  <data name="ApiEndpointHelp" xml:space="preserve"><value>Loopback HTTP endpoints can run without a key.</value></data>
+  <data name="ShortcutOr" xml:space="preserve"><value>or</value></data>
+  <data name="EditGlobalMcpServer" xml:space="preserve"><value>Edit global MCP server</value></data>
+  <data name="EditGlobalSkill" xml:space="preserve"><value>Edit global skill</value></data>
+  <data name="UpdatesCheckFailed" xml:space="preserve"><value>Could not check for updates.</value></data>
+  <data name="SettingsGlobalFolder" xml:space="preserve"><value>Global</value></data>
+  <data name="SettingsProjectFolder" xml:space="preserve"><value>Project · {0}</value></data>
+  <data name="ReloadMcpServers" xml:space="preserve"><value>Reload</value></data>
 </root>

@@ -24,6 +24,8 @@ internal sealed class StatusBar : UserControl
     private readonly Border _accountDivider = Divider();
     private readonly Border _locationDivider = Divider();
 
+    internal string VersionLabel => _version.Text ?? UiText.Get("AppName");
+
     internal event Action? UsageRequested;
 
     private IReadOnlyList<ProviderLimitSummary> _shown = [];

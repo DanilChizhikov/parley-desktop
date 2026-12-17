@@ -64,6 +64,7 @@ public sealed partial class MainWindow : Window
     private bool _transcriptRenderQueued;
     private bool _groupedTranscript;
     private bool _restartAfterUpdate;
+    private bool _updateCheckFailed;
     private bool _working;
     private bool _busyVisible;
     private int _busyGeneration;
@@ -247,6 +248,7 @@ public sealed partial class MainWindow : Window
         }
 
         var token = _lifetime.Token;
+        _updateCheckFailed = false;
         try
         {
             _preparedUpdate = await Task.Run(() => _updates.DownloadAsync(token), token);
@@ -254,10 +256,6 @@ public sealed partial class MainWindow : Window
             {
                 ShowUpdateAvailable(update.Version.ToString());
                 UpdateRestartAvailability();
-                if (SettingsView.IsVisible && SettingsSectionHeading.Text == UiText.Get("SettingsUpdates"))
-                {
-                    ShowUpdates();
-                }
             }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -265,7 +263,18 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception error)
         {
+            _updateCheckFailed = true;
             Trace.TraceWarning($"Parley Desktop update check failed: {error.Message}");
+        }
+        finally
+        {
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (!_closing && SettingsView.IsVisible && _settingsCategory == SettingsCategory.Updates)
+                {
+                    ShowUpdates();
+                }
+            });
         }
     }
 
@@ -285,6 +294,10 @@ public sealed partial class MainWindow : Window
         var available = UpdateButton.IsVisible && !_working && !_chats.Values.Any(chat => chat.IsRunning);
         UpdateButton.IsEnabled = available;
         RestartToUpdateItem.IsEnabled = available;
+        if (_settingsRestartUpdate is { } restart)
+        {
+            restart.IsEnabled = available;
+        }
     }
 
     private async Task AddProjectAsync()

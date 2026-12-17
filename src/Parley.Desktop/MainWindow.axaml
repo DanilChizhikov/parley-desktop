@@ -308,30 +308,40 @@
 
     <Grid x:Name="SettingsView" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" ColumnDefinitions="Auto,*" IsVisible="False">
       <Border x:Name="SettingsSidebar" Width="{StaticResource ParleySidebarWidth}">
-        <StackPanel Spacing="2" Margin="8,4,8,8">
-          <Button x:Name="CloseSettingsButton" Classes="quiet navigation">
-            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
-              <ui:LineIcon Data="{x:Static ui:IconGeometry.Back}" Classes="muted" Width="15" Height="15" />
-              <TextBlock Grid.Column="1" x:Name="CloseSettingsLabel" VerticalAlignment="Center" />
-            </Grid>
-          </Button>
-          <TextBox x:Name="SettingsSearch" Classes="search" Margin="0,4,0,4" />
-          <StackPanel x:Name="SettingsCategories" Classes="settings-nav" Spacing="2" />
-        </StackPanel>
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Spacing="2" Margin="2,2,8,8">
+            <Button x:Name="CloseSettingsButton" Classes="quiet navigation settings-back">
+              <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                <ui:LineIcon Data="{x:Static ui:IconGeometry.Back}" Width="14" Height="14" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" x:Name="CloseSettingsLabel" VerticalAlignment="Center" />
+                <Border Grid.Column="2" Classes="keycap" VerticalAlignment="Center"><TextBlock Text="esc" /></Border>
+              </Grid>
+            </Button>
+            <TextBox x:Name="SettingsSearch" Classes="search" Margin="0,4" />
+            <StackPanel x:Name="SettingsCategories" Spacing="2" />
+          </StackPanel>
+        </ScrollViewer>
       </Border>
-      <Border Grid.Column="1" Classes="pane-card" Margin="6,0,6,6">
+      <Border Grid.Column="1" x:Name="SettingsCard" Classes="pane-card" Margin="6,0,6,6">
         <Grid RowDefinitions="*,Auto">
           <ScrollViewer x:Name="SettingsScroll" HorizontalScrollBarVisibility="Disabled">
-          <StackPanel x:Name="SettingsPage" MaxWidth="760" Margin="32,28,32,48" Spacing="20" HorizontalAlignment="Stretch">
-            <TextBlock x:Name="SettingsSectionHeading" Classes="title" />
-            <ContentControl x:Name="SettingsContent" HorizontalContentAlignment="Stretch" />
-          </StackPanel>
+            <Border x:Name="SettingsPage" MaxWidth="760" Padding="32,28,32,48">
+              <StackPanel Spacing="22">
+                <StackPanel Spacing="4">
+                  <TextBlock x:Name="SettingsSectionHeading" Classes="title settings-title" />
+                  <TextBlock x:Name="SettingsDescription" Classes="settings-description" TextWrapping="Wrap" />
+                </StackPanel>
+                <ContentControl x:Name="SettingsContent" HorizontalContentAlignment="Stretch" />
+              </StackPanel>
+            </Border>
           </ScrollViewer>
-          <Border Grid.Row="1" x:Name="ProviderFooter" Classes="dialog-footer" IsVisible="False">
-            <Grid ColumnDefinitions="*,Auto" MaxWidth="760" ColumnSpacing="12">
-              <TextBlock x:Name="ProviderHint" Classes="caption" VerticalAlignment="Center" TextWrapping="Wrap" />
-              <ContentControl Grid.Column="1" x:Name="ProviderSave" />
-            </Grid>
+          <Border Grid.Row="1" x:Name="ProviderFooter" MaxWidth="760" Padding="32,0,32,6" IsVisible="False">
+            <Border Classes="settings-list" Padding="14,10">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                <TextBlock x:Name="ProviderHint" Classes="settings-description" VerticalAlignment="Center" TextWrapping="Wrap" />
+                <ContentControl Grid.Column="1" x:Name="ProviderSave" VerticalAlignment="Center" />
+              </Grid>
+            </Border>
           </Border>
         </Grid>
       </Border>

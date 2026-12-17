@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Automation;
+using Avalonia.Controls.Primitives;
 using Parley.Core;
 using Parley.Core.Claude;
 using Parley.Desktop.Properties;
@@ -59,6 +60,7 @@ internal sealed partial class BackendSettingsEditor : UserControl
         ExtraArgumentsInput.PlaceholderText = "--add-dir ../shared --debug";
         ApiPresetLabel.Text = UiText.Get("ApiPreset");
         EndpointLabel.Text = UiText.Get("ApiEndpoint");
+        EndpointHint.Text = UiText.Get("ApiEndpointHelp");
         ModelLabel.Text = UiText.Get("ModelLabel");
         ContextWindowLabel.Text = UiText.Get("ContextWindow");
         MaxTokensLabel.Text = UiText.Get("MaxOutputTokens");
@@ -126,16 +128,28 @@ internal sealed partial class BackendSettingsEditor : UserControl
         TestConnectionButton.Content = UiText.Get("TestConnection");
         AvailableModels.PlaceholderText = UiText.Get("ChooseModel");
         AutomationProperties.SetName(AvailableModels, AvailableModels.PlaceholderText);
-        AutomationProperties.SetName(ApiPreset, UiText.Get("ApiPreset"));
-        ApiPreset.ItemsSource = LocalPresets.Select(preset => preset.Url is null ? UiText.Get("CustomEndpoint") : preset.Name).ToArray();
-        UpdateApiPreset();
-        ApiPreset.SelectionChanged += (_, _) =>
+        AutomationProperties.SetName(ApiPresets, ApiPresetLabel.Text);
+        for (var index = 0; index < LocalPresets.Length; index++)
         {
-            if (ApiPreset.SelectedIndex >= 0 && LocalPresets[ApiPreset.SelectedIndex].Url is { } url)
+            var preset = LocalPresets[index];
+            var button = new ToggleButton
             {
-                EndpointInput.Text = url;
-            }
-        };
+                Content = preset.Url is null ? UiText.Get("CustomEndpoint") : preset.Name,
+                Classes = { "quiet", "settings-preset" }
+            };
+            button.Click += (_, _) =>
+            {
+                if (preset.Url is not null)
+                {
+                    EndpointInput.Text = preset.Url;
+                }
+
+                UpdateApiPreset(preset.Url is null);
+            };
+            ApiPresets.Children.Add(button);
+        }
+
+        UpdateApiPreset();
         EndpointInput.TextChanged += (_, _) =>
         {
             UpdateApiPreset();
@@ -176,10 +190,14 @@ internal sealed partial class BackendSettingsEditor : UserControl
         TestConnectionButton.Click += async (_, _) => await ProbeEndpointAsync();
     }
 
-    private void UpdateApiPreset()
+    private void UpdateApiPreset(bool custom = false)
     {
-        var match = Array.FindIndex(LocalPresets, preset => preset.Url == EndpointInput.Text);
-        ApiPreset.SelectedIndex = match < 0 ? LocalPresets.Length - 1 : match;
+        var match = custom ? -1 : Array.FindIndex(LocalPresets, preset => preset.Url == EndpointInput.Text);
+        var selected = match < 0 ? LocalPresets.Length - 1 : match;
+        for (var index = 0; index < ApiPresets.Children.Count; index++)
+        {
+            ((ToggleButton)ApiPresets.Children[index]).IsChecked = index == selected;
+        }
     }
 
     private void BindAccountButton(Button button, ProviderAccountAction action)
@@ -244,6 +262,7 @@ internal sealed partial class BackendSettingsEditor : UserControl
         var profile = _profile with { Kind = BackendKind.OpenAi, Endpoint = captured, SecretReference = configured };
         var key = KeyInput.Text is { Length: > 0 } typed ? typed : null;
         TestConnectionButton.IsEnabled = false;
+        EndpointStatus.Classes.Remove("success");
         EndpointStatus.Text = UiText.Get("CheckingProvider");
         EndpointStatus.IsVisible = true;
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
@@ -259,6 +278,7 @@ internal sealed partial class BackendSettingsEditor : UserControl
             AvailableModels.ItemsSource = models;
             AvailableModels.SelectedItem = ModelInput.Text;
             AvailableModels.IsVisible = models.Length > 0;
+            EndpointStatus.Classes.Add("success");
             EndpointStatus.Text = UiText.Format("ModelConnectionResult", models.Length);
         }
         catch (Exception)

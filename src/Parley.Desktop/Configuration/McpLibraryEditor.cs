@@ -37,12 +37,6 @@ internal sealed class McpLibraryEditor : StackPanel
         AutomationProperties.SetName(_transport, UiText.Get("McpTransport"));
         _arguments.PlaceholderText = UiText.Get("McpArguments");
         AutomationProperties.SetName(_arguments, _arguments.PlaceholderText);
-        var top = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 6 };
-        var add = new Button { Content = UiText.Get("AddMcpServer") };
-        add.Click += (_, _) => { _servers.SelectedIndex = -1; ReadSelected(); _name.Focus(); };
-        Grid.SetColumn(add, 1);
-        top.Children.Add(_servers);
-        top.Children.Add(add);
         var save = new Button { Content = UiText.Get("Save") };
         save.Classes.Add("primary");
         save.Click += (_, _) => Write(remove: false);
@@ -51,7 +45,7 @@ internal sealed class McpLibraryEditor : StackPanel
         _remove.Classes.Add("danger");
         _remove.Click += (_, _) => Write(remove: true);
         var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 5, Children = { _remove, save } };
-        Children.Add(top);
+        Children.Add(_servers);
         Children.Add(_name);
         Children.Add(_transport);
         Children.Add(_address);
@@ -66,6 +60,12 @@ internal sealed class McpLibraryEditor : StackPanel
     }
 
     internal void Reload() => RefreshNames(null);
+
+    internal void Edit(string? name)
+    {
+        RefreshNames(name);
+        _name.Focus();
+    }
 
     private JObject Document() => JObject.Parse(_json.Text ?? "{\"mcpServers\":{}}");
 
