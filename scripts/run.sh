@@ -26,6 +26,10 @@ case "$configuration" in
 esac
 
 if [[ "$skip_build" == false ]]; then
+  core_project="$root/../parley-core/src/Parley.Core/Parley.Core.csproj"
+  if [[ -z "${ParleyCoreProject+x}" && -f "$core_project" ]]; then
+    export ParleyCoreProject="$core_project"
+  fi
   "$root/scripts/build.sh" -c "$configuration"
 fi
 
