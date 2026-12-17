@@ -91,7 +91,9 @@ internal sealed class BackendFactory(IProcessRunner processes, HttpClient http, 
             ReportContextUsage = !summaryOnly,
             Authentication = authentication,
             UseNativeToolPolicy = !summaryOnly,
-            ToolNames = summaryOnly ? string.Empty : null
+            ToolNames = summaryOnly ? string.Empty : null,
+            // Lets "/name args" run the project skills Parley passes in a plugin (see ClaudeProjectSkills).
+            DisableSlashCommands = summaryOnly
         };
     }
 

@@ -2,9 +2,10 @@ using Parley.Core;
 
 namespace Parley.Desktop.Chat.Launch;
 
-internal sealed class ObservedRunningProcess(IRunningProcess inner, Stream output) : IRunningProcess
+internal sealed class ObservedRunningProcess(IRunningProcess inner, Stream output, Stream? input = null, IDisposable? owned = null)
+    : IRunningProcess
 {
-    public Stream StandardInput => inner.StandardInput;
+    public Stream StandardInput => input ?? inner.StandardInput;
     public Stream StandardOutput => output;
     public Stream StandardError => inner.StandardError;
 
@@ -12,5 +13,15 @@ internal sealed class ObservedRunningProcess(IRunningProcess inner, Stream outpu
 
     public ValueTask TerminateAsync(CancellationToken cancellationToken) => inner.TerminateAsync(cancellationToken);
 
-    public ValueTask DisposeAsync() => inner.DisposeAsync();
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            await inner.DisposeAsync();
+        }
+        finally
+        {
+            owned?.Dispose();
+        }
+    }
 }

@@ -749,6 +749,13 @@ public sealed partial class MainWindow
                 var commands = configuration.Skills.Skills.Where(skill => !disabled.Contains(skill.Name, StringComparer.Ordinal))
                     .Select(skill => (Value: "/" + skill.Name, Description: (string?)skill.Description))
                     .Prepend((Value: "/clear", Description: (string?)UiText.Get("ClearCommandDescription")));
+                if (ComposerProfile.Kind == BackendKind.Claude)
+                {
+                    var disabledClaude = Chat?.Session.Options.DisabledClaudeSkills ?? [];
+                    var claude = configuration.ClaudeSkills.Where(skill => !disabledClaude.Contains(skill.Name, StringComparer.Ordinal))
+                        .Select(skill => (Value: "/" + skill.Name, Description: (string?)skill.Description));
+                    commands = commands.Concat(claude).DistinctBy(command => command.Value, StringComparer.Ordinal);
+                }
                 if (ComposerProfile.Kind == BackendKind.OpenAi)
                 {
                     commands = commands.Prepend((Value: "/compact", Description: (string?)UiText.Get("CompactCommandDescription")));

@@ -34,6 +34,9 @@ Options:
 - `-h` show usage
 - `-- <args>` pass arguments to Desktop
 
+Env:
+- `ParleyCoreProject` selects a local Core `.csproj` by absolute path. When unset, `run.sh` builds with the sibling `parley-core` project if present. Set it to an empty value to build with the bundled DLL.
+
 example:
 
 ```sh

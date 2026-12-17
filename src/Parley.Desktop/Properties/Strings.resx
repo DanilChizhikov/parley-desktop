@@ -459,6 +459,17 @@
   <data name="UnreadReply" xml:space="preserve"><value>Unread reply</value></data>
   <data name="CloseRunningChat" xml:space="preserve"><value>Close running chat?</value></data>
   <data name="CloseRunningChatMessage" xml:space="preserve"><value>The active request will stop and queued requests will be removed.</value></data>
+  <data name="BackgroundContinuation" xml:space="preserve"><value>Claude continued after background work</value></data>
+  <data name="BackgroundTasksRunning" xml:space="preserve"><value>{0} background tasks running</value></data>
+  <data name="BackgroundTaskRunning" xml:space="preserve"><value>1 background task running</value></data>
+  <data name="StopBackgroundTasks" xml:space="preserve"><value>Stop background tasks?</value></data>
+  <data name="StopBackgroundTasksMessage" xml:space="preserve"><value>Claude is still running background tasks in this chat. Continuing restarts Claude and stops them.</value></data>
+  <data name="QuitWithBackgroundTasksMessage" xml:space="preserve"><value>Claude is still running background tasks. Quitting stops them; the chat can be resumed later.</value></data>
+  <data name="StopAndContinue" xml:space="preserve"><value>Stop and continue</value></data>
+  <data name="QuitParley" xml:space="preserve"><value>Quit</value></data>
+  <data name="ProjectClaudeSkills" xml:space="preserve"><value>Project skills (Claude Code)</value></data>
+  <data name="ProjectClaudeSkillsHint" xml:space="preserve"><value>From the project's .claude/skills. Choose them before the first message: Claude loads them when it starts. Run one with /name.</value></data>
+  <data name="ProjectClaudeSkillsFixed" xml:space="preserve"><value>Set when the chat started. Start a new chat to change them.</value></data>
   <data name="StartOrchestrator" xml:space="preserve"><value>New orchestrator chat</value></data>
   <data name="ReturnResult" xml:space="preserve"><value>Review and return result</value></data>
   <data name="StopChain" xml:space="preserve"><value>Stop chain</value></data>

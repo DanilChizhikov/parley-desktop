@@ -58,7 +58,7 @@ See [Desktop releases](docs/releases.md) for update channels and package details
 
 ## Working with chats
 
-Chats stay active when you switch tabs or projects. Worktree chats can run concurrently. Requests in the project's main working directory run one at a time. Use the composer to switch provider in a chat. Parley retains the transcript and workspace and passes recent completed dialog to the new provider on your next send. Expand a project in the sidebar to reopen a saved chat. **Reconnect** refreshes read-only history and attempts to acquire an available lease. **Take over this chat** explicitly takes ownership from the current writer.
+Chats stay active when you switch tabs or projects. A Claude chat keeps one Claude process while it is open. Background agents keep running between your messages and appear under **Details → Tasks**. When they finish, Claude continues in the chat on its own, and you can write while they run. Closing the tab or quitting Parley stops them after a confirmation. Worktree chats can run concurrently. Requests in the project's main working directory run one at a time. Use the composer to switch provider in a chat. Parley retains the transcript and workspace and passes recent completed dialog to the new provider on your next send. Expand a project in the sidebar to reopen a saved chat. **Reconnect** refreshes read-only history and attempts to acquire an available lease. **Take over this chat** explicitly takes ownership from the current writer.
 
 Choose **System**, **Light**, **Dark**, or **Dracula** in **Preferences → Appearance**.
 
@@ -74,7 +74,7 @@ Open **Preferences → Updates → Preview chat UI** or run `./scripts/run.sh -s
 
 ## MCP, skills and storage
 
-**MCP and skills** shows the configuration resolved from `~/.parley/` and the project's `.parley/`. Put MCP definitions in `mcp.json` and each skill in a `skills/<folder>/SKILL.md` file. Project entries override global entries by name. MCP credentials use keychain references. Allow MCP connections when prompted for the chat. The servers run during turns, so their status returns to disconnected when the turn ends. Start a new Codex chat to register a changed MCP tool set.
+**MCP and skills** shows the configuration resolved from `~/.parley/` and the project's `.parley/`. Put MCP definitions in `mcp.json` and each skill in a `skills/<folder>/SKILL.md` file. Project entries override global entries by name. MCP credentials use keychain references. Allow MCP connections when prompted for the chat. Servers stay connected while the chat's Claude process runs, so background agents can use them between turns. Start a new Codex chat to register a changed MCP tool set. Claude chats also list the Claude Code skills in the project's `.claude/skills` under **Project skills (Claude Code)**. They are on by default and can be turned off until the chat's first message, because Claude loads them when it starts. Run one with `/name args`. Parley passes the chosen skills as a plugin and does not load the project's other Claude settings.
 
 Select **Import servers** in **Preferences → MCP and skills** or the MCP panel. Choose a detected configuration or open a JSON or TOML file. Parley reads stdio and HTTP definitions from Claude Code, Claude Desktop and Codex. For Claude Code, settings for the current project take precedence over user settings in the same file. Review any unavailable entries and choose a global or project destination. Existing names default to **Skip**. Use **Rename** to keep both entries or **Replace** to overwrite one.
 
@@ -94,7 +94,7 @@ Edit text in **Files** and save with **Save** or **Ctrl/Command+S**. If the file
 
 ## Build and run
 
-Install the .NET 10 SDK and use Bash (Git Bash on Windows). The repository includes `lib/Parley.Core.dll`. Local builds, CI and release packaging use this assembly by default. To work on Core locally, set `ParleyCoreProject` to the absolute path of `Parley.Core.csproj`. Unset it to return to the bundled assembly.
+Install the .NET 10 SDK and use Bash (Git Bash on Windows). The repository includes `lib/Parley.Core.dll`. `build.sh`, CI and release packaging use this assembly by default. In the Parley workspace, `run.sh` builds with the sibling `parley-core` project when `ParleyCoreProject` is unset. Set `ParleyCoreProject` to the absolute path of another Core project to use it, or set it to an empty value to use the bundled assembly.
 
 The bundled DLL comes from `lib/netstandard2.1/Parley.Core.dll` in [Parley.Core.0.6.1.nupkg](https://github.com/DanilChizhikov/parley-core/releases/tag/0.6.1) at commit `b375bdd`. Its SHA-256 is `c0e3e288e005832e12e9d19387aea9eb9d11b2cc3fc57b13001f44d281e423cd`. When updating Core, use the same release assembly in both clients and refresh their checksums.
 
