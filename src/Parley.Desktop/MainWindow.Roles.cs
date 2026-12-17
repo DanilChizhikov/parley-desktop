@@ -73,7 +73,11 @@ public sealed partial class MainWindow
         var folder = new TextBox { Text = _workspace.Preferences.RoleDirectory, IsReadOnly = true, PlaceholderText = folderLabel };
         AutomationProperties.SetName(folder, folderLabel);
         var diagnostics = new StackPanel { Spacing = 4 };
-        var clear = new Button { Content = UiText.Get("ClearRoleDirectory") };
+        var title = SettingsLayout.Text(folderLabel, "strong");
+        var roles = SettingsLayout.Text(string.Empty, "mono faint");
+        var labels = new StackPanel { Spacing = 3, Children = { title, roles } };
+        ToolTip.SetTip(title, UiText.Get("RoleDirectoryHelp"));
+        var clear = new Button { Content = UiText.Get("ClearRoleDirectory"), Classes = { "small", "quiet" } };
         var browse = DetailButton("BrowseRoleDirectory", () => RunAsync(async () =>
         {
             var picker = new FolderPickerOpenOptions { Title = folderLabel };
@@ -95,18 +99,21 @@ public sealed partial class MainWindow
             UpdateDetails();
         }));
         var actions = new WrapPanel { ItemSpacing = 6, LineSpacing = 6, Children = { browse, clear, reload } };
+        var heading = SettingsLayout.Header(labels, actions);
         var content = new StackPanel
         {
-            Spacing = 6,
-            Children = { DetailLabel(UiText.Get("RoleDirectoryHelp")), folder, actions, diagnostics }
+            Spacing = 8, Margin = new Avalonia.Thickness(14, 12), Children = { heading, folder }
         };
-        var section = new Expander { Header = UiText.Get("RoleSettings"), Content = content, IsExpanded = _roleCatalog.Invalid.Count > 0 };
+        var list = SettingsLayout.List(content);
+        var section = SettingsLayout.Section("RoleSettings", list, diagnostics);
         UpdateDetails();
         return section;
 
         void UpdateDetails()
         {
             folder.Text = _workspace.Preferences.RoleDirectory;
+            roles.Text = string.Join(", ", _roleCatalog.Roles.Keys);
+            folder.IsVisible = !string.IsNullOrEmpty(folder.Text);
             clear.IsEnabled = !string.IsNullOrEmpty(folder.Text);
             diagnostics.Children.Clear();
             foreach (var path in _roleCatalog.Invalid)
