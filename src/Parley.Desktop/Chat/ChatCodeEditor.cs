@@ -31,6 +31,8 @@ internal sealed class ChatCodeEditor : Border
             FontSize = 12, FontFamily = Typography.Mono, Height = Math.Clamp(lines * 17 + 5, 25, 295)
         };
         _editor.Options.EnableHyperlinks = false;
+        // Without this the editor scrolls the last line up to the top, leaving an empty block below the code.
+        _editor.Options.AllowScrollBelowDocument = false;
         _editor[!TextEditor.ForegroundProperty] = new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("ParleyTextBrush");
         Avalonia.Automation.AutomationProperties.SetName(_editor, UiText.Get("CodeBlock") + " · " + language);
         Child = _editor;

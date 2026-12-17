@@ -1029,6 +1029,15 @@ public sealed partial class MainWindow : Window
         {
             Attachments = attachments, Options = options, PresentationPrompt = preview?.Prompt
         };
+        if (chat.HasBackgroundWork && chat.RestartsBackend(submission))
+        {
+            var warning = (UiText.Get("StopBackgroundTasks"), UiText.Get("StopBackgroundTasksMessage"));
+            if (await ChoiceDialog.ShowDangerAsync(this, warning, UiText.Get("StopAndContinue"), UiText.Get("CancelAction")) != 0)
+            {
+                return;
+            }
+        }
+
         if (chat.Start(submission, _lifetime.Token, autoMerge))
         {
             if (preview is null)
@@ -1611,6 +1620,16 @@ public sealed partial class MainWindow : Window
             {
                 _restartAfterUpdate = false;
                 return;
+            }
+
+            if (_chats.Values.Any(chat => chat.HasBackgroundWork))
+            {
+                var text = (UiText.Get("StopBackgroundTasks"), UiText.Get("QuitWithBackgroundTasksMessage"));
+                if (await ChoiceDialog.ShowDangerAsync(this, text, UiText.Get("QuitParley"), UiText.Get("CancelAction")) != 0)
+                {
+                    _restartAfterUpdate = false;
+                    return;
+                }
             }
         }
         finally

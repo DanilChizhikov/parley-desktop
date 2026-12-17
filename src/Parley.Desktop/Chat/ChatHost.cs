@@ -5,8 +5,11 @@ namespace Parley.Desktop.Chat;
 internal sealed class ChatHost(
     Func<SessionEvent, ValueTask> publish,
     Func<PendingApproval, bool, ValueTask> updateApproval,
-    Func<ToolCall, bool>? automaticallyApprove = null) : ISessionHost
+    Func<ToolCall, bool>? automaticallyApprove = null) : ISessionHost, IBackgroundActivityHost
 {
+    /// <summary>Receives work the backend does between turns. Called on a background thread.</summary>
+    internal IBackgroundActivityHost? Activity { get; init; }
+
     public ValueTask PublishAsync(SessionEvent message) => publish(message);
 
     public async ValueTask<ApprovalDecision> RequestApprovalAsync(ApprovalRequest request, CancellationToken token)
@@ -28,4 +31,10 @@ internal sealed class ChatHost(
             await updateApproval(pending, false);
         }
     }
+
+    public void OnBackgroundTurnPending() => Activity?.OnBackgroundTurnPending();
+
+    public void OnBackgroundTasksChanged(IReadOnlyList<BackgroundTask> tasks) => Activity?.OnBackgroundTasksChanged(tasks);
+
+    public void OnBackgroundTaskFinished(BackgroundTask task) => Activity?.OnBackgroundTaskFinished(task);
 }

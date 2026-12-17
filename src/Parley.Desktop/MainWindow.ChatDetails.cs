@@ -214,12 +214,14 @@ public sealed partial class MainWindow
         {
             ChatDetailsSection.Todos => transcript.TodoRevision.ToString(CultureInfo.InvariantCulture),
             ChatDetailsSection.Plan => $"{ComposerMode}:{chat.CanSend}:{transcript.LatestPlan}",
-            ChatDetailsSection.Tasks => $"{chat.Status}:{chat.QueuedCount}:{transcript.Progress}:{AgentRevision(transcript)}",
+            ChatDetailsSection.Tasks => $"{chat.Status}:{chat.QueuedCount}:{transcript.Progress}:{AgentRevision(transcript)}:{BackgroundRevision(chat)}",
             ChatDetailsSection.Agents => DelegationDetailsState(chat) + ":" + AgentRevision(transcript),
             ChatDetailsSection.Changes => $"{_worktreeChanges?.Review?.Tree}:{_changesCancellation is not null}:{chat.Session.AutoMerge}",
             ChatDetailsSection.Mcp => chat.Configuration.McpSnapshot?.Revision + "|" + chat.Configuration.McpError +
                 "|" + string.Join(',', chat.McpStatuses.Values.Select(status => status.ToString())) + "|" + string.Join(',', options.DisabledServers),
             ChatDetailsSection.Skills => string.Join(',', chat.Configuration.Skills.Skills) +
+                "|" + string.Join(',', chat.Configuration.ClaudeSkills) + "|" + string.Join(',', options.DisabledClaudeSkills) +
+                "|" + chat.HasStarted + "|" + ChatProfile(chat).Kind +
                 "|" + string.Join(',', options.DisabledSkills) + "|" + string.Join(',', options.AutoSkills) +
                 "|" + string.Join(',', chat.Session.PendingAutoSkills?.Select(skill => skill.Id) ?? []),
             ChatDetailsSection.Usage => $"{transcript.Usage.Input}:{transcript.Usage.Output}:{transcript.Usage.Context}:{transcript.Usage.Limits}:{transcript.Usage.Reasoning}:{transcript.Usage.CacheRead}:{transcript.Usage.CacheWrite}:{transcript.Usage.ToolRevision}",
@@ -268,6 +270,9 @@ public sealed partial class MainWindow
             controls.Add(EmptyDetail(IconGeometry.Inbox, UiText.Get("NoItems")));
         }
     }
+
+    private static string BackgroundRevision(ProjectChat chat) =>
+        string.Join('|', chat.BackgroundTasks.Select(task => $"{task.TaskId}:{task.Activity}:{task.ToolUses}"));
 
     private static string AgentRevision(ChatTranscript transcript)
     {
@@ -341,6 +346,21 @@ public sealed partial class MainWindow
             controls.Add(DetailRow(spinner, text, stop));
         }
 
+        var background = chat.BackgroundTasks;
+        for (var index = 0; index < background.Count; index++)
+        {
+            var task = background[index];
+            var spinner = new LoadingSpinner { Width = 14, Height = 14, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 3, 0, 0) };
+            var title = string.IsNullOrWhiteSpace(task.Description) ? task.Kind : task.Description;
+            var text = new StackPanel { Spacing = 2, Children = { DetailLabel(title, "strong") } };
+            if (!string.IsNullOrWhiteSpace(task.Activity))
+            {
+                text.Children.Add(DetailLabel(task.Activity));
+            }
+
+            controls.Add(DetailRow(spinner, text));
+        }
+
         if (chat.QueuedCount > 0)
         {
             var icon = new LineIcon { Data = IconGeometry.Hourglass, Width = 15, Height = 15, VerticalAlignment = VerticalAlignment.Top };
@@ -394,6 +414,12 @@ public sealed partial class MainWindow
         AddDetailAction(IconGeometry.Settings, UiText.Get("ManageConfiguration"), () => OpenSettings(SettingsCategory.McpAndSkills));
         var skills = chat.Configuration.Skills.Skills;
         var names = skills.Select(skill => skill.Name).ToArray();
+        var claude = ChatProfile(chat).Kind == BackendKind.Claude ? chat.Configuration.ClaudeSkills : [];
+        if (claude.Count > 0)
+        {
+            RenderClaudeSkills(chat, options, claude);
+        }
+
         if (string.IsNullOrWhiteSpace(ChatDetailsSearch.Text))
         {
             controls.Add(SectionHeader(UiText.Get("ChatAutoSkills")));
@@ -415,7 +441,11 @@ public sealed partial class MainWindow
 
         if (skills.Count == 0)
         {
-            controls.Add(EmptyDetail(IconGeometry.Sparkles, UiText.Get("SkillsEmpty")));
+            if (claude.Count == 0)
+            {
+                controls.Add(EmptyDetail(IconGeometry.Sparkles, UiText.Get("SkillsEmpty")));
+            }
+
             return;
         }
 
@@ -1074,6 +1104,62 @@ public sealed partial class MainWindow
             chat.SetOptions(saved.Options, saved.PendingAutoSkills);
         }
     }
+
+    /// <summary>The project's Claude Code skills. Claude loads them when it starts, so they are chosen before the first message.</summary>
+    private void RenderClaudeSkills(ProjectChat chat, ChatOptions options, IReadOnlyList<Parley.Desktop.Configuration.ClaudeProjectSkill> skills)
+    {
+        var controls = ChatDetailsContent.Children;
+        var editable = chat.IsWritable && !chat.HasStarted;
+        var names = skills.Select(skill => skill.Name).ToArray();
+        var all = editable
+            ? AllSwitch(chat, names, (options.DisabledClaudeSkills, disabled => chat.Session.Options with { DisabledClaudeSkills = disabled }))
+            : null;
+        controls.Add(SectionHeader(UiText.Get("ProjectClaudeSkills"), all));
+        var shown = 0;
+        for (var index = 0; index < skills.Count; index++)
+        {
+            var skill = skills[index];
+            if (!MatchesDetailsFilter(skill.Name) && !MatchesDetailsFilter(skill.Description))
+            {
+                continue;
+            }
+
+            shown++;
+            var enabled = !options.DisabledClaudeSkills.Contains(skill.Name, StringComparer.Ordinal);
+            var toggle = DetailSwitch(enabled, editable);
+            toggle.IsCheckedChanged += (_, _) => RunAsync(() =>
+            {
+                var updated = ToggleName(chat.Session.Options.DisabledClaudeSkills, skill.Name, toggle.IsChecked != true);
+                return UpdateOptionsAsync(chat, chat.Session.Options with { DisabledClaudeSkills = updated });
+            });
+            var title = new TextBlock { Text = "/" + skill.Name, FontWeight = Avalonia.Media.FontWeight.Medium };
+            var text = new StackPanel { Spacing = 2, Children = { title } };
+            if (!string.IsNullOrWhiteSpace(skill.Description))
+            {
+                var description = DetailLabel(skill.Description, "small muted");
+                description.MaxLines = 3;
+                description.TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis;
+                ToolTip.SetTip(description, skill.Description);
+                text.Children.Add(description);
+            }
+
+            if (!enabled)
+            {
+                text.Children.Add(DetailLabel(UiText.Get("SkillOffInChat"), "caption"));
+            }
+
+            controls.Add(DetailRow(toggle, text));
+        }
+
+        if (shown == 0)
+        {
+            controls.Add(DetailLabel(UiText.Get("NoMatches"), "muted"));
+        }
+
+        controls.Add(DetailLabel(UiText.Get(editable ? "ProjectClaudeSkillsHint" : "ProjectClaudeSkillsFixed"), "caption"));
+    }
+
+    private static BackendProfile ChatProfile(ProjectChat chat) => chat.Session.NextProfile ?? chat.Session.Profile;
 
     private bool MatchesDetailsFilter(string item)
     {

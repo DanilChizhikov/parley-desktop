@@ -19,20 +19,21 @@ internal sealed class ProjectConfigurations(string global, ISecretStore secrets,
         var skillsPath = Path.Combine(global, "skills");
         var skillPaths = new SkillCatalogPaths(root, skillsPath);
         var skills = await loader.LoadAsync(skillPaths, token);
+        var claudeSkills = ClaudeProjectSkills.Load(root);
 
         try
         {
             var snapshot = await McpConfigurationSnapshot.CaptureAsync(root, global, token);
             var mcp = await snapshot.LoadAsync([], token);
-            return new ProjectConfiguration(skills, mcp, null) { McpSnapshot = snapshot };
+            return new ProjectConfiguration(skills, mcp, null) { McpSnapshot = snapshot, ClaudeSkills = claudeSkills };
         }
         catch (AgentBackendException error) when (error.Code == "mcp_configuration_invalid")
         {
-            return new ProjectConfiguration(skills, null, error.Code);
+            return new ProjectConfiguration(skills, null, error.Code) { ClaudeSkills = claudeSkills };
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            return new ProjectConfiguration(skills, null, "mcp_configuration_invalid");
+            return new ProjectConfiguration(skills, null, "mcp_configuration_invalid") { ClaudeSkills = claudeSkills };
         }
     }
 

@@ -715,7 +715,7 @@ public sealed partial class MainWindow
             {
                 if (_chats.Find(chat.Session.Id) == chat)
                 {
-                    chat.RefreshSkills(configuration.Skills);
+                    chat.RefreshSkills(configuration.Skills, configuration.ClaudeSkills);
                 }
             }
         }

@@ -28,7 +28,17 @@ public sealed partial class MainWindow
             var profile = chat.Session.Profile;
             var settings = TrustedSettings(root);
             var directories = settings is null ? [] : ProjectSharedContext.Directories(root, settings);
-            return ClaudeArgumentBuilder.Build(profile.ExtraArguments, directories);
+            var arguments = ClaudeArgumentBuilder.Build(profile.ExtraArguments, directories);
+            var plugins = Path.Combine(WorkspacePaths.SettingsDirectory(), "claude-skills");
+            try
+            {
+                var plugin = ClaudeProjectSkills.PreparePlugin(plugins, chat.Session.Id, (root, chat.WorkingDirectory), chat.EnabledClaudeSkills);
+                return plugin is null ? arguments : [.. arguments, "--plugin-dir", plugin];
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                return arguments;
+            }
         };
         chat.ReadProjectInstructions = () =>
         {

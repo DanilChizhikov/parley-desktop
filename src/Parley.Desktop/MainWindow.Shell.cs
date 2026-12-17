@@ -271,6 +271,11 @@ public sealed partial class MainWindow
         var status = chat?.Status ?? ProjectStatus.Idle;
         var starting = chat is { IsRunning: true } && chat.Transcript.Lines.Count == 0;
         var text = StatusBarFormatter.StatusText(status, starting);
+        if (chat is { IsRunning: false, BackgroundTasks.Count: > 0 and var background })
+        {
+            text = background == 1 ? UiText.Get("BackgroundTaskRunning") : UiText.Format("BackgroundTasksRunning", background);
+        }
+
         var directory = chat is { WorktreeAvailable: true } ? chat.WorkingDirectory : project.Root;
         var location = PathDisplay.Shorten(directory);
         var profile = chat?.Session.Profile ?? ComposerProfile;
@@ -345,7 +350,7 @@ public sealed partial class MainWindow
         var done = todos.Count(todo => todo.Status == ChatTodoStatus.Completed);
         DetailsProgress.Text = DetailsTabs.Selected == ChatDetailsSection.Todos && todos.Count > 0
             ? UiText.Format("TodosProgress", done, todos.Count) : null;
-        var tasks = (chat?.IsRunning == true ? 1 : 0) + (chat?.QueuedCount ?? 0);
+        var tasks = (chat?.IsRunning == true ? 1 : 0) + (chat?.QueuedCount ?? 0) + (chat?.BackgroundTasks.Count ?? 0);
         DetailsTabs.SetCount(ChatDetailsSection.Tasks, tasks == 0 ? null : tasks.ToString(System.Globalization.CultureInfo.InvariantCulture));
         var agents = chat is null ? 0 : CountRelatedChats(chat);
         DetailsTabs.SetCount(ChatDetailsSection.Agents, agents == 0 ? null : agents.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -358,12 +363,16 @@ public sealed partial class MainWindow
         var skills = chat?.Configuration.Skills.Skills ?? [];
         var disabledSkills = chat?.Session.Options.DisabledSkills ?? [];
         var enabledSkills = skills.Count(skill => !disabledSkills.Contains(skill.Name, StringComparer.Ordinal));
-        DetailsTabs.SetCount(ChatDetailsSection.Skills, skills.Count == 0 ? null : enabledSkills.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        var claudeSkills = chat is not null && (chat.Session.NextProfile ?? chat.Session.Profile).Kind == BackendKind.Claude
+            ? chat.Configuration.ClaudeSkills.Count : 0;
+        enabledSkills += claudeSkills == 0 ? 0 : chat!.EnabledClaudeSkills.Count;
+        var listedSkills = skills.Count + claudeSkills;
+        DetailsTabs.SetCount(ChatDetailsSection.Skills, listedSkills == 0 ? null : enabledSkills.ToString(System.Globalization.CultureInfo.InvariantCulture));
         var usage = transcript?.Usage;
         var total = usage is null ? 0 : usage.Input + usage.Output + usage.CacheRead + usage.CacheWrite;
         DetailsTabs.SetCount(ChatDetailsSection.Usage, total == 0 ? null : StatusBarFormatter.Tokens(total));
         McpQuickLabel.Text = mcp is null ? UiText.Get("McpShort") : $"{UiText.Get("McpShort")} {mcp}";
-        SkillsQuickLabel.Text = skills.Count == 0 ? UiText.Get("SkillsShort") : $"{UiText.Get("SkillsShort")} {enabledSkills}";
+        SkillsQuickLabel.Text = listedSkills == 0 ? UiText.Get("SkillsShort") : $"{UiText.Get("SkillsShort")} {enabledSkills}";
         McpQuickButton.IsEnabled = chat is not null;
         SkillsQuickButton.IsEnabled = chat is not null;
         SendContextButton.IsEnabled = chat is not null && !_busyVisible;
