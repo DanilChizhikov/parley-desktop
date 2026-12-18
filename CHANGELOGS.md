@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.7.0] - 2026-12-18
+
+### Fixed
+
+- Claude no longer goes silent after it starts background agents. A Claude chat keeps one process across messages, so background agents keep running, their progress appears under **Details → Tasks**, and Claude continues in the chat when they finish.
+- A message sent while a background task finishes no longer ends with an empty reply.
+- Stopping a Claude reply keeps the chat's Claude process and its background work. **Force stop** still ends the process.
+- MCP servers stay connected between messages of a chat.
+- Claude replies no longer repeat a sentence when the CLI sends each content block as its own message.
+- A subagent resumed with SendMessage no longer leaves its first card running in the agent graph.
+- Code blocks no longer scroll past their last line, which left a large empty area below the code.
+
+### Added
+
+- Claude Code skills from the project's `.claude/skills` appear in the chat's **Skills** panel. All are on by default; turn any off before the first message. Run one with `/name args` exactly as in Claude Code. Parley passes only the chosen skills and still ignores the project's other Claude settings.
+- Set `PARLEY_CLAUDE_TRACE=1` to write each Claude process's raw stream to `~/Library/Logs/Parley` (or the settings `logs` folder on Windows and Linux).
+
+### Changed
+
+- Settings have a scrollable navigation sidebar and redesigned pages for profiles, preferences, and project configuration.
+
 ## [0.6.1] - 2026-12-14
 
 ### Added

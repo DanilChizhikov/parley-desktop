@@ -1,139 +1,196 @@
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Automation;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Parley.Core.Mcp;
-using Parley.Desktop.Properties;
 using Parley.Desktop.Appearance;
+using Parley.Desktop.Properties;
+using Parley.Desktop.Settings;
 
 namespace Parley.Desktop.Configuration;
 
 internal sealed class ConfigurationPanel : UserControl
 {
-    private readonly StackPanel _servers = new() { Spacing = 4 };
-    private ProjectConfiguration _configuration;
-    private readonly TextBlock _error = new() { TextWrapping = TextWrapping.Wrap, IsVisible = false };
+    private readonly StackPanel _servers = new();
+    private readonly ContentControl _skills = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch };
+    private readonly TextBlock _error = new() { TextWrapping = TextWrapping.Wrap, IsVisible = false, Classes = { "danger" } };
+    private readonly Dictionary<string, (ToggleSwitch Toggle, TextBlock Status, Border Dot)> _serverRows = new(StringComparer.Ordinal);
     private IReadOnlyList<string> _disabled = [];
+    private bool _syncingDefaults;
+
+    internal WrapPanel ServerActions { get; } = new() { ItemSpacing = 6, LineSpacing = 6 };
+    internal StackPanel ServerTools { get; } = new() { Spacing = 6 };
+    internal WrapPanel SkillActions { get; } = new() { ItemSpacing = 6, LineSpacing = 6 };
+    internal StackPanel SkillTools { get; } = new() { Spacing = 6 };
 
     internal event Action<string, bool>? DefaultChanged;
-    internal event Action? ImportRequested;
+    internal event Action<string>? EditServerRequested;
+    internal event Action<string>? EditSkillRequested;
 
-    internal ConfigurationPanel(ProjectConfiguration configuration, string project, string global)
+    internal ConfigurationPanel(string? project, string global)
     {
-        _configuration = configuration;
-        _error.Classes.Add("danger");
-
-        var content = new StackPanel { Spacing = 10 };
-        content.Children.Add(Heading("ConfigurationFolders"));
-        var folders = new StackPanel
+        var globalName = UiText.Get("SettingsGlobalFolder");
+        var globalLocation = Path.GetRelativePath(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), global);
+        var globalPath = globalLocation.StartsWith("..", StringComparison.Ordinal) ? global : Path.Combine("~", globalLocation);
+        var globalRow = CreateFolder(globalName, global, globalPath);
+        Border folders;
+        if (project is not null)
         {
-            Children = { CreateFolder("GlobalConfigurationFolder", global), CreateFolder("ProjectConfigurationFolder", project) }
-        };
-        content.Children.Add(Section(folders));
-        content.Children.Add(_error);
-        var import = new Button { Content = UiText.Get("ImportMcp") };
-        import.Click += (_, _) => ImportRequested?.Invoke();
-        var heading = Heading("McpServers");
-        var header = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Children = { heading, import } };
-        Grid.SetColumn(import, 1);
-        content.Children.Add(header);
-        content.Children.Add(Section(_servers));
-        content.Children.Add(Heading("Skills"));
-        if (configuration.Skills.Skills.Count == 0)
+            var name = Path.GetFileName(Path.GetDirectoryName(project));
+            var title = UiText.Format("SettingsProjectFolder", name ?? string.Empty);
+            var projectRow = CreateFolder(title, project, ".parley/mcp.json · .parley/skills/");
+            folders = SettingsLayout.List(globalRow, projectRow);
+        }
+        else
         {
-            var empty = Text(UiText.Get("NoSkills"));
-            empty.Classes.Add("muted");
-            content.Children.Add(empty);
+            folders = SettingsLayout.List(globalRow);
         }
 
-        var skills = configuration.Skills.Skills;
-        var skillRows = new StackPanel();
-        for (var i = 0; i < skills.Count; i++)
+        var folderSection = SettingsLayout.Section("ConfigurationFolders", folders, _error);
+        var serverTitle = SettingsLayout.Text(UiText.Get("McpServers"), "heading");
+        var serverHeader = SettingsLayout.Header(serverTitle, ServerActions);
+        var serverList = new Border { Child = _servers, Classes = { "settings-list" } };
+        var serverSection = new StackPanel { Spacing = 8, Children = { serverHeader, serverList, ServerTools } };
+        var skillTitle = SettingsLayout.Text(UiText.Get("Skills"), "heading");
+        var skillHeader = SettingsLayout.Header(skillTitle, SkillActions);
+        var skillSection = new StackPanel { Spacing = 8, Children = { skillHeader, _skills, SkillTools } };
+        Content = new StackPanel { Spacing = 22, Children = { folderSection, serverSection, skillSection } };
+    }
+
+    internal void RenderServers(ProjectConfiguration configuration, IReadOnlyList<string> editable)
+    {
+        _servers.Children.Clear();
+        _serverRows.Clear();
+        if (configuration.Servers.Count == 0)
         {
-            var skill = skills[i];
-            var name = Typography.Text(skill.Name, "mono");
-            var description = Text(skill.Description);
-            description.Classes.AddRange(["muted", "small"]);
-            var labels = new StackPanel { Spacing = 3, Children = { name, description } };
-            var icon = new LineIcon { Data = IconGeometry.Zap, Width = 14, Height = 14 };
-            icon.Classes.Add("muted");
-            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 10, Children = { icon, labels } };
+            var key = configuration.McpError is null ? "NoMcpServers" : "McpConfigurationInvalid";
+            var message = SettingsLayout.Text(UiText.Get(key), configuration.McpError is null ? "settings-description" : "danger");
+            message.Margin = new Thickness(14, 12);
+            _servers.Children.Add(message);
+        }
+
+        for (var index = 0; index < configuration.Servers.Count; index++)
+        {
+            var name = configuration.Servers[index];
+            var dot = new Border { Classes = { "status-dot" }, VerticalAlignment = VerticalAlignment.Center };
+            var title = SettingsLayout.Text(name, "mono strong");
+            var status = SettingsLayout.Text(string.Empty, "settings-description");
+            var labels = new StackPanel { Spacing = 3, Children = { title, status } };
+            var text = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 8, Children = { dot, labels } };
             Grid.SetColumn(labels, 1);
-            row.Classes.Add("settings-row");
-            skillRows.Children.Add(row);
-        }
-        content.Children.Add(Section(skillRows));
+            var toggle = new ToggleSwitch
+            {
+                IsChecked = !_disabled.Contains(name, StringComparer.Ordinal), OnContent = null, OffContent = null, MinWidth = 0
+            };
+            var hint = UiText.Get("InNewChats");
+            LineIcon.Label(toggle, $"{name} · {hint}");
+            toggle.IsCheckedChanged += (_, _) =>
+            {
+                if (!_syncingDefaults)
+                {
+                    DefaultChanged?.Invoke(name, toggle.IsChecked == true);
+                }
+            };
+            var toggleLabel = SettingsLayout.Text(hint, "settings-description");
+            toggleLabel.VerticalAlignment = VerticalAlignment.Center;
+            var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { toggleLabel, toggle } };
+            if (editable.Contains(name, StringComparer.Ordinal))
+            {
+                var edit = LineIcon.CompactButton(IconGeometry.Pencil, UiText.Get("EditGlobalMcpServer"));
+                edit.Click += (_, _) => EditServerRequested?.Invoke(name);
+                actions.Children.Add(edit);
+            }
 
-        var diagnostics = configuration.Skills.Diagnostics;
-        for (var i = 0; i < diagnostics.Count; i++)
-        {
-            var diagnostic = diagnostics[i];
-            var warning = Text(UiText.Format("SkillDiagnostic", diagnostic.Path));
-            warning.Classes.Add("warning");
-            content.Children.Add(warning);
-        }
+            var row = SettingsLayout.Row(text, actions);
+            row.SizeChanged += (_, args) => toggleLabel.IsVisible = args.NewSize.Width >= 420;
+            if (index > 0)
+            {
+                _servers.Children.Add(SettingsLayout.Divider());
+            }
 
-        Content = content;
+            _servers.Children.Add(row);
+            _serverRows.Add(name, (toggle, status, dot));
+        }
     }
 
     internal void UpdateServers(IReadOnlyDictionary<string, McpServerStatus>? statuses)
     {
-        _servers.Children.Clear();
-        if (_configuration.McpError is not null)
+        foreach (var (name, row) in _serverRows)
         {
-            var error = Text(UiText.Get("McpConfigurationInvalid"));
-            error.Classes.Add("danger");
-            _servers.Children.Add(error);
-        }
-        else if (_configuration.Servers.Count == 0)
-        {
-            _servers.Children.Add(Text(UiText.Get("NoMcpServers")));
-        }
-
-        var names = _configuration.Servers;
-        for (var i = 0; i < names.Count; i++)
-        {
-            var name = names[i];
             var status = statuses?.GetValueOrDefault(name);
             var state = status?.State ?? McpServerState.None;
             var label = UiText.Get("McpStatus" + state);
             var detail = status?.Code is { } code ? $" ({code})" : string.Empty;
-            var title = Typography.Text(name, "mono");
-            var statusText = Text(label + detail);
-            statusText.Classes.Add("small");
-            statusText.Classes.Set("success", state == McpServerState.Ready);
-            statusText.Classes.Set("danger", state == McpServerState.Failed);
-            statusText.Classes.Set("muted", state is not (McpServerState.Ready or McpServerState.Failed));
-            var text = new StackPanel { Spacing = 3, Children = { title, statusText } };
-            var toggle = new ToggleSwitch
-            {
-                IsChecked = !_disabled.Contains(name, StringComparer.Ordinal), OnContent = null, OffContent = null,
-                MinWidth = 0, VerticalAlignment = VerticalAlignment.Center
-            };
-            var hint = UiText.Get("InNewChats");
-            AutomationProperties.SetName(toggle, name + " · " + hint);
-            ToolTip.SetTip(toggle, hint);
-            toggle.IsCheckedChanged += (_, _) => DefaultChanged?.Invoke(name, toggle.IsChecked == true);
-            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 12, Children = { text, toggle } };
-            row.Classes.Add("settings-row");
-            Grid.SetColumn(toggle, 1);
-            _servers.Children.Add(row);
+            row.Status.Text = label + detail;
+            row.Dot.Classes.Set("success", state == McpServerState.Ready);
+            row.Dot.Classes.Set("info", state == McpServerState.Connecting);
+            row.Dot.Classes.Set("danger", state == McpServerState.Failed);
         }
     }
 
-    internal void ShowDefaults(IReadOnlyList<string> disabled) => _disabled = disabled;
-
-    internal void RefreshConfiguration(ProjectConfiguration configuration, IReadOnlyDictionary<string, McpServerStatus>? statuses)
+    internal void ShowDefaults(IReadOnlyList<string> disabled)
     {
-        _configuration = configuration;
-        UpdateServers(statuses);
+        _disabled = disabled;
+        _syncingDefaults = true;
+        try
+        {
+            foreach (var (name, row) in _serverRows)
+            {
+                row.Toggle.IsChecked = !disabled.Contains(name, StringComparer.Ordinal);
+            }
+        }
+        finally
+        {
+            _syncingDefaults = false;
+        }
     }
 
-    private Control CreateFolder(string title, string path)
+    internal void RenderSkills(ProjectConfiguration configuration, IReadOnlyList<string> editable)
     {
-        var button = new Button { Content = UiText.Get("OpenFolder"), IsEnabled = Directory.Exists(path) };
+        var skills = configuration.Skills.Skills;
+        var rows = new List<Control>();
+        for (var index = 0; index < skills.Count; index++)
+        {
+            var skill = skills[index];
+            var name = SettingsLayout.Text(skill.Name, "mono strong");
+            var description = SettingsLayout.Text(skill.Description, "settings-description");
+            var labels = new StackPanel { Spacing = 3, Children = { name, description } };
+            var icon = new LineIcon
+            {
+                Data = IconGeometry.Zap, Width = 14, Height = 14, VerticalAlignment = VerticalAlignment.Center, Classes = { "muted" }
+            };
+            var text = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 10, Children = { icon, labels } };
+            Grid.SetColumn(labels, 1);
+            var edit = LineIcon.CompactButton(IconGeometry.Pencil, UiText.Get("EditGlobalSkill"));
+            edit.IsVisible = editable.Contains(skill.Name, StringComparer.Ordinal);
+            edit.Click += (_, _) => EditSkillRequested?.Invoke(skill.Name);
+            rows.Add(SettingsLayout.Row(text, edit));
+        }
+
+        if (rows.Count == 0)
+        {
+            var empty = SettingsLayout.Text(UiText.Get("NoSkills"), "settings-description");
+            empty.Margin = new Thickness(14, 12);
+            rows.Add(empty);
+        }
+
+        var list = SettingsLayout.List(rows.ToArray());
+        var content = new StackPanel { Spacing = 6, Children = { list } };
+        var diagnostics = configuration.Skills.Diagnostics;
+        for (var index = 0; index < diagnostics.Count; index++)
+        {
+            var message = UiText.Format("SkillDiagnostic", diagnostics[index].Path);
+            content.Children.Add(SettingsLayout.Text(message, "warning"));
+        }
+
+        _skills.Content = content;
+    }
+
+    private Grid CreateFolder(string title, string path, string displayPath)
+    {
+        var button = SettingsLayout.Action("OpenFolder", IconGeometry.FolderOpen);
+        button.IsEnabled = Directory.Exists(path);
         button.Click += async (_, _) =>
         {
             try
@@ -148,29 +205,11 @@ internal sealed class ConfigurationPanel : UserControl
 
             _error.Text = UiText.Get("OpenFolderFailed");
         };
-        var location = Text(path);
-        location.Classes.Add("path");
-        var heading = Text(UiText.Get(title));
+        var location = Typography.Text(displayPath, "path");
+        location.TextTrimming = TextTrimming.CharacterEllipsis;
+        ToolTip.SetTip(location, path);
+        var heading = SettingsLayout.Text(title, "strong");
         var text = new StackPanel { Spacing = 3, Children = { heading, location } };
-        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 12, Children = { text, button } };
-        row.Classes.Add("settings-row");
-        Grid.SetColumn(button, 1);
-        return row;
+        return SettingsLayout.Row(text, button);
     }
-
-    private static Border Section(Control content)
-    {
-        var border = new Border { Child = content };
-        border.Classes.Add("settings-list");
-        return border;
-    }
-
-    private static TextBlock Heading(string key)
-    {
-        var heading = Text(UiText.Get(key));
-        heading.Classes.Add("heading");
-        return heading;
-    }
-
-    private static TextBlock Text(string value) => new() { Text = value, TextWrapping = TextWrapping.Wrap };
 }

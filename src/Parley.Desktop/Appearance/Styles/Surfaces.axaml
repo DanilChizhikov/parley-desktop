@@ -490,7 +490,7 @@
     <Setter Property="BorderBrush" Value="{DynamicResource ParleyFocusBrush}" />
   </Style>
   <Style Selector="RadioButton.theme-option">
-    <Setter Property="Padding" Value="{StaticResource ParleyCardPadding}" />
+    <Setter Property="Padding" Value="8" />
     <Setter Property="CornerRadius" Value="{StaticResource ParleyRadiusLarge}" />
     <Setter Property="Background" Value="{DynamicResource ParleySurfaceBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource ParleyBorderBrush}" />
@@ -528,7 +528,7 @@
   <Style Selector="ContentControl.theme-swatch">
     <Setter Property="Template">
       <ControlTemplate>
-        <Border Height="68" Background="{DynamicResource ParleyFrameBrush}"
+        <Border Height="74" Background="{DynamicResource ParleyFrameBrush}"
                 BorderBrush="{DynamicResource ParleyLine2Brush}" BorderThickness="1" CornerRadius="7" ClipToBounds="True">
           <Grid ColumnDefinitions="1*,2*" Margin="5" ColumnSpacing="5">
             <StackPanel Spacing="5" Margin="0,6" VerticalAlignment="Top">

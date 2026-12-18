@@ -1,22 +1,25 @@
 <UserControl xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:settings="using:Parley.Desktop.Settings"
+        xmlns:ui="using:Parley.Desktop.Appearance"
         x:Class="Parley.Desktop.Settings.PreferencesEditor">
-  <StackPanel Spacing="20">
-    <StackPanel x:Name="Themes" Spacing="10">
+  <StackPanel Spacing="22">
+    <StackPanel x:Name="Themes" Spacing="8">
       <TextBlock x:Name="ThemeLabel" Classes="heading" />
-      <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="10">
+      <Grid x:Name="ThemeCards" ColumnDefinitions="*,*,*,*" RowDefinitions="Auto,Auto" ColumnSpacing="10">
         <RadioButton x:Name="SystemOption" Classes="theme-option" GroupName="Themes"
                      HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
           <StackPanel Spacing="6">
-            <Grid ColumnDefinitions="*,*" ClipToBounds="True">
+            <Border CornerRadius="7" ClipToBounds="True">
+              <Grid ColumnDefinitions="*,*">
               <ThemeVariantScope RequestedThemeVariant="Light">
                 <ContentControl Classes="theme-swatch" />
               </ThemeVariantScope>
               <ThemeVariantScope Grid.Column="1" RequestedThemeVariant="Dark">
                 <ContentControl Classes="theme-swatch" />
               </ThemeVariantScope>
-            </Grid>
+              </Grid>
+            </Border>
             <TextBlock x:Name="SystemLabel" Classes="label" />
           </StackPanel>
         </RadioButton>
@@ -48,31 +51,31 @@
           </StackPanel>
         </RadioButton>
       </Grid>
-      <TextBlock x:Name="BehaviorLabel" Classes="heading" Margin="0,10,0,0" />
+      <TextBlock x:Name="BehaviorLabel" Classes="heading" Margin="0,14,0,0" />
       <Border Classes="settings-list">
         <StackPanel Spacing="0">
-          <Grid ColumnDefinitions="*,Auto" MinHeight="54" Margin="14,0">
-            <StackPanel Spacing="3" VerticalAlignment="Center" Margin="0,10,12,10">
-              <TextBlock x:Name="ShowReasoningLabel" TextWrapping="Wrap" />
-              <TextBlock x:Name="ShowReasoningHint" Classes="muted small" TextWrapping="Wrap" />
+          <Grid Classes="settings-row" ColumnDefinitions="*,Auto">
+            <StackPanel Spacing="3" VerticalAlignment="Center">
+              <TextBlock x:Name="ShowReasoningLabel" Classes="strong" TextWrapping="Wrap" />
+              <TextBlock x:Name="ShowReasoningHint" Classes="settings-description" TextWrapping="Wrap" />
             </StackPanel>
             <ToggleSwitch Grid.Column="1" x:Name="ShowReasoningOption" OnContent="{x:Null}" OffContent="{x:Null}"
                           MinWidth="0" VerticalAlignment="Center" />
           </Grid>
           <Border Classes="divider" />
-          <Grid ColumnDefinitions="*,Auto" MinHeight="54" Margin="14,0">
-            <StackPanel Spacing="3" VerticalAlignment="Center" Margin="0,10,12,10">
-              <TextBlock x:Name="GroupReadLabel" TextWrapping="Wrap" />
-              <TextBlock x:Name="GroupReadHint" Classes="muted small" TextWrapping="Wrap" />
+          <Grid Classes="settings-row" ColumnDefinitions="*,Auto">
+            <StackPanel Spacing="3" VerticalAlignment="Center">
+              <TextBlock x:Name="GroupReadLabel" Classes="strong" TextWrapping="Wrap" />
+              <TextBlock x:Name="GroupReadHint" Classes="settings-description" TextWrapping="Wrap" />
             </StackPanel>
             <ToggleSwitch Grid.Column="1" x:Name="GroupReadOption" OnContent="{x:Null}" OffContent="{x:Null}"
                           MinWidth="0" VerticalAlignment="Center" />
           </Grid>
           <Border Classes="divider" />
-          <Grid ColumnDefinitions="*,Auto" MinHeight="54" Margin="14,0">
-            <StackPanel Spacing="3" VerticalAlignment="Center" Margin="0,10,12,10">
-              <TextBlock x:Name="OpenSignInLinksLabel" TextWrapping="Wrap" />
-              <TextBlock x:Name="OpenSignInLinksHint" Classes="muted small" TextWrapping="Wrap" />
+          <Grid Classes="settings-row" ColumnDefinitions="*,Auto">
+            <StackPanel Spacing="3" VerticalAlignment="Center">
+              <TextBlock x:Name="OpenSignInLinksLabel" Classes="strong" TextWrapping="Wrap" />
+              <TextBlock x:Name="OpenSignInLinksHint" Classes="settings-description" TextWrapping="Wrap" />
             </StackPanel>
             <ToggleSwitch Grid.Column="1" x:Name="OpenSignInLinksOption" OnContent="{x:Null}" OffContent="{x:Null}"
                           MinWidth="0" VerticalAlignment="Center" />
@@ -80,40 +83,53 @@
         </StackPanel>
       </Border>
     </StackPanel>
-    <StackPanel x:Name="ProjectOptions" Spacing="10">
+    <ContentControl x:Name="ProjectSelectorHost" IsVisible="False" HorizontalContentAlignment="Stretch" />
+    <StackPanel x:Name="ProjectOptions" Spacing="8">
       <TextBlock x:Name="ProjectBehaviorLabel" Classes="heading" />
+      <TextBlock x:Name="ProjectBehaviorHint" Classes="settings-description" TextWrapping="Wrap" />
       <Border Classes="settings-list">
         <StackPanel>
           <Grid Classes="settings-row" ColumnDefinitions="*,Auto">
-            <TextBlock x:Name="DefaultPermissionLabel" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,12,0" />
-            <ComboBox Grid.Column="1" x:Name="DefaultPermissionPicker" MinWidth="130" MaxWidth="200" />
+            <TextBlock x:Name="DefaultPermissionLabel" Classes="strong" VerticalAlignment="Center" TextWrapping="Wrap" />
+            <ComboBox Grid.Column="1" x:Name="DefaultPermissionPicker" Width="220" MaxWidth="220" VerticalAlignment="Center" />
           </Grid>
           <Border Classes="divider" />
           <Grid Classes="settings-row" ColumnDefinitions="*,Auto">
-            <StackPanel Spacing="3" VerticalAlignment="Center" Margin="0,0,12,0">
-              <TextBlock x:Name="AutoMergeLabel" TextWrapping="Wrap" />
-              <TextBlock x:Name="AutoMergeHint" Classes="muted small" TextWrapping="Wrap" />
+            <StackPanel Spacing="3" VerticalAlignment="Center">
+              <TextBlock x:Name="AutoMergeLabel" Classes="strong" TextWrapping="Wrap" />
+              <TextBlock x:Name="AutoMergeHint" Classes="settings-description" TextWrapping="Wrap" />
             </StackPanel>
             <ToggleSwitch Grid.Column="1" x:Name="AutoMergeOption" OnContent="{x:Null}" OffContent="{x:Null}" MinWidth="0" VerticalAlignment="Center" />
           </Grid>
           <Border Classes="divider" />
           <Grid Classes="settings-row" ColumnDefinitions="*,Auto">
-            <StackPanel Spacing="3" VerticalAlignment="Center" Margin="0,0,12,0">
-              <TextBlock x:Name="MaxHopsLabel" TextWrapping="Wrap" />
-              <TextBlock x:Name="MaxHopsHint" Classes="muted small" TextWrapping="Wrap" />
+            <StackPanel Spacing="3" VerticalAlignment="Center">
+              <TextBlock x:Name="MaxHopsLabel" Classes="strong" TextWrapping="Wrap" />
+              <TextBlock x:Name="MaxHopsHint" Classes="settings-description" TextWrapping="Wrap" />
             </StackPanel>
-            <NumericUpDown Grid.Column="1" x:Name="MaxHopsInput" Minimum="1" Maximum="12" Increment="1" FormatString="0" Width="110" VerticalAlignment="Center" />
+            <Border Grid.Column="1" Classes="settings-segment" VerticalAlignment="Center">
+              <StackPanel Orientation="Horizontal" Spacing="2">
+                <Button x:Name="DecreaseDepth" Classes="quiet icon compact" Content="−" />
+                <Border Classes="settings-step-value">
+                  <TextBlock x:Name="MaxHopsValue" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <Button x:Name="IncreaseDepth" Classes="quiet icon compact">
+                  <ui:LineIcon Data="{x:Static ui:IconGeometry.Add}" Width="12" Height="12" />
+                </Button>
+              </StackPanel>
+            </Border>
           </Grid>
         </StackPanel>
       </Border>
     </StackPanel>
-    <StackPanel x:Name="InstructionsPanel" Spacing="6" IsVisible="False">
+    <ContentControl x:Name="SharedSettingsHost" IsVisible="False" HorizontalContentAlignment="Stretch" />
+    <StackPanel x:Name="InstructionsPanel" Spacing="8" IsVisible="False">
       <TextBlock x:Name="InstructionsLabel" Classes="heading" />
-      <TextBlock x:Name="InstructionsHint" Classes="muted small" TextWrapping="Wrap" />
-      <TextBox x:Name="ProjectInstructions" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="110" MaxHeight="280" MaxLength="24000" />
+      <TextBlock x:Name="InstructionsHint" Classes="settings-description" TextWrapping="Wrap" />
+      <TextBox x:Name="ProjectInstructions" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="74" MaxHeight="220" MaxLength="24000" />
     </StackPanel>
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="6">
-      <Button x:Name="SaveButton" Classes="primary" />
+      <Button x:Name="SaveButton" Classes="primary small" />
     </StackPanel>
   </StackPanel>
 </UserControl>

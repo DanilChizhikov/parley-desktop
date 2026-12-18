@@ -26,6 +26,8 @@ internal sealed class ChatTranscript
     private readonly ChatUsage _usage = new();
     private readonly Dictionary<ChatLine, ChatLine> _nested = [];
     private readonly Dictionary<Guid, Dictionary<string, string>> _parents = [];
+    private readonly HashSet<string> _backgroundTools = new(StringComparer.Ordinal);
+    private Guid? _deferredStart;
 
     internal IReadOnlyList<ChatLine> Lines => _lines;
     internal string LatestReply => _reply.ToString();
@@ -53,8 +55,26 @@ internal sealed class ChatTranscript
     {
         HistoryPosition = entry.Position;
         var record = entry.Record;
+        if (_deferredStart is { } deferred)
+        {
+            // A turn with an empty prompt is either an attachment-only message or a continuation, marked by the next record.
+            _deferredStart = null;
+            if (record is { Kind: "notice", Code: TurnStarted.ContinuationNotice } && record.TurnId == deferred)
+            {
+                BeginContinuation(deferred, trackModel: false);
+                return;
+            }
+
+            BeginTurn(deferred, ChatContext.DisplayPrompt(string.Empty), trackModel: false);
+        }
+
         switch (record.Kind)
         {
+            case "turn_started" when record.Prompt is { Length: 0 } && record.ImageCount is null:
+                _deferredStart = record.TurnId;
+                _currentTurn = record.TurnId;
+                HasIncompleteTurn = true;
+                break;
             case "turn_started":
                 BeginTurn(record.TurnId, ChatContext.DisplayPrompt(record.Prompt), trackModel: false);
                 break;
@@ -284,6 +304,80 @@ internal sealed class ChatTranscript
         }
     }
 
+    /// <summary>Starts a turn Claude began on its own after background work, with a notice instead of a user message.</summary>
+    internal void BeginContinuation(Guid turn, bool trackModel = true)
+    {
+        BeginTurn(turn, null, trackModel);
+        var label = UiText.Get("BackgroundContinuation");
+        _prompt = label;
+        Add("SpeakerNotice", label, TurnStarted.ContinuationNotice);
+    }
+
+    /// <summary>
+    /// Keeps the card of a tool that launched a background task running until the task ends, then shows its outcome.
+    /// The tool's own result arrives at once ("agent launched"), so it does not finish the card.
+    /// </summary>
+    internal void TrackBackgroundTask(BackgroundTask task, bool finished)
+    {
+        if (task.ToolUseId is not { } id)
+        {
+            return;
+        }
+
+        if (finished)
+        {
+            _backgroundTools.Remove(id);
+        }
+        else
+        {
+            _backgroundTools.Add(id);
+        }
+
+        ChatLine? line = null;
+        foreach (var pair in _tools)
+        {
+            if (pair.Key.Id == id)
+            {
+                line = pair.Value;
+                break;
+            }
+        }
+
+        if (line?.Tool is not { } call)
+        {
+            return;
+        }
+
+        if (finished)
+        {
+            call.Status = task.Status switch
+            {
+                "failed" => ToolRunStatus.Failed,
+                "stopped" or "killed" or "cancelled" => ToolRunStatus.Stopped,
+                _ => ToolRunStatus.Done
+            };
+            if (!string.IsNullOrWhiteSpace(task.Summary))
+            {
+                call.Result = task.Summary;
+            }
+
+            line.FinishedAt = DateTimeOffset.UtcNow;
+            line.Failed = call.Status == ToolRunStatus.Failed;
+        }
+        else
+        {
+            call.Status = ToolRunStatus.Running;
+            line.FinishedAt = null;
+            line.StartedAt ??= task.StartedAt ?? DateTimeOffset.UtcNow;
+        }
+
+        call.Revision++;
+        if (_toolRows.TryGetValue(line, out var row))
+        {
+            _updatedRows.Add(row);
+        }
+    }
+
     internal void SetAttachments(Guid turn, IReadOnlyList<AttachmentPreview> attachments)
     {
         if (attachments.Count == 0)
@@ -334,6 +428,9 @@ internal sealed class ChatTranscript
                 var steps = plan.Steps.Where(step => !string.IsNullOrWhiteSpace(step.Text))
                     .Select(step => new ChatTodo(step.Text, ChatTodo.ReadStatus(step.Status))).ToArray();
                 SetTodos(steps, plan.Explanation);
+                break;
+            case BackendEventReceived { Event: BackendNotice { Code: TurnStarted.ContinuationNotice } }:
+                // BeginContinuation already shows the localized notice.
                 break;
             case BackendEventReceived { Event: BackendNotice notice }:
                 Add("SpeakerNotice", notice.Message, notice.Code);
@@ -633,6 +730,13 @@ internal sealed class ChatTranscript
         if (line.Tool is { } call)
         {
             call.Revision++;
+            if (update.Finished && !failed && _backgroundTools.Contains(id))
+            {
+                // The task runs on; TrackBackgroundTask finishes the card.
+                call.Result = update.Text ?? string.Empty;
+                return;
+            }
+
             if (update.Finished)
             {
                 call.Result = update.Text ?? string.Empty;
@@ -758,7 +862,7 @@ internal sealed class ChatTranscript
 
         foreach (var pair in _tools)
         {
-            if (pair.Key.Turn == turn && pair.Value.Tool is { Status: ToolRunStatus.Running } call)
+            if (pair.Key.Turn == turn && pair.Value.Tool is { Status: ToolRunStatus.Running } call && !_backgroundTools.Contains(pair.Key.Id))
             {
                 call.Status = ToolRunStatus.Stopped;
                 call.Revision++;

@@ -284,10 +284,10 @@ public sealed partial class MainWindow
         }
 
         var chat = _chats.Find(id);
-        if (chat?.IsRunning == true)
+        if (chat is { IsRunning: true } or { HasBackgroundWork: true })
         {
             var title = UiText.Get("CloseRunningChat");
-            var message = UiText.Get("CloseRunningChatMessage");
+            var message = UiText.Get(chat.IsRunning ? "CloseRunningChatMessage" : "StopBackgroundTasksMessage");
             var choice = await ChoiceDialog.ShowDangerAsync(this, (title, message), UiText.Get("StopTask"), UiText.Get("CancelAction"));
             if (choice != 0)
             {
@@ -296,6 +296,7 @@ public sealed partial class MainWindow
 
             chat.ClearQueue();
             chat.Cancel(false);
+            await chat.StopBackgroundWorkAsync();
         }
 
         await UpdateProjectAsync(project.Root, current =>
