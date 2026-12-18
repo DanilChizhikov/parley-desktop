@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.7.0] - 2026-12-18
 
 ### Fixed
 
@@ -16,6 +16,10 @@
 
 - Claude Code skills from the project's `.claude/skills` appear in the chat's **Skills** panel. All are on by default; turn any off before the first message. Run one with `/name args` exactly as in Claude Code. Parley passes only the chosen skills and still ignores the project's other Claude settings.
 - Set `PARLEY_CLAUDE_TRACE=1` to write each Claude process's raw stream to `~/Library/Logs/Parley` (or the settings `logs` folder on Windows and Linux).
+
+### Changed
+
+- Settings have a scrollable navigation sidebar and redesigned pages for profiles, preferences, and project configuration.
 
 ## [0.6.1] - 2026-12-14
 
