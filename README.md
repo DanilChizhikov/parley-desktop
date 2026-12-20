@@ -53,12 +53,14 @@ See [Desktop releases](docs/releases.md) for update channels and package details
 ## Start a chat
 
 1. Select **Add folder** and choose a project folder.
-2. In the composer, choose a provider, model, reasoning effort and permission mode. **Preferences → Providers** opens profile settings in the same window. Claude Code and Codex can use an existing CLI sign-in. For an OpenAI-compatible API, add an endpoint and model. HTTPS endpoints accept a key stored in the system keychain. Loopback HTTP endpoints can run without a key.
+2. In the composer, choose a provider and permission mode. Open the model picker to choose a model and reasoning effort. Parley remembers the last selection for each profile. Supported models also offer Claude Code **Ultracode** or Codex **Persistent**. **Preferences → Providers** opens profile settings in the same window. Claude Code and Codex can use an existing CLI sign-in. For an OpenAI-compatible API, add an endpoint and model. HTTPS endpoints accept a key stored in the system keychain. Loopback HTTP endpoints can run without a key.
 3. Press **Enter** or **Ctrl/Command+Enter** to send. **Shift+Enter** adds a line and **Shift+Tab** cycles permissions.
 
 ## Working with chats
 
 Chats stay active when you switch tabs or projects. A Claude chat keeps one Claude process while it is open. Background agents keep running between your messages and appear under **Details → Tasks**. When they finish, Claude continues in the chat on its own, and you can write while they run. Closing the tab or quitting Parley stops them after a confirmation. Worktree chats can run concurrently. Requests in the project's main working directory run one at a time. Use the composer to switch provider in a chat. Parley retains the transcript and workspace and passes recent completed dialog to the new provider on your next send. Expand a project in the sidebar to reopen a saved chat. **Reconnect** refreshes read-only history and attempts to acquire an available lease. **Take over this chat** explicitly takes ownership from the current writer.
+
+Sending while a turn is running queues your message. Choose **Send** on a queued message to deliver it to the running Claude Code or Codex turn when supported. If delivery needs a new turn, **Stop and send** interrupts the current turn and sends that message next. Check the conversation before retrying a message marked **Unconfirmed**.
 
 Choose **System**, **Light**, **Dark**, or **Dracula** in **Preferences → Appearance**.
 
@@ -68,7 +70,7 @@ Open a second chat with **Split view**, **Ctrl/Command+\\**, or a chat tab's con
 
 Choose **New worktree chat** in the sidebar to select a base branch, name the new branch, choose a provider and role, and optionally send a first message. **Changes** shows the session's changed files and opens the merge review.
 
-**Preferences → Updates** controls the Stable or Preview channel and automatic downloads. These preferences apply after restarting Parley. Unpackaged builds and Linux packages managed by the system package manager do not download in-app updates.
+**Preferences → Updates** controls the Stable or Preview channel and automatic downloads. When a downloaded update is ready, open its release notes from the sidebar to restart and install it. Update preferences apply after restarting Parley. Unpackaged builds and Linux packages managed by the system package manager do not download in-app updates.
 
 Open **Preferences → Updates → Preview chat UI** or run `./scripts/run.sh -s -- --preview`. The preview runs in a temporary workspace. Choose a scripted case from **Scenarios**, including approvals, questions, sign-in recovery, and cancellation.
 
@@ -96,7 +98,7 @@ Edit text in **Files** and save with **Save** or **Ctrl/Command+S**. If the file
 
 Install the .NET 10 SDK and use Bash (Git Bash on Windows). The repository includes `lib/Parley.Core.dll`. `build.sh`, CI and release packaging use this assembly by default. In the Parley workspace, `run.sh` builds with the sibling `parley-core` project when `ParleyCoreProject` is unset. Set `ParleyCoreProject` to the absolute path of another Core project to use it, or set it to an empty value to use the bundled assembly.
 
-The bundled DLL comes from `lib/netstandard2.1/Parley.Core.dll` in [Parley.Core.0.7.0.nupkg](https://github.com/DanilChizhikov/parley-core/releases/tag/0.7.0) at commit `87deb90`. Its SHA-256 is `85106862debbc616be23fdfd6da7516c8ab78f3623e525b3ddccf758a0785a2e`. When updating Core, use the same release assembly in both clients and refresh their checksums.
+The bundled DLL comes from `lib/netstandard2.1/Parley.Core.dll` in [Parley.Core.0.8.0.nupkg](https://github.com/DanilChizhikov/parley-core/releases/tag/0.8.0) at commit `df6fb4fb8f069a4319cba94b69d894bd152f6dd7efe7e98076662d28973c598f`. Its SHA-256 is `4836dc59dd2f4d5de2968ab8526167865233ee6fe0b53276a7e263a01fee3e3d`. When updating Core, use the same release assembly in both clients and refresh their checksums.
 
 ```sh
 ./scripts/build.sh

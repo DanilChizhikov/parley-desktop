@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.8.0] - 2026-12-20
+
+### Added
+
+- Send queued messages and attachments into a running Claude Code or Codex turn when supported. Messages that need a new turn offer **Stop and send**. The queue shows failed or unconfirmed deliveries and lets you retry or remove them.
+- The model picker shows the selected model's reasoning levels and offers Claude Code **Ultracode** or Codex **Persistent** when supported. Parley remembers the last model and reasoning settings for each provider profile.
+- The composer highlights Markdown as you type, including code, links, headings and emphasis.
+
+### Changed
+
+- Updated the bundled assembly to Parley Core 0.8.0.
+- Moved the restart action for downloaded updates to the sidebar, where it is available with the sidebar expanded or collapsed.
+
+### Fixed
+
+- Claude Code and Codex continue in the permission mode chosen when approving a plan. Codex uses answers and feedback to revise the plan before presenting it for approval again.
+- Accepted prompts stay in history if a turn is stopped after reasoning starts. Closing a chat recovers queued text that is known to be undelivered.
+- The project header and composer controls stay usable in narrow windows and split panes.
+
 ## [0.7.0] - 2026-12-18
 
 ### Fixed

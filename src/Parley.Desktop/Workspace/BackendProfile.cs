@@ -8,6 +8,8 @@ internal sealed record BackendProfile(BackendKind Kind)
     public string? Endpoint { get; init; }
     public string? Model { get; init; }
     public string? Effort { get; init; }
+    public bool Persistent { get; init; }
+    public bool Ultracode { get; init; }
     public string? SecretReference { get; init; }
     public string? ConfigDirectory { get; init; }
     public Parley.Core.Claude.ClaudeAuthMethod ClaudeAuthentication { get; init; }

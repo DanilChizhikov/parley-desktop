@@ -42,16 +42,16 @@ internal sealed class SplitChatPane : Grid
         _chat = chat;
         _restoreOffset = offset;
         _provider = new ProviderBadge(chat.Session.Profile.Kind, small: true);
-        _pane.PromptInput.PlaceholderText = UiText.Get("Prompt");
-        _pane.PromptInput.GotFocus += (_, _) => FocusRequested?.Invoke();
-        _pane.PromptInput.PropertyChanged += (_, args) =>
+        _pane.PromptInput.Watermark = UiText.Get("Prompt");
+        _pane.PromptInput.TextArea.GotFocus += (_, _) => FocusRequested?.Invoke();
+        _pane.PromptInput.TextChanged += (_, _) =>
         {
-            if (args.Property == TextBox.TextProperty && !_rendering)
+            if (!_rendering)
             {
                 DraftChanged?.Invoke(_pane.PromptInput.Text);
             }
         };
-        _pane.PromptInput.KeyDown += (_, args) =>
+        _pane.PromptInput.AddHandler(KeyDownEvent, (_, args) =>
         {
             var primary = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
             if (args.Key == Key.Enter && (args.KeyModifiers == KeyModifiers.None || args.KeyModifiers == primary))
@@ -59,10 +59,10 @@ internal sealed class SplitChatPane : Grid
                 args.Handled = true;
                 SendRequested?.Invoke();
             }
-        };
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         _pane.SendButton.Click += (_, _) => SendRequested?.Invoke();
         _pane.CancelTurnButton.Click += (_, _) => _chat.Cancel(false);
-        _pane.ForceStopLabel.Text = UiText.Get("ForceStop");
+        LineIcon.Label(_pane.ForceStopButton, UiText.Get("ForceStop"));
         _pane.ForceStopButton.Click += (_, _) => _chat.Cancel(true);
         _pane.JumpToLatestButton.Click += (_, _) => _pane.TranscriptScroll.ScrollToEnd();
         _pane.TranscriptScroll.ScrollChanged += (_, _) =>
@@ -72,7 +72,6 @@ internal sealed class SplitChatPane : Grid
         };
         Route(_pane.ProviderPicker, "BackendSettings");
         Route(_pane.ModelPicker, "ChooseModel");
-        Route(_pane.EffortPicker, "ReasoningEffort");
         Route(_pane.ModePicker, "Permissions");
         Route(_pane.AutoMergePicker, "AutoMergeLabel");
         Route(_pane.AttachButton, "AttachFiles");
@@ -111,7 +110,7 @@ internal sealed class SplitChatPane : Grid
         _pane.SendIcon.Data = _chat.IsRunning ? IconGeometry.Queue : IconGeometry.Send;
         LineIcon.Label(_pane.SendButton, UiText.Get(_chat.IsRunning ? "SendQueue" : "SendNow"));
         _pane.AttachButton.IsEnabled = _pane.ProviderPicker.IsEnabled = _pane.ModelPicker.IsEnabled =
-            _pane.ModePicker.IsEnabled = _pane.EffortPicker.IsEnabled = editable;
+            _pane.ModePicker.IsEnabled = editable;
         var pendingContext = _chat.Session.PendingContext;
         _pane.PreparedContextBar.IsVisible = pendingContext is { Length: > 0 };
         _pane.PreparedContextLabel.Text = pendingContext is null ? null : UiText.Format("PreparedContext", (pendingContext.Length + 3) / 4);
@@ -180,12 +179,7 @@ internal sealed class SplitChatPane : Grid
         _pane.ProviderPicker.ItemsSource = new[] { profile };
         _pane.ProviderPicker.SelectedIndex = 0;
         var name = profile.Model ?? UiText.Get("DefaultModel");
-        var model = new BackendModel(profile.Model ?? string.Empty, name, null);
-        _pane.ModelPicker.ItemsSource = new[] { model };
-        _pane.ModelPicker.SelectedIndex = 0;
-        _pane.EffortPicker.ItemsSource = new[] { profile.Effort ?? UiText.Get("DefaultEffort") };
-        _pane.EffortPicker.SelectedIndex = 0;
-        _pane.EffortPicker.IsVisible = profile.Kind is BackendKind.Claude or BackendKind.Codex;
+        _pane.ShowModel(profile, name, profile.Kind is BackendKind.Claude or BackendKind.Codex);
         _pane.ModePicker.ItemsSource = new[] { mode };
         _pane.ModePicker.SelectedIndex = 0;
         _pane.ModePicker.Classes.Set("plan", mode == PermissionMode.Plan);

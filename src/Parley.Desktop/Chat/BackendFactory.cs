@@ -88,11 +88,11 @@ internal sealed class BackendFactory(IProcessRunner processes, HttpClient http, 
         {
             Model = profile.Model,
             Effort = profile.Effort,
+            Ultracode = !summaryOnly && profile.Ultracode,
             ReportContextUsage = !summaryOnly,
             Authentication = authentication,
             UseNativeToolPolicy = !summaryOnly,
             ToolNames = summaryOnly ? string.Empty : null,
-            // Lets "/name args" run the project skills Parley passes in a plugin (see ClaudeProjectSkills).
             DisableSlashCommands = summaryOnly
         };
     }
@@ -161,8 +161,9 @@ internal sealed class BackendFactory(IProcessRunner processes, HttpClient http, 
 
         var options = new CodexOptions(executable, profile.Model, apiKey)
         {
-            ReasoningEffort = profile.Effort,
+            ReasoningEffort = ModelChoice.CodexEffort(profile),
             UseNativeToolPolicy = true,
+            DeveloperInstructions = "When user input is required, use the blocking request_user_input tool. Wait for the answer before proposing a plan. Do not use request_user_input_async for decisions.",
             NativeHome = home
         };
         return new CodexBackend(processes, options);
@@ -206,8 +207,21 @@ internal sealed class BackendFactory(IProcessRunner processes, HttpClient http, 
     {
         if (preview)
         {
-            BackendModel[] scenarios = [new("preview", "Preview", null), new("preview-2", "Preview 2", null)];
-            return new BackendModelCatalog(scenarios, ["low", "medium", "high"]);
+            string[] levels = ["low", "medium", "high", "xhigh", "max"];
+            if (profile.Kind == BackendKind.Claude)
+            {
+                var opus = new BackendModel("opus-5.5", "Opus 5.5", null) { ReasoningEfforts = levels, SupportsUltracode = true };
+                var older = new BackendModel("opus-4.6", "Opus 4.6", null) { ReasoningEfforts = ["low", "medium", "high", "max"] };
+                return new BackendModelCatalog([opus, older], levels);
+            }
+            if (profile.Kind == BackendKind.Codex)
+            {
+                string[] supported = [.. levels, "ultra"];
+                var astra = new BackendModel("gpt-6.3-astra", "GPT-6.3 Astra", null) { ReasoningEfforts = supported, SupportsPersistent = true };
+                var sol = new BackendModel("gpt-6.2-sol", "GPT-6.2 Sol", null) { ReasoningEfforts = supported };
+                return new BackendModelCatalog([astra, sol], supported);
+            }
+            return new BackendModelCatalog([new("preview", "Preview", null), new("preview-2", "Preview 2", null)], []);
         }
 
         if (profile.Kind == BackendKind.OpenAi)

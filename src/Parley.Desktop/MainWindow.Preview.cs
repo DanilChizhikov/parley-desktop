@@ -108,7 +108,7 @@ public sealed partial class MainWindow
             var file = new ChatAttachment("tokens.md", "A short note on semantic palette tokens.", null);
             _attachments[ComposerScope] = [file];
             PromptInput.Text = "Review @REA";
-            PromptInput.CaretIndex = PromptInput.Text.Length;
+            PromptInput.CaretOffset = PromptInput.Text.Length;
             await RefreshSuggestionsAsync();
         }
         if (scenario is PreviewScenario.ReadOnly or PreviewScenario.LeaseLost)

@@ -100,7 +100,8 @@ internal sealed class NewWorktreeChatDialog : DialogView<NewWorktreeChatRequest?
 
         var generation = ++_generation;
         var project = _workspace.Projects[index];
-        _profiles = _workspace.ProfilesFor(project).Where(profile => ChatPersistence.CanUseWorktree(profile.Kind)).ToArray();
+        _profiles = _workspace.ProfilesFor(project).Where(profile => ChatPersistence.CanUseWorktree(profile.Kind))
+            .Select(_workspace.LastChoice).ToArray();
         _providers.ItemsSource = _profiles.Select(profile => profile.DisplayName).ToArray();
         _providers.SelectedIndex = Math.Max(0, Array.FindIndex(_profiles.ToArray(), profile => profile.SameAccount(project.Profile)));
         _branches = [];
@@ -153,6 +154,17 @@ internal sealed class NewWorktreeChatDialog : DialogView<NewWorktreeChatRequest?
         var model = _model.Text?.Trim();
         var profile = _profiles[_providers.SelectedIndex] with { Model = string.IsNullOrEmpty(model) ? null : model };
         var role = _roles.SelectedIndex > 0 ? _presets[_roles.SelectedIndex - 1] : null;
+        if (role != null)
+        {
+            var choice = role.ResolveProfile(profile, _profiles);
+            if (choice.Profile == null)
+            {
+                _error.Text = UiText.Format(choice.Error!, role.PreferredProvider);
+                _error.IsVisible = true;
+                return;
+            }
+            profile = choice.Profile;
+        }
         var prompt = _prompt.Text?.Trim() ?? string.Empty;
         var generation = _generation;
         _validating = true;

@@ -71,6 +71,9 @@ public sealed partial class MainWindow
         };
         SizeChanged += (_, _) => UpdateShellWidths();
         MainCard.SizeChanged += (_, _) => UpdateCardHeaderDensity();
+        FilesTab.SizeChanged += (_, _) => UpdateCardHeaderDensity();
+        ChatTab.SizeChanged += (_, _) => UpdateCardHeaderDensity();
+        ChatHeaderActions.SizeChanged += (_, _) => UpdateCardHeaderDensity();
         LineIcon.Label(CollapseSidebarButton, UiText.Get("CollapseSidebar"));
         LineIcon.Label(ExpandSidebarButton, UiText.Get("ExpandSidebar"));
         LineIcon.Label(DismissErrorButton, UiText.Get("Dismiss"));
@@ -81,8 +84,6 @@ public sealed partial class MainWindow
         CloseSettingsLabel.Text = UiText.Get("BackToWorkspace");
         EmptyStateHint.Text = UiText.Get("EmptyWorkspaceHint");
         EmptyChatHint.Text = UiText.Get("EmptyChatHint");
-        WhatsNewItem.Header = UiText.Get("WhatsNew");
-        RestartToUpdateItem.Header = UiText.Get("RestartToUpdate");
         CollapseSidebarButton.Click += (_, _) => SetSidebarCollapsed(true);
         ExpandSidebarButton.Click += (_, _) => SetSidebarCollapsed(false);
         DismissErrorButton.Click += (_, _) => WorkspaceError.IsVisible = false;
@@ -95,8 +96,6 @@ public sealed partial class MainWindow
                 RunAsync(() => ShowContextHandoffAsync(chat));
             }
         };
-        RestartToUpdateItem.Click += (_, _) => RestartForUpdate();
-        WhatsNewItem.Click += (_, _) => ShowWhatsNew();
         AppStatusBar.UsageRequested += () => ShowDetails(ChatDetailsSection.Usage);
         BindPresets();
     }
@@ -150,7 +149,8 @@ public sealed partial class MainWindow
         WorkspaceRailButton.Classes.Set("selected", !preferences && !graph);
         AgentsRailButton.Classes.Set("selected", graph);
         SidebarAgentsButton.Classes.Set("selected", graph);
-        PreferencesRailButton.Classes.Set("selected", preferences);
+        PreferencesRailButton.IsVisible = collapsed;
+        UpdateRailButton.IsVisible = collapsed && UpdateButton.IsVisible;
     }
 
     private void ConfigureChrome()
@@ -209,9 +209,8 @@ public sealed partial class MainWindow
     {
         UpdateButtonLabel.Text = UiText.Format("RestartForUpdate", version);
         UpdateButton.IsVisible = true;
-        TitleUpdateLabel.Text = UiText.Format("UpdatePill", version);
-        ToolTip.SetTip(TitleUpdateButton, UiText.Format("UpdateAvailableVersion", version));
-        TitleUpdateButton.IsVisible = true;
+        LineIcon.Label(UpdateRailButton, UpdateButtonLabel.Text!);
+        UpdateRailButton.IsVisible = PreferencesRailButton.IsVisible;
         var toast = new Toast(ToastLevel.Success, UiText.Get("UpdateAvailable"))
         {
             Message = UiText.Format("UpdateAvailableVersion", version),
@@ -245,10 +244,14 @@ public sealed partial class MainWindow
     private void UpdateCardHeaderDensity()
     {
         var width = MainCard.Bounds.Width;
-        var hasSpace = width >= 580;
+        var edge = new Point(FilesTab.Bounds.Width, 0);
+        var right = FilesTab.TranslatePoint(edge, MainCard)?.X ?? 0;
+        var left = right + 12;
+        ProjectHeader.Margin = new Thickness(left, 0, 8, 0);
+        var hasSpace = width >= 610;
         McpQuickLabel.IsVisible = SkillsQuickLabel.IsVisible = PresetQuickLabel.IsVisible = hasSpace;
-        ProjectLocation.IsVisible = width >= 660;
-        ProjectTitle.MaxWidth = Math.Clamp(width - (hasSpace ? 490 : 374), 0, 220);
+        ProjectLocation.IsVisible = width >= 740;
+        ProjectTitle.MaxWidth = Math.Clamp(width - left - ChatHeaderActions.DesiredSize.Width - 16, 0, 220);
     }
 
     private void RenderStatusBar(WorkspaceProject? project, ProjectChat? chat)

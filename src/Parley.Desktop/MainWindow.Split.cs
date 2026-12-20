@@ -159,8 +159,6 @@ public sealed partial class MainWindow
             Vector? position = _paneOffsets.TryGetValue(other, out var offset) ? offset : null;
             var pane = new SplitChatPane(chat, position);
             pane.Pane.ProviderPicker.ItemTemplate = ProviderPicker.ItemTemplate;
-            pane.Pane.ModelPicker.ItemTemplate = ModelPicker.ItemTemplate;
-            pane.Pane.EffortPicker.ItemTemplate = EffortPicker.ItemTemplate;
             pane.Pane.ModePicker.ItemTemplate = ModePicker.ItemTemplate;
             BindDraftWorktree(pane.Pane, () => chat);
             BindComposerDrop(pane.Pane, files => AttachToSplitPaneAsync(chat, files));

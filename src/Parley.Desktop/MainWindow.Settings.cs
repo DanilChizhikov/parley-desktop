@@ -915,7 +915,7 @@ public sealed partial class MainWindow
         var labels = new StackPanel { Spacing = 3, Children = { title, detail } };
         var glyph = new LineIcon
         {
-            Data = IconGeometry.Gift, Width = 16, Height = 16, Classes = { update is null ? "muted" : "success" }
+            Data = IconGeometry.Download, Width = 16, Height = 16, Classes = { update is null ? "muted" : "success" }
         };
         var icon = new Border
         {
