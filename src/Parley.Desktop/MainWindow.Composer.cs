@@ -990,6 +990,39 @@ public sealed partial class MainWindow
         }
     }
 
+    private void RestoreComposerDraft(ProjectChat chat, ChatSubmission submission)
+    {
+        if (ReferenceEquals(chat, _shownChat) && _previewDirectory is not null &&
+            submission.Prompt.StartsWith("/preview ", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        var scope = (chat.Root, (Guid?)chat.Session.Id);
+        var current = _drafts.TryGetValue(chat.Session.Id, out var saved) ? saved : chat.Draft;
+        var draft = string.IsNullOrWhiteSpace(submission.Prompt) ? current :
+            string.IsNullOrWhiteSpace(current) ? submission.Prompt : current + "\n\n" + submission.Prompt;
+        RememberDraft(scope, draft);
+        if (!_closing && submission.Attachments.Count > 0)
+        {
+            if (!_attachments.TryGetValue(scope, out var files))
+            {
+                files = [];
+                _attachments.Add(scope, files);
+            }
+
+            files.AddRange(submission.Attachments);
+        }
+
+        if (!_closing && ReferenceEquals(chat, _shownChat))
+        {
+            PromptInput.Text = draft;
+            RenderAttachments();
+        }
+
+        ScheduleDraftSave();
+    }
+
     private Task SaveDraftsAsync()
     {
         var drafts = new Dictionary<Guid, string>(_drafts);

@@ -862,7 +862,7 @@ internal sealed class ChatTranscript
 
             owner = parent;
         }
-        if (update.Finished && !failed && line.Heading is "Plan" && LatestPlan is null)
+        if (update.Finished && !failed && line.Heading is "Plan" && LatestPlan is null && !string.IsNullOrWhiteSpace(update.Text))
         {
             LatestPlan = update.Text;
         }

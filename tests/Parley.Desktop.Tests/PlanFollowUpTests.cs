@@ -21,6 +21,8 @@ public sealed class PlanFollowUpTests
         var review = new PlanFollowUp();
         review.Record(call, approved);
         Assert.AreEqual(mode, review.Next(BackendKind.Codex, PermissionMode.Plan)?.Mode);
+        Assert.IsNull(review.Next(BackendKind.Claude, PermissionMode.Plan));
+        review.RequestRestart();
         Assert.AreEqual(mode, review.Next(BackendKind.Claude, PermissionMode.Plan)?.Mode);
         review.Record(call, cancelled);
         Assert.IsNull(review.Next(BackendKind.Codex, PermissionMode.Plan));
@@ -30,18 +32,18 @@ public sealed class PlanFollowUpTests
 
     [TestMethod]
     [DataRow((int)BackendKind.Codex, false, true)]
-    [DataRow((int)BackendKind.Claude, false, true)]
-    [DataRow((int)BackendKind.Claude, true, false)]
-    public void ApprovingStartsExactlyOneImplementation(int provider, bool continued, bool expected)
+    [DataRow((int)BackendKind.Claude, true, true)]
+    [DataRow((int)BackendKind.Claude, false, false)]
+    public void ApprovingStartsExactlyOneImplementation(int provider, bool restartRequested, bool expected)
     {
         var review = new PlanFollowUp();
         var call = new ToolCall("a", "ExitPlanMode", "{}") { IsPlanReview = true };
         var decision = new ApprovalDecision(true) { ApprovedMode = PermissionMode.AcceptEdits };
         review.Record(call, decision);
         var kind = (BackendKind)provider;
-        if (continued)
+        if (restartRequested)
         {
-            review.StartedWork();
+            review.RequestRestart();
         }
 
         var next = review.Next(kind, PermissionMode.Plan);

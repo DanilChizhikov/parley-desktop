@@ -80,4 +80,47 @@ public sealed class MessageOutboxTests
         Assert.IsNull(box.TakeNext());
         Assert.AreSame(item, box.Items.Single());
     }
+
+    [TestMethod]
+    public void ShutdownRecoversOnlyUndeliveredTextInQueueOrder()
+    {
+        var profile = new BackendProfile(BackendKind.Claude);
+        var first = new ChatSubmission("first", profile, PermissionMode.Manual);
+        var second = first with { Prompt = "second" };
+        var unknown = first with { Prompt = "unknown" };
+        var running = first with { Prompt = "running" };
+        var attempted = first with { Prompt = "attempted" };
+        var box = new MessageOutbox();
+        box.Items.AddRange([
+            new PendingMessage(first, null),
+            new PendingMessage(unknown, null) { Unconfirmed = true },
+            new PendingMessage(running, null) { Sending = true },
+            new PendingMessage(second, null) { Failed = true },
+            new PendingMessage(attempted, null) { Failed = true, CanRestoreDraft = false }
+        ]);
+
+        ChatSubmission[] expected = [first, second];
+        CollectionAssert.AreEqual(expected, box.Undelivered().ToArray());
+    }
+
+    [TestMethod]
+    public void ReplayKeepsAcceptedPromptWhenStoppedAfterReasoning()
+    {
+        var id = Guid.NewGuid();
+        SessionRecord[] records = [
+            new("turn_started", id) { Prompt = "prompt", Code = TurnInput.PendingNotice },
+            new("notice", id) { Code = TurnInput.AcceptedNotice, Text = string.Empty },
+            new("turn_finished", id) { Status = nameof(TurnStatus.Cancelled) },
+            new("notice", id) { Code = "desktop_reasoning", Text = "reasoning" }
+        ];
+        var transcript = new ChatTranscript();
+        for (var index = 0; index < records.Length; index++)
+        {
+            var entry = new SessionHistoryEntry(index + 1, records[index]);
+            transcript.Restore(entry);
+        }
+
+        var user = transcript.Lines.Single(line => line.Label == "SpeakerUser");
+        Assert.AreEqual("prompt", user.Content.ToString());
+    }
 }

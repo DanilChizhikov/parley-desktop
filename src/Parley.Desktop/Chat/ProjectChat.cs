@@ -1,4 +1,5 @@
 using Parley.Core;
+using Parley.Core.Claude;
 using Parley.Core.Mcp;
 using Parley.Core.Skills;
 using Parley.Desktop.Configuration;
@@ -41,6 +42,7 @@ internal sealed class ProjectChat : IAsyncDisposable
     private Launch.ClaudeStreamFacts? _facts;
     private string? _launchFingerprint;
     private Task? _run;
+    private Task? _pendingSend;
     private CancellationTokenSource? _turnCancellation;
     private bool _busy;
     private bool _ownershipLost;
@@ -95,6 +97,7 @@ internal sealed class ProjectChat : IAsyncDisposable
     internal Func<SavedSession, CancellationToken, Task>? Persist { get; set; }
     internal Func<IReadOnlySet<Guid>, CancellationToken, Task<IReadOnlyList<QueuedAutoSkill>>>? PersistAutoSkillConsumption { get; set; }
     internal Func<PermissionMode, Task>? PersistApprovedMode { get; set; }
+    internal Action<ChatSubmission>? RestoreDraft { get; set; }
     internal Func<string?>? ReadProjectInstructions { get; set; }
     internal Func<IReadOnlyList<ToolAllowRule>>? ReadAllowRules { get; set; }
     internal Func<int>? ReadMaxDelegationHops { get; set; }
@@ -452,7 +455,18 @@ internal sealed class ProjectChat : IAsyncDisposable
         }
     }
 
-    internal async Task SendPendingAsync(PendingMessage message, Func<Task<bool>> confirm)
+    internal Task SendPendingAsync(PendingMessage message, Func<Task<bool>> confirm)
+    {
+        if (_pendingSend is { IsCompleted: false })
+        {
+            return Task.CompletedTask;
+        }
+
+        _pendingSend = SendPendingCoreAsync(message, confirm);
+        return _pendingSend;
+    }
+
+    private async Task SendPendingCoreAsync(PendingMessage message, Func<Task<bool>> confirm)
     {
         if (!CanCompose || Approval != null || _disposing || _sending != null || !Outbox.Items.Contains(message))
         {
@@ -475,7 +489,7 @@ internal sealed class ProjectChat : IAsyncDisposable
             submission.Options == Session.Options && !submission.Prompt.StartsWith('/') && Session.PendingAutoSkills?.Count is not > 0;
         if (input is not { Available: true } || !compatible)
         {
-            if (await confirm() && turn == _turnCancellation && IsRunning && CanCompose && Approval == null && Outbox.Items.Remove(message))
+            if (await confirm() && !_disposing && turn == _turnCancellation && IsRunning && CanCompose && Approval == null && Outbox.Items.Remove(message))
             {
                 message.Failed = false;
                 message.Unconfirmed = false;
@@ -503,6 +517,8 @@ internal sealed class ProjectChat : IAsyncDisposable
             }
             var prompt = ChatContext.Compose(submission, null);
             var images = submission.Attachments.Select(file => file.Image).OfType<TurnImage>().ToArray();
+            var wasUndelivered = message.CanRestoreDraft && !message.Unconfirmed;
+            message.CanRestoreDraft = false;
             var result = await input.SendAsync(prompt, images);
             if (result == InputDelivery.Delivered)
             {
@@ -511,7 +527,8 @@ internal sealed class ProjectChat : IAsyncDisposable
             else
             {
                 message.Failed = true;
-                message.Unconfirmed = result == InputDelivery.Unconfirmed;
+                message.Unconfirmed |= result == InputDelivery.Unconfirmed;
+                message.CanRestoreDraft = wasUndelivered && result == InputDelivery.Rejected;
                 if (message.Unconfirmed)
                 {
                     Transcript.Add("SpeakerError", UiText.Get("DeliveryUnknown"));
@@ -527,6 +544,11 @@ internal sealed class ProjectChat : IAsyncDisposable
         {
             _sending = null;
             message.Sending = false;
+            if (!_disposing && message.Failed && message.CanRestoreDraft && !message.Unconfirmed && RestoreDraft is { } restore &&
+                Outbox.Items.Remove(message))
+            {
+                restore(submission);
+            }
             Changed?.Invoke(this);
         }
     }
@@ -537,18 +559,26 @@ internal sealed class ProjectChat : IAsyncDisposable
         Changed?.Invoke(this);
     }
 
-    public async ValueTask DisposeAsync()
+    internal async Task StopSendingAsync()
     {
         _disposing = true;
-        Outbox.Items.Clear();
+        Cancel(true);
+        if (_run is { } run)
+        {
+            await run;
+        }
+        if (_pendingSend is { } pendingSend)
+        {
+            await pendingSend.ConfigureAwait(ConfigureAwaitOptions.ContinueOnCapturedContext | ConfigureAwaitOptions.SuppressThrowing);
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
         try
         {
-            Cancel(true);
-            if (_run is not null)
-            {
-                await _run;
-            }
-
+            await StopSendingAsync();
+            Outbox.Items.Clear();
             await DisposeAgentAsync();
         }
         finally
@@ -652,9 +682,9 @@ internal sealed class ProjectChat : IAsyncDisposable
             TurnStatus status;
             while (true)
             {
-                token.ThrowIfCancellationRequested();
                 _input = null;
                 _receivedOutput = false;
+                token.ThrowIfCancellationRequested();
                 status = await RunProviderTurnAsync(next, autoMerge, token);
                 _lastTurnStatus = status;
                 var followUp = _review.Next(Session.Profile.Kind, Session.Mode);
@@ -741,10 +771,19 @@ internal sealed class ProjectChat : IAsyncDisposable
         }
         finally
         {
-            if (!_disposing && !_delegatedExecution && !next.Continuation && !_receivedOutput && _input?.Accepted != true &&
+            if (!_delegatedExecution && !next.Continuation && ReferenceEquals(next, submission) &&
+                _input is null && _lastTurnStatus != TurnStatus.Completed && RestoreDraft is { } restore)
+            {
+                await Task.Yield();
+                restore(submission);
+            }
+            else if (!_disposing && !_delegatedExecution && !next.Continuation && !_receivedOutput && _input?.Accepted != true &&
                 _lastTurnStatus is TurnStatus.Failed or TurnStatus.RateLimited or TurnStatus.TimedOut)
             {
-                var failed = new PendingMessage(next, autoMerge) { Failed = true };
+                var failed = new PendingMessage(next, autoMerge)
+                {
+                    Failed = true, CanRestoreDraft = ReferenceEquals(next, submission) && _input is null
+                };
                 Outbox.Items.Add(failed);
             }
             _delegation.Clear();
@@ -1194,9 +1233,9 @@ internal sealed class ProjectChat : IAsyncDisposable
                 Transcript.AcceptPrompt();
             }
 
-            if (message is BackendEventReceived { Event: ToolStarted { Call.Name: not "ExitPlanMode" } })
+            if (message is BackendEventReceived { Event: BackendNotice { Code: ClaudeCodeBackend.PlanRestartNotice } })
             {
-                _review.StartedWork();
+                _review.RequestRestart();
             }
 
             if (message is TurnLivenessChanged liveness)

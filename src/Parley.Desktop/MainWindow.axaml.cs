@@ -553,6 +553,7 @@ public sealed partial class MainWindow : Window
             chat.Persist = (saved, cancellation) => PersistChatAsync(root, saved, cancellation);
             chat.PersistAutoSkillConsumption = (delivered, cancellation) => PersistAutoSkillConsumptionAsync(chat, delivered, cancellation);
             chat.PersistApprovedMode = mode => SaveApprovedModeAsync(chat, mode);
+            chat.RestoreDraft = submission => RestoreComposerDraft(chat, submission);
             ConfigureLaunch(chat, root);
             chat.RunDelegations = RunDelegationsAsync;
             chat.ReadAllowRules = () => _workspace.Find(root)?.AllowRules ?? [];
@@ -1693,11 +1694,23 @@ public sealed partial class MainWindow : Window
             await _draftSave;
             await _appearanceSave;
             RememberDraft(_shownComposer, PromptInput.Text);
+            _selectionCancellation?.Cancel();
+            await _selectionLoad;
+            var chats = _chats.Values.ToArray();
+            var stops = chats.Select(chat => chat.StopSendingAsync());
+            await Task.WhenAll(stops);
+            for (var index = 0; index < chats.Length; index++)
+            {
+                var chat = chats[index];
+                foreach (var submission in chat.Outbox.Undelivered())
+                {
+                    RestoreComposerDraft(chat, submission);
+                }
+            }
             await SaveDraftsAsync();
             _lifetime.Cancel();
             await _updateCheck;
-            await _selectionLoad;
-            var disposals = _chats.Values.Select(chat => chat.DisposeAsync().AsTask()).ToArray();
+            var disposals = chats.Select(chat => chat.DisposeAsync().AsTask());
             await Task.WhenAll(disposals);
             if (_updates is not null && _preparedUpdate is { } update)
             {

@@ -7,4 +7,5 @@ internal sealed class PendingMessage(ChatSubmission submission, WorktreeAutoMerg
     internal bool Failed { get; set; }
     internal bool Unconfirmed { get; set; }
     internal bool Sending { get; set; }
+    internal bool CanRestoreDraft { get; set; } = true;
 }
