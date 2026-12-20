@@ -829,7 +829,6 @@
   <data name="PreviewLeaseLost" xml:space="preserve"><value>Lost write access</value></data>
   <data name="PreviewReadOnly" xml:space="preserve"><value>Read-only (another window)</value></data>
   <data name="HistorySubtitle" xml:space="preserve"><value>Saved chats in all projects.</value></data>
-  <data name="UpdatePill" xml:space="preserve"><value>Update {0}</value></data>
   <data name="RawPatch" xml:space="preserve"><value>Raw patch</value></data>
   <data name="ReviewHint" xml:space="preserve"><value>The worktree and its branch are kept.</value></data>
   <data name="AgentBranch" xml:space="preserve"><value>Branch</value></data>

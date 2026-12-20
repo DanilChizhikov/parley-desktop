@@ -22,7 +22,10 @@
         <Button x:Name="HelpRailButton" Classes="quiet icon rail-item">
           <ui:LineIcon Data="{x:Static ui:IconGeometry.CircleHelp}" Width="18" Height="18" />
         </Button>
-        <Button x:Name="PreferencesRailButton" Classes="quiet icon rail-item">
+        <Button x:Name="UpdateRailButton" Classes="quiet icon rail-item" IsVisible="False">
+          <ui:LineIcon Data="{x:Static ui:IconGeometry.Download}" Classes="success" Width="18" Height="18" />
+        </Button>
+        <Button x:Name="PreferencesRailButton" IsVisible="False" Classes="quiet icon rail-item">
           <ui:LineIcon Data="{x:Static ui:IconGeometry.Settings}" Width="18" Height="18" />
         </Button>
       </StackPanel>
@@ -79,7 +82,7 @@
         <StackPanel Grid.Row="4" Spacing="2" Margin="8,6,8,8">
           <Button x:Name="UpdateButton" Classes="quiet navigation sidebar-update" IsVisible="False">
             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
-              <ui:LineIcon Data="{x:Static ui:IconGeometry.Gift}" Classes="success" Width="15" Height="15" />
+              <ui:LineIcon Data="{x:Static ui:IconGeometry.Download}" Classes="success" Width="15" Height="15" />
               <TextBlock Grid.Column="1" x:Name="UpdateButtonLabel" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
             </Grid>
           </Button>
@@ -138,18 +141,6 @@
             <ui:LineIcon Data="{x:Static ui:IconGeometry.Sparkles}" Classes="plan" Width="14" Height="14" />
             <TextBlock x:Name="PreviewScenariosLabel" VerticalAlignment="Center" />
           </StackPanel>
-        </Button>
-        <Button x:Name="TitleUpdateButton" Classes="quiet pill" IsVisible="False">
-          <StackPanel Orientation="Horizontal" Spacing="6">
-            <ui:LineIcon Data="{x:Static ui:IconGeometry.Gift}" Classes="success" Width="14" Height="14" />
-            <TextBlock x:Name="TitleUpdateLabel" Classes="success" VerticalAlignment="Center" />
-          </StackPanel>
-          <Button.Flyout>
-            <MenuFlyout Placement="BottomEdgeAlignedRight">
-              <MenuItem x:Name="WhatsNewItem" />
-              <MenuItem x:Name="RestartToUpdateItem" />
-            </MenuFlyout>
-          </Button.Flyout>
         </Button>
         <Button x:Name="HistoryButton" Classes="quiet icon subtle">
           <ui:LineIcon Data="{x:Static ui:IconGeometry.History}" />
@@ -217,7 +208,7 @@
             </TabItem>
           </TabControl>
           <Grid x:Name="ProjectHeader" Height="42" VerticalAlignment="Top" ColumnDefinitions="*,Auto" ColumnSpacing="8"
-                Margin="154,0,8,0" IsVisible="False">
+                Margin="0,0,8,0" IsVisible="False">
             <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" ClipToBounds="True">
               <TextBlock x:Name="ProjectTitle" Classes="label" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="220" />
               <TextBlock x:Name="ProjectLocation" Classes="path" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />

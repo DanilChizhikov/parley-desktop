@@ -112,7 +112,8 @@ public sealed partial class MainWindow : Window
         ConfigurationButton.Click += (_, _) => OpenSettings(SettingsCategory.McpAndSkills);
         SettingsButton.Click += (_, _) => OpenSettings(SettingsCategory.Providers);
         PreferencesButton.Click += (_, _) => OpenSettings(SettingsCategory.Appearance);
-        UpdateButton.Click += (_, _) => RestartForUpdate();
+        UpdateButton.Click += (_, _) => ShowWhatsNew();
+        UpdateRailButton.Click += (_, _) => ShowWhatsNew();
         NewChatButton.Click += (_, _) => RunAsync(NewSessionAsync);
         EmptyNewChatButton.Click += (_, _) => RunAsync(NewSessionAsync);
         EmptyHistoryButton.Click += (_, _) => RunAsync(ShowHistoryAsync);
@@ -293,7 +294,7 @@ public sealed partial class MainWindow : Window
     {
         var available = UpdateButton.IsVisible && !_working && !_chats.Values.Any(chat => chat.IsRunning);
         UpdateButton.IsEnabled = available;
-        RestartToUpdateItem.IsEnabled = available;
+        UpdateRailButton.IsEnabled = available;
         if (_settingsRestartUpdate is { } restart)
         {
             restart.IsEnabled = available;
