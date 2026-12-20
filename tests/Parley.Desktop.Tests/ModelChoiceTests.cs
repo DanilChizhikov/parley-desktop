@@ -49,6 +49,48 @@ public sealed class ModelChoiceTests
     }
 
     [TestMethod]
+    public void SavedModesStayActiveUntilTheCatalogIsAvailable()
+    {
+        var codex = new BackendProfile(BackendKind.Codex) { Model = "astra", Effort = "high", Persistent = true };
+        var claude = new BackendProfile(BackendKind.Claude) { Model = "opus", Effort = "max", Ultracode = true };
+        var savedCodex = ModelChoice.Normalize(codex, null);
+        var savedClaude = ModelChoice.Normalize(claude, null);
+
+        Assert.AreEqual(codex, savedCodex);
+        Assert.AreEqual("persistent", ModelChoice.CodexEffort(savedCodex));
+        Assert.AreEqual(claude, savedClaude);
+        Assert.IsFalse(ModelChoice.SelectModel(savedCodex, "other", null).Persistent);
+        Assert.IsFalse(ModelChoice.SelectModel(savedClaude, "other", null).Ultracode);
+    }
+
+    [TestMethod]
+    public async Task LateCatalogFromAnotherExecutableHasASeparateKey()
+    {
+        var original = new BackendProfile(BackendKind.Claude) { Id = Guid.NewGuid(), Executable = "old-claude" };
+        var current = original with { Executable = "new-claude" };
+        var oldKey = MainWindow.CatalogKey(original);
+        var currentKey = MainWindow.CatalogKey(current);
+        var oldAnswer = new TaskCompletionSource<BackendModelCatalog>();
+        var oldModel = new BackendModel("opus", "Opus", null);
+        var newModel = oldModel with { SupportsUltracode = true };
+        var oldCatalog = new BackendModelCatalog([oldModel], ["xhigh"]);
+        var newCatalog = new BackendModelCatalog([newModel], ["xhigh"]);
+        var catalogs = new[] { (currentKey, newCatalog) }.ToDictionary(entry => entry.currentKey, entry => entry.newCatalog);
+        var pending = ReceiveOldCatalogAsync();
+        oldAnswer.SetResult(oldCatalog);
+        await pending;
+        var edited = current with { Model = "opus", Effort = "xhigh" };
+
+        Assert.AreEqual(currentKey, MainWindow.CatalogKey(edited));
+        Assert.AreSame(newCatalog, catalogs[MainWindow.CatalogKey(current)]);
+
+        async Task ReceiveOldCatalogAsync()
+        {
+            catalogs[oldKey] = await oldAnswer.Task;
+        }
+    }
+
+    [TestMethod]
     public void ProfileChoicesRoundTripWithoutCopyingOtherSettings()
     {
         var first = new BackendProfile(BackendKind.Codex) { Id = Guid.NewGuid(), Model = "m", Effort = "high" };

@@ -1,5 +1,6 @@
+using Avalonia.Automation.Peers;
+using Avalonia.Automation.Provider;
 using Avalonia.Controls;
-using Avalonia.Interactivity;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Parley.Core;
 using Parley.Desktop.Chat;
@@ -40,8 +41,10 @@ public sealed class ModelPopoverTests
             var bounds = bar.Bounds;
             var size = popup.Bounds.Size;
             Assert.IsTrue(bounds.Width > 0);
-            var fixedMode = popup.FindControl<Button>("FixedMode")!;
-            var persistentMode = popup.FindControl<Button>("PersistentMode")!;
+            var fixedMode = popup.FindControl<RadioButton>("FixedMode")!;
+            var persistentMode = popup.FindControl<RadioButton>("PersistentMode")!;
+            var fixedSelection = (ISelectionItemProvider)ControlAutomationPeer.CreatePeerForElement(fixedMode)!;
+            var persistentSelection = (ISelectionItemProvider)ControlAutomationPeer.CreatePeerForElement(persistentMode)!;
             Assert.IsTrue(fixedMode.Bounds.Width > 110);
             Assert.AreEqual(fixedMode.Bounds.Width, persistentMode.Bounds.Width);
             Assert.AreEqual("High", title.Text);
@@ -55,14 +58,17 @@ public sealed class ModelPopoverTests
                 Assert.AreEqual(size, popup.Bounds.Size);
                 Assert.AreEqual(bounds, bar.Bounds);
             }
-            var click = new RoutedEventArgs(Button.ClickEvent);
-            persistentMode.RaiseEvent(click);
+            Assert.IsTrue(fixedSelection.IsSelected);
+            Assert.IsFalse(persistentSelection.IsSelected);
+            persistentSelection.Select();
             popup.UpdateLayout();
+            Assert.IsTrue(persistentSelection.IsSelected);
+            Assert.IsFalse(fixedSelection.IsSelected);
             Assert.IsFalse(bar.IsVisible);
             Assert.IsFalse(warning.IsVisible);
             Assert.AreEqual(size, popup.Bounds.Size);
-            click = new RoutedEventArgs(Button.ClickEvent);
-            fixedMode.RaiseEvent(click);
+            fixedSelection.Select();
+            Assert.IsTrue(fixedSelection.IsSelected);
             Assert.AreEqual("Ultra", title.Text);
             popup.FindControl<ComboBox>("Picker")!.SelectedItem = sol;
             Assert.IsFalse(popup.FindControl<Border>("Segments")!.IsVisible);

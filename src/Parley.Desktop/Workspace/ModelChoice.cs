@@ -21,6 +21,17 @@ internal sealed record ModelChoice(string? Model, string? Effort, bool Persisten
         return catalog?.Models.FirstOrDefault(item => item.Id == id);
     }
 
+    internal static BackendProfile SelectModel(BackendProfile profile, string? model, BackendModelCatalog? catalog)
+    {
+        if (profile.Model == model)
+        {
+            return profile;
+        }
+
+        var selected = profile with { Model = model };
+        return catalog == null ? selected with { Persistent = false, Ultracode = false } : Normalize(selected, catalog);
+    }
+
     internal static IReadOnlyList<string> Levels(BackendProfile profile, BackendModelCatalog? catalog)
     {
         if (profile.Kind is not (BackendKind.Claude or BackendKind.Codex))
@@ -50,8 +61,10 @@ internal sealed record ModelChoice(string? Model, string? Effort, bool Persisten
         {
             effort = effort == "xhigh" && levels.Contains("high") ? "high" : null;
         }
-        var persistent = profile.Persistent && model?.SupportsPersistent == true;
-        var ultracode = profile.Ultracode && model?.SupportsUltracode == true;
+        var persistent = profile.Kind == BackendKind.Codex && profile.Persistent &&
+            (catalog == null || model?.SupportsPersistent == true);
+        var ultracode = profile.Kind == BackendKind.Claude && profile.Ultracode &&
+            (catalog == null || model?.SupportsUltracode == true);
         return effort == profile.Effort && persistent == profile.Persistent && ultracode == profile.Ultracode
             ? profile : profile with { Effort = effort, Persistent = persistent, Ultracode = ultracode };
     }

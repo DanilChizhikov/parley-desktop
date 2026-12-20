@@ -39,18 +39,33 @@ internal sealed partial class ModelPopover : UserControl
         var hint = UiText.Get("UltracodeHint");
         AutomationProperties.SetName(Picker, chooseModel);
         AutomationProperties.SetName(LevelSlider, reasoning);
+        AutomationProperties.SetName(FixedMode, (string?)FixedMode.Content);
+        AutomationProperties.SetName(PersistentMode, PersistentLabel.Text);
         AutomationProperties.SetName(UltracodeSwitch, UltracodeLabel.Text);
         ToolTip.SetTip(UltracodeRow, hint);
         Picker.SelectionChanged += (_, _) =>
         {
             if (Picker.SelectedItem is BackendModel selected)
             {
-                _choice = _choice with { Model = selected.Id.Length == 0 ? null : selected.Id };
+                var model = selected.Id.Length == 0 ? null : selected.Id;
+                _choice = ModelChoice.SelectModel(_choice, model, _catalog);
                 ResetLevels();
             }
         };
-        FixedMode.Click += (_, _) => SetPersistent(false);
-        PersistentMode.Click += (_, _) => SetPersistent(true);
+        FixedMode.IsCheckedChanged += (_, _) =>
+        {
+            if (FixedMode.IsChecked == true && _choice.Persistent)
+            {
+                SetPersistent(false);
+            }
+        };
+        PersistentMode.IsCheckedChanged += (_, _) =>
+        {
+            if (PersistentMode.IsChecked == true && !_choice.Persistent)
+            {
+                SetPersistent(true);
+            }
+        };
         Segments.KeyDown += (_, e) =>
         {
             if (e.Key is Key.Left or Key.Right)
@@ -103,8 +118,8 @@ internal sealed partial class ModelPopover : UserControl
     private void SetPersistent(bool active)
     {
         _choice = _choice with { Persistent = active };
-        FixedMode.Classes.Set("selected", !active);
-        PersistentMode.Classes.Set("selected", active);
+        FixedMode.IsChecked = !active;
+        PersistentMode.IsChecked = active;
         Heading.IsVisible = active || _levels.Count > 0;
         Hint.IsVisible = active;
         Bar.IsVisible = !active && _levels.Count > 0;

@@ -17,6 +17,9 @@ using Parley.Desktop.Infrastructure;
 using Parley.Desktop.Properties;
 using Parley.Desktop.Settings;
 using Parley.Desktop.Workspace;
+using ModelCatalogKey = (Parley.Desktop.Workspace.BackendKind Kind, System.Guid Id, string? Endpoint, string? Executable,
+    string? ConfigDirectory, Parley.Core.Claude.ClaudeAuthMethod ClaudeAuthentication, Parley.Core.Claude.ClaudeAuthProfile? ClaudeConnection,
+    string? SecretReference);
 
 namespace Parley.Desktop;
 
@@ -24,8 +27,8 @@ public sealed partial class MainWindow
 {
     private readonly Dictionary<string, string?> _emptyDrafts = new(WorkspacePaths.Comparer);
     private readonly Dictionary<(string Root, Guid? Session), List<ChatAttachment>> _attachments = [];
-    private readonly Dictionary<(BackendKind Kind, Guid Id, string? Endpoint), BackendModelCatalog> _modelCatalogs = [];
-    private readonly HashSet<(BackendKind Kind, Guid Id, string? Endpoint)> _modelLoads = [];
+    private readonly Dictionary<ModelCatalogKey, BackendModelCatalog> _modelCatalogs = [];
+    private readonly HashSet<ModelCatalogKey> _modelLoads = [];
     private readonly PlanLimitsCache _planLimits = new();
     private readonly List<ChatAttachment> _noAttachments = [];
     private IReadOnlyList<ChatAttachment> _shownAttachments = [];
@@ -520,13 +523,14 @@ public sealed partial class MainWindow
         }
 
         var cwd = Chat?.WorkingDirectory ?? project.Root;
+        var key = CatalogKey(profile);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         timeout.CancelAfter(TimeSpan.FromSeconds(12));
         try
         {
             var models = await _backend.ReadModelsAsync(profile, cwd, timeout.Token);
-            _modelCatalogs[CatalogKey(profile)] = models;
-            if (!_closing && ComposerProfile.SameAccount(profile))
+            _modelCatalogs[key] = models;
+            if (!_closing && CatalogKey(ComposerProfile) == key)
             {
                 RenderChat();
             }
@@ -535,7 +539,7 @@ public sealed partial class MainWindow
             System.Text.Json.JsonException or InvalidOperationException or KeyNotFoundException or OperationCanceledException)
         {
             Trace.TraceWarning($"Parley Desktop model catalog failed: {error.Message}");
-            if (reportErrors && !_closing && ComposerProfile.SameAccount(profile))
+            if (reportErrors && !_closing && CatalogKey(ComposerProfile) == key)
             {
                 WorkspaceError.Text = UiText.Get("ModelCatalogUnavailable");
                 WorkspaceError.IsVisible = true;
@@ -543,7 +547,8 @@ public sealed partial class MainWindow
         }
     }
 
-    private static (BackendKind, Guid, string?) CatalogKey(BackendProfile profile) => (profile.Kind, profile.Id, profile.Endpoint);
+    internal static ModelCatalogKey CatalogKey(BackendProfile profile) => (profile.Kind, profile.Id, profile.Endpoint,
+        profile.Executable, profile.ConfigDirectory, profile.ClaudeAuthentication, profile.ClaudeConnection, profile.SecretReference);
 
     private static bool SupportsPlanLimits(BackendProfile profile) => profile.Kind is BackendKind.Claude or BackendKind.Codex;
 
@@ -659,8 +664,12 @@ public sealed partial class MainWindow
     private async Task SaveManualModelAsync()
     {
         var text = ManualModelInput.Text?.Trim();
-        var profile = ComposerProfile with { Model = string.IsNullOrWhiteSpace(text) ? null : text };
-        await SaveComposerSelectionAsync(profile, ComposerMode);
+        var profile = ComposerProfile;
+        var key = CatalogKey(profile);
+        var catalog = _modelCatalogs.GetValueOrDefault(key);
+        var model = string.IsNullOrWhiteSpace(text) ? null : text;
+        var selected = ModelChoice.SelectModel(profile, model, catalog);
+        await SaveComposerSelectionAsync(selected, ComposerMode);
         CloseManualModel();
     }
 
