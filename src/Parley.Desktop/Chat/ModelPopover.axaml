@@ -21,9 +21,6 @@
       <Setter Property="Background" Value="#2450D6BB" />
       <Setter Property="Foreground" Value="{DynamicResource ParleyPersistentBrush}" />
     </Style>
-    <Style Selector="Grid#Bar:focus-within > Border">
-      <Setter Property="BorderBrush" Value="{DynamicResource ParleyFocusBrush}" />
-    </Style>
   </UserControl.Styles>
   <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto">
     <StackPanel x:Name="Heading" Orientation="Horizontal" HorizontalAlignment="Center" Spacing="8" Height="22">
@@ -46,7 +43,6 @@
     <Grid Grid.Row="3" x:Name="Bar" Height="28" Margin="0,9,0,0">
       <Slider x:Name="LevelSlider" Minimum="0" TickFrequency="1" SmallChange="1" LargeChange="1"
               IsSnapToTickEnabled="True" Opacity="0" Height="28" />
-      <Border BorderThickness="1" Margin="-2" CornerRadius="16" IsHitTestVisible="False" />
     </Grid>
     <TextBlock Grid.Row="3" x:Name="Hint" Height="28" LineHeight="28" Margin="0,9,0,0" Classes="small muted" TextAlignment="Center" />
     <Border Grid.Row="4" x:Name="UltracodeRow" BorderThickness="0,1,0,0" Margin="0,10,0,0" Padding="0,7,0,0"
