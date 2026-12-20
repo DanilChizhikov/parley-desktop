@@ -553,7 +553,6 @@ public sealed partial class MainWindow : Window
             chat.Persist = (saved, cancellation) => PersistChatAsync(root, saved, cancellation);
             chat.PersistAutoSkillConsumption = (delivered, cancellation) => PersistAutoSkillConsumptionAsync(chat, delivered, cancellation);
             chat.PersistApprovedMode = mode => SaveApprovedModeAsync(chat, mode);
-            chat.RestoreDraft = submission => RecoverComposerDraft(chat, submission);
             ConfigureLaunch(chat, root);
             chat.RunDelegations = RunDelegationsAsync;
             chat.ReadAllowRules = () => _workspace.Find(root)?.AllowRules ?? [];

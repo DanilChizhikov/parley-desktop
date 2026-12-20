@@ -1061,30 +1061,6 @@ public sealed partial class MainWindow
         }, _lifetime.Token);
     }
 
-    private void RecoverComposerDraft(ProjectChat chat, ChatSubmission submission)
-    {
-        if (_closing || !string.IsNullOrWhiteSpace(chat.Draft) || _previewDirectory is not null &&
-            submission.Prompt.StartsWith("/preview ", StringComparison.OrdinalIgnoreCase))
-        {
-            return;
-        }
-
-        var scope = ((string Root, Guid? Session))(chat.Root, chat.Session.Id);
-        RememberDraft(scope, submission.Prompt);
-        if (submission.Attachments.Count > 0)
-        {
-            _attachments[scope] = submission.Attachments.ToList();
-        }
-
-        if (ReferenceEquals(chat, Chat))
-        {
-            PromptInput.Text = submission.Prompt;
-            RenderAttachments();
-        }
-
-        ScheduleDraftSave();
-    }
-
     private void ScheduleDraftSave()
     {
         if (_closing)

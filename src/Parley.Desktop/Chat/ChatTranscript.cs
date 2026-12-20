@@ -28,6 +28,9 @@ internal sealed class ChatTranscript
     private readonly Dictionary<Guid, Dictionary<string, string>> _parents = [];
     private readonly HashSet<string> _backgroundTools = new(StringComparer.Ordinal);
     private Guid? _deferredStart;
+    private string? _pendingPrompt;
+    private IReadOnlyList<AttachmentPreview> _pendingFiles = [];
+    private readonly List<ChatLine> _additionalInputs = [];
 
     internal IReadOnlyList<ChatLine> Lines => _lines;
     internal string LatestReply => _reply.ToString();
@@ -57,7 +60,6 @@ internal sealed class ChatTranscript
         var record = entry.Record;
         if (_deferredStart is { } deferred)
         {
-            // A turn with an empty prompt is either an attachment-only message or a continuation, marked by the next record.
             _deferredStart = null;
             if (record is { Kind: "notice", Code: TurnStarted.ContinuationNotice } && record.TurnId == deferred)
             {
@@ -68,8 +70,18 @@ internal sealed class ChatTranscript
             BeginTurn(deferred, ChatContext.DisplayPrompt(string.Empty), trackModel: false);
         }
 
+        if (record.Kind is "text" or "tool_started" or "approval_requested" ||
+            record is { Kind: "turn_finished", Status: nameof(TurnStatus.Completed) })
+        {
+            AcceptPrompt();
+        }
+
         switch (record.Kind)
         {
+            case "turn_started" when record.Code == TurnInput.PendingNotice:
+                BeginTurn(record.TurnId, null, trackModel: false);
+                _pendingPrompt = ChatContext.DisplayPrompt(record.Prompt);
+                break;
             case "turn_started" when record.Prompt is { Length: 0 } && record.ImageCount is null:
                 _deferredStart = record.TurnId;
                 _currentTurn = record.TurnId;
@@ -82,7 +94,15 @@ internal sealed class ChatTranscript
                 AddText(record.TurnId, record.Text);
                 break;
             case "notice":
-                if (record.Code == "desktop_reasoning")
+                if (record.Code == TurnInput.AcceptedNotice)
+                {
+                    AcceptPrompt();
+                }
+                else if (record.Code == TurnInput.Notice)
+                {
+                    AddInput(record.Text, []);
+                }
+                else if (record.Code == "desktop_reasoning")
                 {
                     Add("SpeakerThinking", record.Text);
                 }
@@ -104,7 +124,7 @@ internal sealed class ChatTranscript
                 }
                 else if (record.Code == "desktop_attachments" && record.Text is { } attachments)
                 {
-                    RestoreAttachments(record.TurnId, attachments);
+                    RestoreAttachments(record, attachments);
                 }
                 else if (record.Code == "desktop_tool_times" && record.Text is { } times)
                 {
@@ -190,6 +210,17 @@ internal sealed class ChatTranscript
         {
             var attachments = JsonSerializer.Serialize(files);
             result.Add(new SessionRecord("notice", turn) { Code = "desktop_attachments", Text = attachments });
+        }
+
+        for (var index = 0; index < _additionalInputs.Count; index++)
+        {
+            var line = _additionalInputs[index];
+            if (line.TurnId == turn && line.Attachments.Count > 0)
+            {
+                var attachments = JsonSerializer.Serialize(line.Attachments);
+                var key = index.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                result.Add(new SessionRecord("notice", turn) { Code = "desktop_attachments", Text = attachments, CallId = key });
+            }
         }
 
         var times = _tools.Where(item => item.Key.Turn == turn && item.Value.StartedAt is not null && item.Value.FinishedAt is not null)
@@ -283,6 +314,9 @@ internal sealed class ChatTranscript
 
     internal void BeginTurn(Guid turn, string? prompt, bool trackModel = true)
     {
+        _additionalInputs.Clear();
+        _pendingPrompt = null;
+        _pendingFiles = [];
         _currentTurn = turn;
         _prompt = prompt;
         _reply.Clear();
@@ -296,15 +330,46 @@ internal sealed class ChatTranscript
         }
         if (prompt is not null)
         {
-            _userRows[turn] = _lines.Count;
-            var line = new ChatLine("SpeakerUser") { TurnId = turn };
-            line.Content.Append(prompt);
-            _lines.Add(line);
-            _response = _thinking = null;
+            _pendingPrompt = prompt;
+            AcceptPrompt();
         }
     }
 
-    /// <summary>Starts a turn Claude began on its own after background work, with a notice instead of a user message.</summary>
+    internal void BeginPending(Guid turn, string? prompt, IReadOnlyList<AttachmentPreview> files)
+    {
+        BeginTurn(turn, null);
+        _pendingPrompt = prompt;
+        _pendingFiles = files;
+    }
+
+    internal void AcceptPrompt()
+    {
+        if (_pendingPrompt is not { } prompt)
+        {
+            return;
+        }
+        _prompt = prompt;
+        _userRows[_currentTurn] = _lines.Count;
+        var line = new ChatLine("SpeakerUser") { TurnId = _currentTurn, Attachments = _pendingFiles };
+        line.Content.Append(prompt);
+        _lines.Add(line);
+        _pendingPrompt = null;
+        _pendingFiles = [];
+        _response = _thinking = null;
+    }
+
+    internal void AddInput(string? text, IReadOnlyList<AttachmentPreview> files)
+    {
+        AcceptPrompt();
+        EndThinking();
+        var prompt = ChatContext.DisplayPrompt(text);
+        var line = new ChatLine("SpeakerUser") { TurnId = _currentTurn, Code = TurnInput.Notice, Attachments = files };
+        line.Content.Append(prompt);
+        _lines.Add(line);
+        _additionalInputs.Add(line);
+        _response = null;
+    }
+
     internal void BeginContinuation(Guid turn, bool trackModel = true)
     {
         BeginTurn(turn, null, trackModel);
@@ -313,10 +378,6 @@ internal sealed class ChatTranscript
         Add("SpeakerNotice", label, TurnStarted.ContinuationNotice);
     }
 
-    /// <summary>
-    /// Keeps the card of a tool that launched a background task running until the task ends, then shows its outcome.
-    /// The tool's own result arrives at once ("agent launched"), so it does not finish the card.
-    /// </summary>
     internal void TrackBackgroundTask(BackgroundTask task, bool finished)
     {
         if (task.ToolUseId is not { } id)
@@ -430,7 +491,12 @@ internal sealed class ChatTranscript
                 SetTodos(steps, plan.Explanation);
                 break;
             case BackendEventReceived { Event: BackendNotice { Code: TurnStarted.ContinuationNotice } }:
-                // BeginContinuation already shows the localized notice.
+                break;
+            case BackendEventReceived { Event: BackendNotice { Code: TurnInput.AcceptedNotice } }:
+                AcceptPrompt();
+                break;
+            case BackendEventReceived { Event: BackendNotice { Code: TurnInput.Notice } sent }:
+                AddInput(sent.Message, []);
                 break;
             case BackendEventReceived { Event: BackendNotice notice }:
                 Add("SpeakerNotice", notice.Message, notice.Code);
@@ -536,7 +602,7 @@ internal sealed class ChatTranscript
                 _toolRows[line] = index;
             }
 
-            if (line.Label == "SpeakerUser")
+            if (line.Label == "SpeakerUser" && line.Code != TurnInput.Notice)
             {
                 _userRows[line.TurnId] = index;
             }
@@ -577,7 +643,7 @@ internal sealed class ChatTranscript
         }
     }
 
-    private void RestoreAttachments(Guid id, string payload)
+    private void RestoreAttachments(SessionRecord record, string payload)
     {
         if (payload.Length > 350_000)
         {
@@ -588,7 +654,15 @@ internal sealed class ChatTranscript
         {
             if (JsonSerializer.Deserialize<AttachmentPreview[]>(payload) is { Length: > 0 and <= 8 } files)
             {
-                SetAttachments(id, files);
+                if (record.CallId == null)
+                {
+                    SetAttachments(record.TurnId, files);
+                }
+                else if (int.TryParse(record.CallId, out var index) && index >= 0 && index < _additionalInputs.Count &&
+                    _additionalInputs[index].TurnId == record.TurnId)
+                {
+                    _additionalInputs[index].Attachments = files;
+                }
             }
         }
         catch (JsonException)
@@ -732,7 +806,6 @@ internal sealed class ChatTranscript
             call.Revision++;
             if (update.Finished && !failed && _backgroundTools.Contains(id))
             {
-                // The task runs on; TrackBackgroundTask finishes the card.
                 call.Result = update.Text ?? string.Empty;
                 return;
             }
@@ -856,6 +929,8 @@ internal sealed class ChatTranscript
 
         if (turn == _currentTurn)
         {
+            _pendingPrompt = null;
+            _pendingFiles = [];
             HasIncompleteTurn = false;
             Progress = null;
         }
