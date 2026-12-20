@@ -71,8 +71,16 @@ internal sealed partial class ChatPaneView : UserControl
     internal void ShowModel(BackendProfile profile, string name, bool supportsEffort)
     {
         ModelName.Text = name;
-        EffortName.Text = supportsEffort ? "· " + ModelChoice.Label(profile.Effort) : null;
+        var persistent = supportsEffort && profile.Persistent;
+        PersistentClock.IsVisible = persistent;
+        EffortName.Classes.Set("persistent", persistent);
+        EffortName.Text = persistent ? UiText.Get("Persistent") :
+            supportsEffort ? "· " + ModelChoice.Label(profile.Effort, profile.Kind) : null;
         var description = supportsEffort ? $"{name} {EffortName.Text}" : name;
+        if (profile.Ultracode)
+        {
+            description += " · " + UiText.Get("Ultracode");
+        }
         LineIcon.Label(ModelPicker, description);
         FitToolbar();
     }
@@ -92,7 +100,7 @@ internal sealed partial class ChatPaneView : UserControl
         ModePicker.MaxWidth = tiny ? 44 : compact ? 52 : 116;
         ModelPicker.Padding = new Thickness(tiny ? 2 : 5, 0);
         ModelName.IsVisible = !tiny;
-        ModelIcon.IsVisible = tiny;
+        ModelIcon.IsVisible = tiny && !PersistentClock.IsVisible;
         ModelArrow.IsVisible = width >= 440;
         EffortName.IsVisible = width >= 430 && EffortName.Text != null;
         CancelTurnLabel.IsVisible = width >= 610;

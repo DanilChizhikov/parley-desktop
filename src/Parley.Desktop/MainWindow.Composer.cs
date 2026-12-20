@@ -50,18 +50,21 @@ public sealed partial class MainWindow
             var project = Project;
             var current = Chat?.Session.NextProfile ?? Chat?.Session.Profile ?? project?.DraftProfile ?? project?.Profile;
             var profiles = _workspace.ProfilesFor(project);
-            if (current is null || current.Kind == BackendKind.None)
+            var useLast = current is null || current.Kind == BackendKind.None;
+            var choice = useLast ? profiles[0] : current!;
+            var configured = profiles.FirstOrDefault(profile => profile.SameAccount(choice));
+            if (configured != null && configured != choice)
             {
-                return _workspace.LastChoice(profiles[0]);
+                choice = ModelChoice.From(choice).Apply(configured);
             }
-
-            var configured = profiles.FirstOrDefault(profile => profile.SameAccount(current));
-            var choice = configured is null ? current : configured with { Model = current.Model, Effort = current.Effort };
-            if (Chat is null && project?.DraftProfile is null)
+            if (useLast || Chat is null && project?.DraftProfile is null)
             {
                 choice = _workspace.LastChoice(choice);
             }
-            return ModelChoice.Normalize(choice, _modelCatalogs.GetValueOrDefault(CatalogKey(choice)));
+            var catalog = _modelCatalogs.GetValueOrDefault(CatalogKey(choice));
+            var normalized = ModelChoice.Normalize(choice, catalog);
+            var first = ModelChoice.Levels(normalized, catalog).FirstOrDefault();
+            return normalized.Effort == null && first != null ? normalized with { Effort = first } : normalized;
         }
     }
 

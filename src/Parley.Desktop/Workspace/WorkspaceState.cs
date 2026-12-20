@@ -14,7 +14,7 @@ internal sealed record WorkspaceState
     internal BackendProfile LastChoice(BackendProfile profile)
     {
         var key = ModelChoice.Key(profile);
-        return LastModels.TryGetValue(key, out var saved) ? profile with { Model = saved.Model, Effort = saved.Effort } : profile;
+        return LastModels.TryGetValue(key, out var saved) ? saved.Apply(profile) : profile;
     }
 
     internal WorkspaceState Remember(BackendProfile profile)
@@ -22,7 +22,7 @@ internal sealed record WorkspaceState
         var key = ModelChoice.Key(profile);
         var choices = new Dictionary<string, ModelChoice>(LastModels)
         {
-            [key] = new ModelChoice(profile.Model, profile.Effort)
+            [key] = ModelChoice.From(profile)
         };
         return this with { LastModels = choices };
     }

@@ -31,7 +31,7 @@ internal sealed class EffortTrack(bool claude) : Control
     internal void Set(int value, int maximum, bool ultra)
     {
         _value = value;
-        _maximum = Math.Max(1, maximum);
+        _maximum = Math.Max(0, maximum);
         _animate = ultra;
         _timer.IsEnabled = _attached && ultra && !Motion.Reduced;
         InvalidateVisual();
@@ -46,7 +46,8 @@ internal sealed class EffortTrack(bool claude) : Control
         }
 
         var track = new Rect(0, 2, width, 24);
-        var thumb = 13 + (width - 26) * _value / _maximum;
+        var step = (width - 26) / Math.Max(1, _maximum);
+        var thumb = 13 + step * _value;
         context.DrawRectangle(_track, null, track, 12, 12);
         if (_animate)
         {
@@ -68,7 +69,7 @@ internal sealed class EffortTrack(bool claude) : Control
             context.DrawRectangle(_fill, null, fill, 12, 12);
             for (var i = 0; i <= _maximum; i++)
             {
-                var point = new Point(13 + (width - 26) * i / _maximum, 14);
+                var point = new Point(13 + step * i, 14);
                 context.DrawEllipse(i < _value ? Brushes.White : _dots, null, point, 2, 2);
             }
         }

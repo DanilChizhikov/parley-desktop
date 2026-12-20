@@ -128,7 +128,11 @@
             <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="5">
               <TextBlock x:Name="ModelName" Classes="small" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
               <ui:LineIcon x:Name="ModelIcon" Data="{x:Static ui:IconGeometry.Brain}" Width="14" Height="14" IsVisible="False" />
-              <TextBlock Grid.Column="1" x:Name="EffortName" Classes="small muted" VerticalAlignment="Center" />
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                <ui:LineIcon x:Name="PersistentClock" Width="14" Height="14" Data="{x:Static ui:IconGeometry.Clock}"
+                             Foreground="{DynamicResource ParleyPersistentBrush}" IsVisible="False" />
+                <TextBlock x:Name="EffortName" Classes="small muted" VerticalAlignment="Center" />
+              </StackPanel>
               <ui:LineIcon Grid.Column="2" x:Name="ModelArrow" Data="{x:Static ui:IconGeometry.ChevronDown}" Width="12" Height="12" />
             </Grid>
           </Button>

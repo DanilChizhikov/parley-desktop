@@ -72,6 +72,12 @@
   <Style Selector="TextBlock.plan, SelectableTextBlock.plan">
     <Setter Property="Foreground" Value="{DynamicResource ParleyPlanBrush}" />
   </Style>
+  <Style Selector="TextBlock.persistent">
+    <Setter Property="Foreground" Value="{DynamicResource ParleyPersistentBrush}" />
+  </Style>
+  <Style Selector="TextBlock.max-effort">
+    <Setter Property="Foreground" Value="{DynamicResource ParleyMaxBrush}" />
+  </Style>
   <Style Selector="TextBlock.path, SelectableTextBlock.path, TextBlock.mono, SelectableTextBlock.mono">
     <Setter Property="FontFamily" Value="{StaticResource ParleyMono}" />
     <Setter Property="FontSize" Value="{StaticResource ParleyTextSmall}" />
