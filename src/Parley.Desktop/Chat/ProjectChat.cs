@@ -1,4 +1,5 @@
 using Parley.Core;
+using Parley.Core.Claude;
 using Parley.Core.Mcp;
 using Parley.Core.Skills;
 using Parley.Desktop.Configuration;
@@ -17,8 +18,6 @@ internal sealed class ProjectChat : IAsyncDisposable
         ToolDeadline = TimeSpan.FromSeconds(30)
     };
 
-    // Claude turns can run long (subagents, builds). A deadline only interrupts the CLI's turn; the process and its
-    // background tasks survive, and stalls are already reported by the heartbeat.
     private static readonly TurnExecutionOptions ClaudeExecution = new()
     {
         Deadline = TimeSpan.FromHours(2),
@@ -30,7 +29,11 @@ internal sealed class ProjectChat : IAsyncDisposable
     private readonly List<PendingApproval> _approvals = [];
     private readonly ProjectConfigurations _configurations;
     private readonly Dictionary<string, McpServerStatus> _mcpStatuses = new(StringComparer.Ordinal);
-    private readonly Queue<(ChatSubmission Submission, WorktreeAutoMerge? AutoMerge)> _queue = new();
+    internal MessageOutbox Outbox { get; } = new();
+    internal DateTimeOffset StartedAt { get; private set; }
+    private TurnInput? _input;
+    private PendingMessage? _sending;
+    private bool _receivedOutput;
     private readonly System.Collections.Concurrent.ConcurrentQueue<ChatDelegation> _delegation = new();
     private SessionAccess? _access;
     private SessionAccess Access => _access ?? throw new InvalidOperationException("The chat is still a draft.");
@@ -39,6 +42,7 @@ internal sealed class ProjectChat : IAsyncDisposable
     private Launch.ClaudeStreamFacts? _facts;
     private string? _launchFingerprint;
     private Task? _run;
+    private Task? _pendingSend;
     private CancellationTokenSource? _turnCancellation;
     private bool _busy;
     private bool _ownershipLost;
@@ -50,6 +54,7 @@ internal sealed class ProjectChat : IAsyncDisposable
     private IReadOnlyList<AttachmentPreview> _displayAttachments = [];
     private bool _disposing;
     private PermissionMode? _approvedMode;
+    private PlanFollowUp _review = new();
     private bool _interruptionShown;
     private bool _delegatedExecution;
     private bool _awaitingDelegationReview;
@@ -81,17 +86,14 @@ internal sealed class ProjectChat : IAsyncDisposable
     internal SessionLeaseInfo? BlockingLease => IsWritable ? null : Access.ActiveLease;
     internal ProjectStatus Status => Approval is not null || _awaitingDelegationReview ? ProjectStatus.NeedsInput
         : _status == ProjectStatus.Idle && HasBackgroundWork ? ProjectStatus.Running : _status;
-    /// <summary>Tasks Claude keeps running between turns, such as background subagents.</summary>
     internal IReadOnlyList<BackgroundTask> BackgroundTasks => _backgroundTasks;
     internal bool HasBackgroundWork => _backgroundTasks.Count > 0;
-    /// <summary>The chat has had a message. Project Claude skills are fixed from then on: Claude loads them at start.</summary>
     internal bool HasStarted => IsRunning || Transcript.Lines.Count > 0 || Transcript.BackendSessionId is not null;
-    /// <summary>The project's Claude Code skills turned on in this chat.</summary>
     internal IReadOnlyList<ClaudeProjectSkill> EnabledClaudeSkills => Configuration.ClaudeSkills
         .Where(skill => !Session.Options.DisabledClaudeSkills.Contains(skill.Name, StringComparer.Ordinal)).ToArray();
     internal ProjectConfiguration Configuration { get; private set; }
     internal IReadOnlyDictionary<string, McpServerStatus> McpStatuses => _mcpStatuses;
-    internal int QueuedCount => _queue.Count;
+    internal int QueuedCount => Outbox.Queued;
     internal Func<SavedSession, CancellationToken, Task>? Persist { get; set; }
     internal Func<IReadOnlySet<Guid>, CancellationToken, Task<IReadOnlyList<QueuedAutoSkill>>>? PersistAutoSkillConsumption { get; set; }
     internal Func<PermissionMode, Task>? PersistApprovedMode { get; set; }
@@ -344,14 +346,14 @@ internal sealed class ProjectChat : IAsyncDisposable
         submission = submission with { ProjectInstructions = ReadProjectInstructions?.Invoke() };
         if (IsRunning)
         {
-            _queue.Enqueue((submission, autoMerge));
+            var pending = new PendingMessage(submission, autoMerge);
+            Outbox.Items.Add(pending);
             Changed?.Invoke(this);
             return true;
         }
 
         _busy = true;
         _status = ProjectStatus.Running;
-        Changed?.Invoke(this);
         _run = DrainAsync((submission, autoMerge), token);
         return true;
     }
@@ -433,11 +435,9 @@ internal sealed class ProjectChat : IAsyncDisposable
         }
     }
 
-    /// <summary>Whether sending this submission restarts Claude (and so stops its background tasks).</summary>
     internal bool RestartsBackend(ChatSubmission submission) =>
         _agent is not null && (Session.Profile != submission.Profile || !Session.Profile.SameAccount(submission.Profile));
 
-    /// <summary>Stops Claude and its background tasks while no turn is running.</summary>
     internal async Task StopBackgroundWorkAsync()
     {
         if (!IsRunning && HasBackgroundWork)
@@ -447,24 +447,138 @@ internal sealed class ProjectChat : IAsyncDisposable
         }
     }
 
+    internal void RemoveMessage(PendingMessage message)
+    {
+        if (!message.Sending && Outbox.Items.Remove(message))
+        {
+            Changed?.Invoke(this);
+        }
+    }
+
+    internal Task SendPendingAsync(PendingMessage message, Func<Task<bool>> confirm)
+    {
+        if (_pendingSend is { IsCompleted: false })
+        {
+            return Task.CompletedTask;
+        }
+
+        _pendingSend = SendPendingCoreAsync(message, confirm);
+        return _pendingSend;
+    }
+
+    private async Task SendPendingCoreAsync(PendingMessage message, Func<Task<bool>> confirm)
+    {
+        if (!CanCompose || Approval != null || _disposing || _sending != null || !Outbox.Items.Contains(message))
+        {
+            return;
+        }
+
+        var submission = message.Submission;
+        if (!IsRunning)
+        {
+            if (Outbox.Items.Remove(message) && !StartCore(submission, _runToken, message.Merge))
+            {
+                Outbox.Items.Add(message);
+            }
+            return;
+        }
+
+        var turn = _turnCancellation;
+        var input = _input;
+        var compatible = submission.Profile == Session.Profile && submission.Mode == Session.Mode &&
+            submission.Options == Session.Options && !submission.Prompt.StartsWith('/') && Session.PendingAutoSkills?.Count is not > 0;
+        if (input is not { Available: true } || !compatible)
+        {
+            if (await confirm() && !_disposing && turn == _turnCancellation && IsRunning && CanCompose && Approval == null && Outbox.Items.Remove(message))
+            {
+                message.Failed = false;
+                message.Unconfirmed = false;
+                Outbox.Items.Insert(0, message);
+                Cancel(false);
+                Changed?.Invoke(this);
+            }
+            return;
+        }
+
+        message.Sending = true;
+        _sending = message;
+        Changed?.Invoke(this);
+        try
+        {
+            await EnsureWritableAsync(_runToken);
+            if (HasWorktree)
+            {
+                await VerifyWorkingDirectoryAsync(_runToken);
+            }
+            if (input != _input || turn != _turnCancellation || Approval != null || _disposing)
+            {
+                message.Failed = true;
+                return;
+            }
+            var prompt = ChatContext.Compose(submission, null);
+            var images = submission.Attachments.Select(file => file.Image).OfType<TurnImage>().ToArray();
+            var wasUndelivered = message.CanRestoreDraft && !message.Unconfirmed;
+            message.CanRestoreDraft = false;
+            var result = await input.SendAsync(prompt, images);
+            if (result == InputDelivery.Delivered)
+            {
+                Outbox.Items.Remove(message);
+            }
+            else
+            {
+                message.Failed = true;
+                message.Unconfirmed |= result == InputDelivery.Unconfirmed;
+                message.CanRestoreDraft = wasUndelivered && result == InputDelivery.Rejected;
+                if (message.Unconfirmed)
+                {
+                    Transcript.Add("SpeakerError", UiText.Get("DeliveryUnknown"));
+                }
+            }
+        }
+        catch (Exception)
+        {
+            message.Failed = true;
+            throw;
+        }
+        finally
+        {
+            _sending = null;
+            message.Sending = false;
+            if (!_disposing && message.Failed && message.CanRestoreDraft && !message.Unconfirmed && RestoreDraft is { } restore &&
+                Outbox.Items.Remove(message))
+            {
+                restore(submission);
+            }
+            Changed?.Invoke(this);
+        }
+    }
+
     internal void ClearQueue()
     {
-        _queue.Clear();
+        Outbox.ClearQueue();
         Changed?.Invoke(this);
+    }
+
+    internal async Task StopSendingAsync()
+    {
+        _disposing = true;
+        Cancel(true);
+        if (_run is { } run)
+        {
+            await run;
+        }
+        if (_pendingSend is { } pendingSend)
+        {
+            await pendingSend.ConfigureAwait(ConfigureAwaitOptions.ContinueOnCapturedContext | ConfigureAwaitOptions.SuppressThrowing);
+        }
     }
 
     public async ValueTask DisposeAsync()
     {
-        _disposing = true;
-        _queue.Clear();
         try
         {
-            Cancel(true);
-            if (_run is not null)
-            {
-                await _run;
-            }
-
+            await StopSendingAsync();
+            Outbox.Items.Clear();
             await DisposeAgentAsync();
         }
         finally
@@ -487,12 +601,14 @@ internal sealed class ProjectChat : IAsyncDisposable
             _status = ProjectStatus.Running;
             using var turn = CancellationTokenSource.CreateLinkedTokenSource(token);
             _turnCancellation = turn;
+            StartedAt = DateTimeOffset.UtcNow;
+            Changed?.Invoke(this);
             await RunAsync(next.Submission, next.AutoMerge, turn.Token);
             _turnCancellation = null;
         }
         while (!_disposing && !token.IsCancellationRequested && CanSend && TakeNext(out next));
 
-        _queue.Clear();
+        _input = null;
         _busy = false;
         Changed?.Invoke(this);
         if (!_disposing && _agent is { HasPendingTurn: true })
@@ -501,7 +617,6 @@ internal sealed class ProjectChat : IAsyncDisposable
         }
     }
 
-    /// <summary>A turn Claude already started on its own goes before the queued messages.</summary>
     private bool TakeNext(out (ChatSubmission Submission, WorktreeAutoMerge? AutoMerge) next)
     {
         if (_agent is { HasPendingTurn: true })
@@ -510,7 +625,9 @@ internal sealed class ProjectChat : IAsyncDisposable
             return true;
         }
 
-        return _queue.TryDequeue(out next);
+        var pending = Outbox.TakeNext();
+        next = pending == null ? default : (pending.Submission, pending.Merge);
+        return pending != null;
     }
 
     private ChatSubmission ContinuationSubmission() =>
@@ -565,9 +682,22 @@ internal sealed class ProjectChat : IAsyncDisposable
             TurnStatus status;
             while (true)
             {
+                _input = null;
+                _receivedOutput = false;
                 token.ThrowIfCancellationRequested();
                 status = await RunProviderTurnAsync(next, autoMerge, token);
                 _lastTurnStatus = status;
+                var followUp = _review.Next(Session.Profile.Kind, Session.Mode);
+                if (status == TurnStatus.Completed && followUp is { } continuation && !_disposing && CanSend)
+                {
+                    token.ThrowIfCancellationRequested();
+                    StartedAt = DateTimeOffset.UtcNow;
+                    next = new ChatSubmission(continuation.Prompt, Session.Profile, continuation.Mode)
+                    {
+                        Options = next.Options, ProjectInstructions = next.ProjectInstructions
+                    };
+                    continue;
+                }
                 if (reply is { } returned)
                 {
                     reply = null;
@@ -602,10 +732,6 @@ internal sealed class ProjectChat : IAsyncDisposable
                 TurnStatus.Failed or TurnStatus.TimedOut => ProjectStatus.Error,
                 _ => ProjectStatus.Idle
             };
-            if (next == submission && !submission.Continuation && status is (TurnStatus.Failed or TurnStatus.TimedOut or TurnStatus.RateLimited))
-            {
-                RestoreDraft?.Invoke(submission);
-            }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
@@ -625,20 +751,12 @@ internal sealed class ProjectChat : IAsyncDisposable
             _ownershipLost |= error.Code == "desktop_chat_ownership_lost";
             _status = ProjectStatus.Error;
             Transcript.RecordError(error.Code);
-            if (next == submission && !submission.Continuation)
-            {
-                RestoreDraft?.Invoke(submission);
-            }
         }
         catch (Exception)
         {
             _lastTurnStatus = TurnStatus.Failed;
             _status = ProjectStatus.Error;
             Transcript.RecordError(null);
-            if (next == submission && !submission.Continuation)
-            {
-                RestoreDraft?.Invoke(submission);
-            }
             try
             {
                 await Access.EnsureWritableAsync(token);
@@ -653,6 +771,21 @@ internal sealed class ProjectChat : IAsyncDisposable
         }
         finally
         {
+            if (!_delegatedExecution && !next.Continuation && ReferenceEquals(next, submission) &&
+                _input is null && _lastTurnStatus != TurnStatus.Completed && RestoreDraft is { } restore)
+            {
+                await Task.Yield();
+                restore(submission);
+            }
+            else if (!_disposing && !_delegatedExecution && !next.Continuation && !_receivedOutput && _input?.Accepted != true &&
+                _lastTurnStatus is TurnStatus.Failed or TurnStatus.RateLimited or TurnStatus.TimedOut)
+            {
+                var failed = new PendingMessage(next, autoMerge)
+                {
+                    Failed = true, CanRestoreDraft = ReferenceEquals(next, submission) && _input is null
+                };
+                Outbox.Items.Add(failed);
+            }
             _delegation.Clear();
             if (HasWorktree && WorktreeAvailable && !Directory.Exists(WorkingDirectory))
             {
@@ -683,6 +816,7 @@ internal sealed class ProjectChat : IAsyncDisposable
 
             before = autoMerge is null ? null : await autoMerge.CaptureAsync(Root, session, token);
             _approvedMode = null;
+            _review = new PlanFollowUp();
             status = await RunTurnAsync(submission, configuration, token);
         }
 
@@ -845,7 +979,7 @@ internal sealed class ProjectChat : IAsyncDisposable
         var execution = Session.Profile.Kind == BackendKind.Claude ? ClaudeExecution : Execution;
         var request = new TurnRequest(prompt, context, Session.Mode)
         {
-            ToolPolicy = policy, Execution = execution, Images = images, Continuation = submission.Continuation
+            ToolPolicy = policy, Execution = execution, Images = images, Continuation = submission.Continuation, Input = _input = new TurnInput()
         };
         _displayPrompt = submission.Continuation ? null : submission.PresentationPrompt ?? submission.Prompt;
         _displayAttachments = submission.Attachments.Select(file => new AttachmentPreview(file.Name, file.Thumbnail)).ToArray();
@@ -900,6 +1034,11 @@ internal sealed class ProjectChat : IAsyncDisposable
 
     private bool AutomaticallyApprove(ToolCall call)
     {
+        if (call.IsPlanReview || call.Name is "AskUserQuestion" or DesktopSessionTools.AskUser)
+        {
+            return false;
+        }
+
         if (AutomaticallyApproveHandoff(call))
         {
             return true;
@@ -981,10 +1120,6 @@ internal sealed class ProjectChat : IAsyncDisposable
         return prompt;
     }
 
-    /// <summary>
-    /// The chat's tools (MCP servers, skills, built-ins) live as long as its Claude process, so background subagents
-    /// can call them between turns. They are rebuilt when anything they depend on changes.
-    /// </summary>
     private async Task<SessionToolPolicy> EnsureToolsAsync(
         (string Cwd, ChatOptions Options, (ProjectConfiguration Configuration, bool McpAllowed) Turn) scope, CancellationToken token)
     {
@@ -1028,7 +1163,6 @@ internal sealed class ProjectChat : IAsyncDisposable
     private sealed record ToolsKey(SessionAccess Access, string Cwd, PermissionMode Mode, bool McpAllowed, object? McpRevision,
         (object Skills, object Capabilities) Catalog, (string Servers, string Skills, string? Delegation) Disabled);
 
-    /// <summary>Receives Claude's work between turns on a background thread and applies it on the UI thread.</summary>
     private sealed class ActivityBridge(ProjectChat chat) : IBackgroundActivityHost
     {
         public void OnBackgroundTurnPending() => Avalonia.Threading.Dispatcher.UIThread.Post(chat.StartContinuation);
@@ -1092,6 +1226,18 @@ internal sealed class ProjectChat : IAsyncDisposable
     {
         await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
         {
+            if (message is ApprovalRequested or BackendEventReceived { Event: TextDelta or ToolStarted or ReasoningDelta } or
+                TurnFinished { Status: TurnStatus.Completed })
+            {
+                _receivedOutput = true;
+                Transcript.AcceptPrompt();
+            }
+
+            if (message is BackendEventReceived { Event: BackendNotice { Code: ClaudeCodeBackend.PlanRestartNotice } })
+            {
+                _review.RequestRestart();
+            }
+
             if (message is TurnLivenessChanged liveness)
             {
                 _status = liveness.State == TurnLiveness.Stalled ? ProjectStatus.Stalled : ProjectStatus.Running;
@@ -1105,14 +1251,21 @@ internal sealed class ProjectChat : IAsyncDisposable
                 }
                 else
                 {
-                    Transcript.BeginTurn(started.TurnId, _displayPrompt);
+                    Transcript.BeginPending(started.TurnId, _displayPrompt, _displayAttachments);
                 }
 
-                Transcript.SetAttachments(started.TurnId, _displayAttachments);
                 _displayAttachments = [];
             }
 
-            Transcript.Publish(message);
+            if (message is BackendEventReceived { Event: BackendNotice { Code: TurnInput.Notice } sent } && _sending != null)
+            {
+                var files = _sending.Submission.Attachments.Select(file => new AttachmentPreview(file.Name, file.Thumbnail)).ToArray();
+                Transcript.AddInput(sent.Message, files);
+            }
+            else
+            {
+                Transcript.Publish(message);
+            }
             Changed?.Invoke(this);
         });
     }
@@ -1128,7 +1281,11 @@ internal sealed class ProjectChat : IAsyncDisposable
             else
             {
                 _approvals.Remove(approval);
-                _approvedMode = approval.ApprovedMode ?? _approvedMode;
+                if (approval.Decision is { } decision)
+                {
+                    _review.Record(approval.Call, decision);
+                    _approvedMode = decision.ApprovedMode ?? _approvedMode;
+                }
             }
 
             Changed?.Invoke(this);

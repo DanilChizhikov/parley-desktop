@@ -112,7 +112,8 @@ public sealed partial class MainWindow : Window
         ConfigurationButton.Click += (_, _) => OpenSettings(SettingsCategory.McpAndSkills);
         SettingsButton.Click += (_, _) => OpenSettings(SettingsCategory.Providers);
         PreferencesButton.Click += (_, _) => OpenSettings(SettingsCategory.Appearance);
-        UpdateButton.Click += (_, _) => RestartForUpdate();
+        UpdateButton.Click += (_, _) => ShowWhatsNew();
+        UpdateRailButton.Click += (_, _) => ShowWhatsNew();
         NewChatButton.Click += (_, _) => RunAsync(NewSessionAsync);
         EmptyNewChatButton.Click += (_, _) => RunAsync(NewSessionAsync);
         EmptyHistoryButton.Click += (_, _) => RunAsync(ShowHistoryAsync);
@@ -188,7 +189,7 @@ public sealed partial class MainWindow : Window
         LineIcon.Label(JumpToLatestButton, UiText.Get("JumpToLatest"));
         LineIcon.Label(CancelTurnButton, UiText.Get("StopTask"));
         LineIcon.Label(ForceStopButton, UiText.Get("ForceStop"));
-        PromptInput.PlaceholderText = UiText.Get("Prompt");
+        PromptInput.Watermark = UiText.Get("Prompt");
         ToolTip.SetTip(ModePicker, UiText.Get("ModeHelp"));
         AutomationProperties.SetName(ModePicker, UiText.Get("Permissions"));
         AutomationProperties.SetName(AutoMergePicker, AutoMergeLabel.Text);
@@ -293,7 +294,7 @@ public sealed partial class MainWindow : Window
     {
         var available = UpdateButton.IsVisible && !_working && !_chats.Values.Any(chat => chat.IsRunning);
         UpdateButton.IsEnabled = available;
-        RestartToUpdateItem.IsEnabled = available;
+        UpdateRailButton.IsEnabled = available;
         if (_settingsRestartUpdate is { } restart)
         {
             restart.IsEnabled = available;
@@ -416,7 +417,7 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        var current = ComposerProfile;
+        var current = _workspace.LastChoice(ComposerProfile);
         var profile = role is null ? current : ResolveRoleProfile(role, current, project);
         if (profile is null)
         {
@@ -552,7 +553,7 @@ public sealed partial class MainWindow : Window
             chat.Persist = (saved, cancellation) => PersistChatAsync(root, saved, cancellation);
             chat.PersistAutoSkillConsumption = (delivered, cancellation) => PersistAutoSkillConsumptionAsync(chat, delivered, cancellation);
             chat.PersistApprovedMode = mode => SaveApprovedModeAsync(chat, mode);
-            chat.RestoreDraft = submission => RecoverComposerDraft(chat, submission);
+            chat.RestoreDraft = submission => RestoreComposerDraft(chat, submission);
             ConfigureLaunch(chat, root);
             chat.RunDelegations = RunDelegationsAsync;
             chat.ReadAllowRules = () => _workspace.Find(root)?.AllowRules ?? [];
@@ -767,7 +768,7 @@ public sealed partial class MainWindow : Window
         }
         else if (args.Key == Key.Tab && args.KeyModifiers == KeyModifiers.Shift &&
             !_working && WorkspaceView.IsVisible && ReferenceEquals(ProjectPane.SelectedItem, ChatTab) &&
-            Project is not null && !IsOpeningChat && PromptInput.IsFocused)
+            Project is not null && !IsOpeningChat && PromptInput.IsKeyboardFocusWithin)
         {
             var modes = ComposerModes(ComposerProfile.Kind, worktree: false);
             var current = Array.IndexOf(modes, ComposerMode);
@@ -776,7 +777,7 @@ public sealed partial class MainWindow : Window
             args.Handled = true;
         }
         else if (args.Key == Key.Enter && (args.KeyModifiers == KeyModifiers.None || args.KeyModifiers == primary) &&
-            PromptInput.IsFocused)
+            PromptInput.IsKeyboardFocusWithin)
         {
             RunAsync(SendAsync);
             args.Handled = true;
@@ -1049,6 +1050,11 @@ public sealed partial class MainWindow : Window
             {
                 return;
             }
+        }
+
+        if (preview is null)
+        {
+            await RememberModelAsync(profile);
         }
 
         if (chat.Start(submission, _lifetime.Token, autoMerge))
@@ -1329,6 +1335,7 @@ public sealed partial class MainWindow : Window
                 Interaction.Children.Clear();
                 InteractionCard.IsVisible = false;
                 ActiveChatPane.ShownApproval = null;
+                ActiveChatPane.UpdateActivity(null, false, _ => { });
                 RenderTranscript(null);
                 return;
             }
@@ -1389,8 +1396,38 @@ public sealed partial class MainWindow : Window
         pane.AutoMergePicker.IsEnabled = editable;
     }
 
+    private async void SendPending(ProjectChat chat, PendingMessage item)
+    {
+        try
+        {
+            if (item.Unconfirmed)
+            {
+                var warning = (UiText.Get("RetryUnconfirmed"), UiText.Get("DeliveryUnknown"));
+                if (await ChoiceDialog.ShowDangerAsync(this, warning, UiText.Get("Send"), UiText.Get("CancelAction")) != 0)
+                {
+                    return;
+                }
+            }
+            await chat.SendPendingAsync(item, async () =>
+            {
+                var prompt = (UiText.Get("InterruptQuestion"), UiText.Get("InterruptReason"));
+                var choice = await ChoiceDialog.ShowDangerAsync(this, prompt, UiText.Get("StopAndSend"), UiText.Get("CancelAction"));
+                return choice == 0;
+            });
+        }
+        catch (OperationCanceledException) when (_closing)
+        {
+        }
+        catch (Exception)
+        {
+            WorkspaceError.Text = UiText.Get("DeliveryUnknown");
+            WorkspaceError.IsVisible = true;
+        }
+    }
+
     private void RenderInteraction(ChatPaneView pane, ProjectChat chat)
     {
+        pane.UpdateActivity(chat, _workspace.Preferences.ShowReasoning, item => SendPending(chat, item));
         var interaction = pane.Interaction;
         var cardHost = pane.InteractionCard;
         cardHost.Classes.Set("error", false);
@@ -1657,11 +1694,23 @@ public sealed partial class MainWindow : Window
             await _draftSave;
             await _appearanceSave;
             RememberDraft(_shownComposer, PromptInput.Text);
+            _selectionCancellation?.Cancel();
+            await _selectionLoad;
+            var chats = _chats.Values.ToArray();
+            var stops = chats.Select(chat => chat.StopSendingAsync());
+            await Task.WhenAll(stops);
+            for (var index = 0; index < chats.Length; index++)
+            {
+                var chat = chats[index];
+                foreach (var submission in chat.Outbox.Undelivered())
+                {
+                    RestoreComposerDraft(chat, submission);
+                }
+            }
             await SaveDraftsAsync();
             _lifetime.Cancel();
             await _updateCheck;
-            await _selectionLoad;
-            var disposals = _chats.Values.Select(chat => chat.DisposeAsync().AsTask()).ToArray();
+            var disposals = chats.Select(chat => chat.DisposeAsync().AsTask());
             await Task.WhenAll(disposals);
             if (_updates is not null && _preparedUpdate is { } update)
             {

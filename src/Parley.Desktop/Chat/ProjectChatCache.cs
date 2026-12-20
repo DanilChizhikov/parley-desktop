@@ -65,7 +65,7 @@ internal sealed class ProjectChatCache
             var id = _recent[index];
             var chat = _chats[id];
             // Evicting a chat stops its Claude process, so chats with background tasks stay.
-            if (id == visible.Selected || id == visible.Other || chat.IsRunning || chat.HasBackgroundWork || ++inactive <= InactiveLimit)
+            if (id == visible.Selected || id == visible.Other || chat.IsRunning || chat.Outbox.Items.Count != 0 || chat.HasBackgroundWork || ++inactive <= InactiveLimit)
             {
                 continue;
             }

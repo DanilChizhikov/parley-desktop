@@ -29,15 +29,14 @@ public sealed partial class MainWindow
     private Border PreparedContextBar => ActiveChatPane.PreparedContextBar;
     private TextBlock PreparedContextLabel => ActiveChatPane.PreparedContextLabel;
     private Button RemovePreparedContext => ActiveChatPane.RemovePreparedContext;
-    private TextBox PromptInput => ActiveChatPane.PromptInput;
+    private DraftEditor PromptInput => ActiveChatPane.PromptInput;
     private Grid ManualModelPanel => ActiveChatPane.ManualModelPanel;
     private TextBox ManualModelInput => ActiveChatPane.ManualModelInput;
     private Button SaveManualModelButton => ActiveChatPane.SaveManualModelButton;
     private Button CloseManualModelButton => ActiveChatPane.CloseManualModelButton;
     private Button AttachButton => ActiveChatPane.AttachButton;
     private ComboBox ProviderPicker => ActiveChatPane.ProviderPicker;
-    private ComboBox ModelPicker => ActiveChatPane.ModelPicker;
-    private ComboBox EffortPicker => ActiveChatPane.EffortPicker;
+    private Button ModelPicker => ActiveChatPane.ModelPicker;
     private ComboBox ModePicker => ActiveChatPane.ModePicker;
     private Button UsageStatusButton => ActiveChatPane.UsageStatusButton;
     private LineIcon UsageStatusIcon => ActiveChatPane.UsageStatusIcon;
@@ -49,7 +48,6 @@ public sealed partial class MainWindow
     private Button CancelTurnButton => ActiveChatPane.CancelTurnButton;
     private TextBlock CancelTurnLabel => ActiveChatPane.CancelTurnLabel;
     private Button ForceStopButton => ActiveChatPane.ForceStopButton;
-    private TextBlock ForceStopLabel => ActiveChatPane.ForceStopLabel;
     private Button SendButton => ActiveChatPane.SendButton;
     private LineIcon SendIcon => ActiveChatPane.SendIcon;
     private Grid UsageStatusBar => ActiveChatPane.UsageStatusBar;

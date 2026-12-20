@@ -20,6 +20,15 @@
   <data name="Send" xml:space="preserve"><value>Send</value></data>
   <data name="CancelAction" xml:space="preserve"><value>Cancel</value></data>
   <data name="ForceStop" xml:space="preserve"><value>Force stop</value></data>
+  <data name="PendingQueued" xml:space="preserve"><value>Queued</value></data>
+  <data name="NotSent" xml:space="preserve"><value>Not sent</value></data>
+  <data name="Unconfirmed" xml:space="preserve"><value>Unconfirmed</value></data>
+  <data name="RetryUnconfirmed" xml:space="preserve"><value>Send again? The agent may already have received this message.</value></data>
+  <data name="DeliveryUnknown" xml:space="preserve"><value>Delivery could not be confirmed. Check the conversation before sending again.</value></data>
+  <data name="RemoveMessage" xml:space="preserve"><value>Remove message</value></data>
+  <data name="StopAndSend" xml:space="preserve"><value>Stop and send</value></data>
+  <data name="InterruptQuestion" xml:space="preserve"><value>Stop the current request?</value></data>
+  <data name="InterruptReason" xml:space="preserve"><value>This message needs a new turn. Stop the current request and send it now? The rest of the queue will stay in order.</value></data>
   <data name="Prompt" xml:space="preserve"><value>Message this project</value></data>
   <data name="ModeHelp" xml:space="preserve"><value>Shift+Tab cycles permission modes. Bypass permissions requires a verified session worktree.</value></data>
   <data name="Permissions" xml:space="preserve"><value>Permission mode</value></data>
@@ -224,7 +233,8 @@
   <data name="TextToolCallsOption" xml:space="preserve"><value>Use text tool calls</value></data>
   <data name="SelectProvider" xml:space="preserve"><value>Select a provider</value></data>
   <data name="DefaultModel" xml:space="preserve"><value>Default model</value></data>
-  <data name="DefaultEffort" xml:space="preserve"><value>Default effort</value></data>
+  <data name="ModelDefault" xml:space="preserve"><value>Default</value></data>
+  <data name="EffortWarning" xml:space="preserve"><value>Consumes usage faster</value></data>
   <data name="ReasoningEffort" xml:space="preserve"><value>Reasoning effort</value></data>
   <data name="ChooseModel" xml:space="preserve"><value>Choose a model</value></data>
   <data name="RefreshModels" xml:space="preserve"><value>Refresh models</value></data>
@@ -829,7 +839,6 @@
   <data name="PreviewLeaseLost" xml:space="preserve"><value>Lost write access</value></data>
   <data name="PreviewReadOnly" xml:space="preserve"><value>Read-only (another window)</value></data>
   <data name="HistorySubtitle" xml:space="preserve"><value>Saved chats in all projects.</value></data>
-  <data name="UpdatePill" xml:space="preserve"><value>Update {0}</value></data>
   <data name="RawPatch" xml:space="preserve"><value>Raw patch</value></data>
   <data name="ReviewHint" xml:space="preserve"><value>The worktree and its branch are kept.</value></data>
   <data name="AgentBranch" xml:space="preserve"><value>Branch</value></data>

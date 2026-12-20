@@ -86,7 +86,6 @@ public static class IconGeometry
     public static Geometry Minimize { get; } = Geometry.Parse("M 5 12 h 14");
     public static Geometry Maximize { get; } = Geometry.Parse("M 5 3 H 19 A 2 2 0 0 1 21 5 V 19 A 2 2 0 0 1 19 21 H 5 A 2 2 0 0 1 3 19 V 5 A 2 2 0 0 1 5 3 Z");
     public static Geometry Restore { get; } = Geometry.Parse("M 10 8 H 20 A 2 2 0 0 1 22 10 V 20 A 2 2 0 0 1 20 22 H 10 A 2 2 0 0 1 8 20 V 10 A 2 2 0 0 1 10 8 Z M 4 16 c -1.1 0 -2 -0.9 -2 -2 V 4 c 0 -1.1 0.9 -2 2 -2 h 10 c 1.1 0 2 0.9 2 2");
-    public static Geometry Gift { get; } = Geometry.Parse("M 12 7 v 14 M 20 11 v 8 a 2 2 0 0 1 -2 2 H 6 a 2 2 0 0 1 -2 -2 v -8 M 7.5 7 a 1 1 0 0 1 0 -5 A 4.8 8 0 0 1 12 7 a 4.8 8 0 0 1 4.5 -5 a 1 1 0 0 1 0 5 M 4 7 H 20 A 1 1 0 0 1 21 8 V 10 A 1 1 0 0 1 20 11 H 4 A 1 1 0 0 1 3 10 V 8 A 1 1 0 0 1 4 7 Z");
     public static Geometry Loader { get; } = Geometry.Parse("M 21 12 a 9 9 0 1 1 -6.219 -8.56");
     public static Geometry Play { get; } = Geometry.Parse("M 5 5 a 2 2 0 0 1 3.008 -1.728 l 11.997 6.998 a 2 2 0 0 1 0.003 3.458 l -12 7 A 2 2 0 0 1 5 19 z");
     public static Geometry Pause { get; } = Geometry.Parse("M 15 3 H 18 A 1 1 0 0 1 19 4 V 20 A 1 1 0 0 1 18 21 H 15 A 1 1 0 0 1 14 20 V 4 A 1 1 0 0 1 15 3 Z M 6 3 H 9 A 1 1 0 0 1 10 4 V 20 A 1 1 0 0 1 9 21 H 6 A 1 1 0 0 1 5 20 V 4 A 1 1 0 0 1 6 3 Z");

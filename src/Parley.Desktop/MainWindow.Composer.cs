@@ -31,7 +31,6 @@ public sealed partial class MainWindow
     private IReadOnlyList<ChatAttachment> _shownAttachments = [];
     private IReadOnlyList<BackendProfile> _shownProfiles = [];
     private BackendModel[] _shownModels = [];
-    private string?[] _shownEfforts = [];
     private (string Root, Guid? Session) _shownComposer;
     private (string Root, Guid? Session) _shownAttachmentScope;
     private CancellationTokenSource? _suggestionsCancellation;
@@ -53,11 +52,16 @@ public sealed partial class MainWindow
             var profiles = _workspace.ProfilesFor(project);
             if (current is null || current.Kind == BackendKind.None)
             {
-                return profiles[0];
+                return _workspace.LastChoice(profiles[0]);
             }
 
             var configured = profiles.FirstOrDefault(profile => profile.SameAccount(current));
-            return configured is null ? current : configured with { Model = current.Model ?? configured.Model, Effort = current.Effort };
+            var choice = configured is null ? current : configured with { Model = current.Model, Effort = current.Effort };
+            if (Chat is null && project?.DraftProfile is null)
+            {
+                choice = _workspace.LastChoice(choice);
+            }
+            return ModelChoice.Normalize(choice, _modelCatalogs.GetValueOrDefault(CatalogKey(choice)));
         }
     }
 
@@ -84,7 +88,6 @@ public sealed partial class MainWindow
         BindDraftWorktree(ActiveChatPane, () => Chat);
         AutomationProperties.SetName(ProviderPicker, UiText.Get("SelectProvider"));
         AutomationProperties.SetName(ModelPicker, UiText.Get("ChooseModel"));
-        AutomationProperties.SetName(EffortPicker, UiText.Get("ReasoningEffort"));
         var providerTemplate = new FuncDataTemplate<BackendProfile>((profile, _) =>
         {
             if (profile is null)
@@ -97,29 +100,9 @@ public sealed partial class MainWindow
             return new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, Children = { badge, name } };
         });
         ProviderPicker.ItemTemplate = providerTemplate;
-        ModelPicker.ItemTemplate = new FuncDataTemplate<BackendModel>((model, _) =>
-        {
-            var label = Typography.Text(model?.DisplayName, "path");
-            label.TextTrimming = TextTrimming.CharacterEllipsis;
-            return label;
-        });
-        EffortPicker.ItemTemplate = new FuncDataTemplate<string>((effort, _) =>
-        {
-            var icon = new LineIcon { Data = IconGeometry.Brain, Width = 14, Height = 14 };
-            var text = Typography.Text(effort, "small effort-name");
-            return new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Children = { icon, text } };
-        });
         ModePicker.ItemTemplate = new FuncDataTemplate<PermissionMode>((mode, _) =>
         {
-            var geometry = mode switch
-            {
-                PermissionMode.AcceptEdits => IconGeometry.Pencil,
-                PermissionMode.Plan => IconGeometry.ClipboardList,
-                PermissionMode.Auto => IconGeometry.Sparkles,
-                PermissionMode.BypassPermissions => IconGeometry.ShieldAlert,
-                PermissionMode.DontAsk => IconGeometry.Shield,
-                _ => IconGeometry.Hand,
-            };
+            var geometry = ChatPaneView.ModeIcon(mode);
             var glyph = new LineIcon { Data = geometry, Width = 14, Height = 14 };
             var text = Typography.Text(UiText.Get("Mode" + mode), "small");
             var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Children = { glyph, text } };
@@ -127,7 +110,7 @@ public sealed partial class MainWindow
             ToolTip.SetTip(row, description);
             return row;
         });
-        ForceStopLabel.Text = UiText.Get("ForceStop");
+        LineIcon.Label(ForceStopButton, UiText.Get("ForceStop"));
         LineIcon.Label(AttachButton, UiText.Get("AttachFiles"));
         LineIcon.Label(ComposerOptionsButton, UiText.Get("ComposerOptions"));
         LineIcon.Label(RemovePreparedContext, UiText.Get("RemovePreparedContext"));
@@ -168,7 +151,7 @@ public sealed partial class MainWindow
             var index = ProviderPicker.SelectedIndex;
             if (!_rendering && !_working && index >= 0 && index < _shownProfiles.Count)
             {
-                var profile = _shownProfiles[index];
+                var profile = _workspace.LastChoice(_shownProfiles[index]);
                 var mode = ComposerMode;
                 if (mode == PermissionMode.BypassPermissions || mode == PermissionMode.Auto && profile.Kind != BackendKind.Claude)
                 {
@@ -178,39 +161,26 @@ public sealed partial class MainWindow
                 RunAsync(() => SaveComposerSelectionAsync(profile, mode));
             }
         };
-        ModelPicker.SelectionChanged += (_, _) =>
-        {
-            var index = ModelPicker.SelectedIndex;
-            if (!_rendering && !_working && index >= 0 && index < _shownModels.Length)
-            {
-                var model = _shownModels[index].Id;
-                var profile = ComposerProfile with { Model = string.IsNullOrEmpty(model) ? null : model };
-                RunAsync(() => SaveComposerSelectionAsync(profile, ComposerMode));
-            }
-        };
-        EffortPicker.SelectionChanged += (_, _) =>
-        {
-            var index = EffortPicker.SelectedIndex;
-            if (!_rendering && !_working && index >= 0 && index < _shownEfforts.Length)
-            {
-                var profile = ComposerProfile with { Effort = _shownEfforts[index] };
-                RunAsync(() => SaveComposerSelectionAsync(profile, ComposerMode));
-            }
-        };
-        ModelPicker.DropDownOpened += (_, _) =>
+        ModelPicker.Click += (_, _) =>
         {
             var profile = ComposerProfile;
-            if (!_modelCatalogs.ContainsKey(CatalogKey(profile)))
+            var scope = ComposerScope;
+            var catalog = _modelCatalogs.GetValueOrDefault(CatalogKey(profile));
+            if (catalog == null)
             {
                 _ = ReadModelsOnceAsync(profile, reportErrors: true);
             }
-        };
-        PromptInput.PropertyChanged += (_, args) =>
-        {
-            if (args.Property != TextBox.TextProperty)
+            var picker = new ModelPopover(profile, catalog, _shownModels);
+            picker.Show(ModelPicker, choice =>
             {
-                return;
-            }
+                if (scope == ComposerScope && choice != profile && !_closing)
+                {
+                    RunAsync(() => SaveComposerSelectionAsync(choice, ComposerMode));
+                }
+            });
+        };
+        PromptInput.TextChanged += (_, _) =>
+        {
             UpdateSendAvailability();
             if (!_rendering)
             {
@@ -219,7 +189,6 @@ public sealed partial class MainWindow
                 _ = RefreshSuggestionsAsync();
             }
         };
-        PromptInput.UndoLimit = 100;
         BindComposerDrop(ActiveChatPane, AttachAsync);
     }
 
@@ -294,27 +263,11 @@ public sealed partial class MainWindow
         if (!_shownModels.SequenceEqual(models))
         {
             _shownModels = models.ToArray();
-            ModelPicker.ItemsSource = models;
         }
 
-        ModelPicker.SelectedIndex = models.FindIndex(item => item.Id == (profile.Model ?? string.Empty));
-        var supportsEffort = profile.Kind is BackendKind.Codex or BackendKind.Claude;
-        IReadOnlyList<string> options = catalog?.ReasoningEfforts ?? (supportsEffort ? ["low", "medium", "high"] : []);
-        var efforts = new List<string?> { null };
-        efforts.AddRange(options);
-        if (profile.Effort is { } effort && !efforts.Contains(effort, StringComparer.Ordinal))
-        {
-            efforts.Add(effort);
-        }
-
-        if (!_shownEfforts.SequenceEqual(efforts))
-        {
-            _shownEfforts = efforts.ToArray();
-            EffortPicker.ItemsSource = efforts.Select(item => item ?? UiText.Get("DefaultEffort")).ToArray();
-        }
-
-        EffortPicker.IsVisible = supportsEffort && efforts.Count > 1;
-        EffortPicker.SelectedIndex = efforts.IndexOf(profile.Effort);
+        var selected = models.FirstOrDefault(item => item.Id == (profile.Model ?? string.Empty));
+        var supportsEffort = ModelChoice.Levels(profile, catalog).Count > 0;
+        ActiveChatPane.ShowModel(profile, selected?.DisplayName ?? label, supportsEffort);
         var modes = ComposerModes(profile.Kind, chat?.WorktreeAvailable == true);
         if (!ReferenceEquals(_shownModes, modes))
         {
@@ -329,7 +282,6 @@ public sealed partial class MainWindow
         var editable = !_busyVisible && project is not null && !IsOpeningChat && chat?.CanCompose != false;
         ProviderPicker.IsEnabled = editable;
         ModelPicker.IsEnabled = editable;
-        EffortPicker.IsEnabled = editable;
         ModePicker.IsEnabled = editable;
         AttachButton.IsEnabled = editable;
         PromptInput.IsEnabled = editable;
@@ -392,7 +344,18 @@ public sealed partial class MainWindow
             await UpdateProjectAsync(project.Root, value => value with { DraftProfile = profile, DraftMode = mode });
         }
 
+        await RememberModelAsync(profile);
         _ = EnsureComposerDataAsync();
+    }
+
+    private async Task RememberModelAsync(BackendProfile profile)
+    {
+        if (_workspace.LastChoice(profile) == profile && _workspace.LastModels.ContainsKey(ModelChoice.Key(profile)))
+        {
+            return;
+        }
+        var updated = await _store.UpdateAsync(state => state.Remember(profile), _lifetime.Token);
+        _workspace = updated with { SelectedProject = _workspace.SelectedProject };
     }
 
     private async Task SaveApprovedModeAsync(ProjectChat chat, PermissionMode mode)
@@ -712,7 +675,7 @@ public sealed partial class MainWindow
             return;
         }
 
-        var caret = Math.Clamp(PromptInput.CaretIndex, 0, text.Length);
+        var caret = Math.Clamp(PromptInput.CaretOffset, 0, text.Length);
         var start = caret;
         while (start > 0 && !char.IsWhiteSpace(text[start - 1]))
         {
@@ -765,7 +728,7 @@ public sealed partial class MainWindow
             }
 
             token.ThrowIfCancellationRequested();
-            if (PromptInput.Text != text || PromptInput.CaretIndex != caret)
+            if (PromptInput.Text != text || PromptInput.CaretOffset != caret)
             {
                 return;
             }
@@ -803,7 +766,7 @@ public sealed partial class MainWindow
 
                     var suffix = suggestion.Value.EndsWith('/') ? string.Empty : " ";
                     PromptInput.Text = text[..start] + suggestion.Value + suffix + text[caret..];
-                    PromptInput.CaretIndex = start + suggestion.Value.Length + suffix.Length;
+                    PromptInput.CaretOffset = start + suggestion.Value.Length + suffix.Length;
                     PromptInput.Focus();
                     _ = RefreshSuggestionsAsync();
                 };
@@ -834,7 +797,7 @@ public sealed partial class MainWindow
     private bool HandleComposerSuggestion(KeyEventArgs args)
     {
         var suggestions = ComposerSuggestions.Children;
-        if (!PromptInput.IsFocused || !ComposerSuggestionsPanel.IsVisible || suggestions.Count == 0 ||
+        if (!PromptInput.IsKeyboardFocusWithin || !ComposerSuggestionsPanel.IsVisible || suggestions.Count == 0 ||
             args.KeyModifiers != KeyModifiers.None)
         {
             return false;
@@ -1027,6 +990,39 @@ public sealed partial class MainWindow
         }
     }
 
+    private void RestoreComposerDraft(ProjectChat chat, ChatSubmission submission)
+    {
+        if (ReferenceEquals(chat, _shownChat) && _previewDirectory is not null &&
+            submission.Prompt.StartsWith("/preview ", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        var scope = (chat.Root, (Guid?)chat.Session.Id);
+        var current = _drafts.TryGetValue(chat.Session.Id, out var saved) ? saved : chat.Draft;
+        var draft = string.IsNullOrWhiteSpace(submission.Prompt) ? current :
+            string.IsNullOrWhiteSpace(current) ? submission.Prompt : current + "\n\n" + submission.Prompt;
+        RememberDraft(scope, draft);
+        if (!_closing && submission.Attachments.Count > 0)
+        {
+            if (!_attachments.TryGetValue(scope, out var files))
+            {
+                files = [];
+                _attachments.Add(scope, files);
+            }
+
+            files.AddRange(submission.Attachments);
+        }
+
+        if (!_closing && ReferenceEquals(chat, _shownChat))
+        {
+            PromptInput.Text = draft;
+            RenderAttachments();
+        }
+
+        ScheduleDraftSave();
+    }
+
     private Task SaveDraftsAsync()
     {
         var drafts = new Dictionary<Guid, string>(_drafts);
@@ -1043,30 +1039,6 @@ public sealed partial class MainWindow
             }).ToArray();
             return state with { Projects = projects };
         }, _lifetime.Token);
-    }
-
-    private void RecoverComposerDraft(ProjectChat chat, ChatSubmission submission)
-    {
-        if (_closing || !string.IsNullOrWhiteSpace(chat.Draft) || _previewDirectory is not null &&
-            submission.Prompt.StartsWith("/preview ", StringComparison.OrdinalIgnoreCase))
-        {
-            return;
-        }
-
-        var scope = ((string Root, Guid? Session))(chat.Root, chat.Session.Id);
-        RememberDraft(scope, submission.Prompt);
-        if (submission.Attachments.Count > 0)
-        {
-            _attachments[scope] = submission.Attachments.ToList();
-        }
-
-        if (ReferenceEquals(chat, Chat))
-        {
-            PromptInput.Text = submission.Prompt;
-            RenderAttachments();
-        }
-
-        ScheduleDraftSave();
     }
 
     private void ScheduleDraftSave()

@@ -25,6 +25,6 @@ internal sealed class WhatsNewWindow : DialogView<bool>
             restart();
         };
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Children = { later, update } };
-        SetLayout(notes, actions, (IconGeometry.Gift, null, "success"));
+        SetLayout(notes, actions, (IconGeometry.Download, null, "success"));
     }
 }

@@ -92,7 +92,6 @@ internal sealed class BackendFactory(IProcessRunner processes, HttpClient http, 
             Authentication = authentication,
             UseNativeToolPolicy = !summaryOnly,
             ToolNames = summaryOnly ? string.Empty : null,
-            // Lets "/name args" run the project skills Parley passes in a plugin (see ClaudeProjectSkills).
             DisableSlashCommands = summaryOnly
         };
     }
@@ -163,6 +162,7 @@ internal sealed class BackendFactory(IProcessRunner processes, HttpClient http, 
         {
             ReasoningEffort = profile.Effort,
             UseNativeToolPolicy = true,
+            DeveloperInstructions = "When user input is required, use the blocking request_user_input tool. Wait for the answer before proposing a plan. Do not use request_user_input_async for decisions.",
             NativeHome = home
         };
         return new CodexBackend(processes, options);
@@ -207,7 +207,10 @@ internal sealed class BackendFactory(IProcessRunner processes, HttpClient http, 
         if (preview)
         {
             BackendModel[] scenarios = [new("preview", "Preview", null), new("preview-2", "Preview 2", null)];
-            return new BackendModelCatalog(scenarios, ["low", "medium", "high"]);
+            string[] levels = profile.Kind == BackendKind.Claude
+                ? ["low", "medium", "high", "xhigh", "max", "ultracode"]
+                : ["low", "medium", "high", "xhigh", "ultra"];
+            return new BackendModelCatalog(scenarios, levels);
         }
 
         if (profile.Kind == BackendKind.OpenAi)
