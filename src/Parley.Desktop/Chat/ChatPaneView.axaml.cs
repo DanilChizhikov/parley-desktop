@@ -95,10 +95,11 @@ internal sealed partial class ChatPaneView : UserControl
         ComposerOptionsButton.Classes.Set("compact", tiny);
         ForceStopButton.Classes.Set("compact", tiny);
         ProviderPicker.SelectionBoxItemTemplate = width < 610 ? CompactProvider : null;
-        ProviderPicker.MaxWidth = tiny ? 44 : width < 610 ? 48 : 120;
+        ProviderPicker.Classes.Set("compact-picker", width < 610);
         ModePicker.SelectionBoxItemTemplate = compact ? CompactMode : null;
-        ModePicker.MaxWidth = tiny ? 44 : compact ? 52 : 116;
-        ModelPicker.Padding = new Thickness(tiny ? 2 : 5, 0);
+        ModePicker.Classes.Set("compact-picker", compact);
+        ModelPicker.Padding = new Thickness(tiny ? 6 : 5, 0);
+        ModelContent.ColumnSpacing = width < 430 ? 0 : 5;
         ModelName.IsVisible = !tiny;
         ModelIcon.IsVisible = tiny && !PersistentClock.IsVisible;
         ModelArrow.IsVisible = width >= 440;

@@ -2,6 +2,8 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.VisualTree;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Parley.Core;
+using Parley.Desktop.Appearance;
 using Parley.Desktop.Chat;
 using Parley.Desktop.Workspace;
 
@@ -11,6 +13,69 @@ namespace Parley.Desktop.Tests;
 [DoNotParallelize]
 public sealed class ChatComposerPreviewTests
 {
+    [TestMethod]
+    public async Task CompactPickersKeepIconsCenteredAndUnclipped()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        await DialogTests.RunAsync(VerifyCompactPickersAsync, timeout.Token);
+    }
+
+    private static async Task<bool> VerifyCompactPickersAsync()
+    {
+        var pane = new ChatPaneView();
+        var profile = new BackendProfile(BackendKind.Claude) { Model = "opus" };
+        pane.ProviderPicker.ItemsSource = new[] { profile };
+        pane.ProviderPicker.SelectedIndex = 0;
+        pane.ModePicker.ItemsSource = new[] { PermissionMode.Manual };
+        pane.ModePicker.SelectedIndex = 0;
+        pane.ShowModel(profile, "Opus", true);
+        var window = new Window { Content = pane, Width = 360, Height = 500 };
+        window.Show();
+        try
+        {
+            int[] widths = [360, 465, 740, 360];
+            for (var i = 0; i < widths.Length; i++)
+            {
+                window.Width = widths[i];
+                await Task.Yield();
+                window.UpdateLayout();
+                Assert.AreEqual(pane.ProviderPicker.Bounds.Center.Y, pane.ModePicker.Bounds.Center.Y, 0.5);
+                Assert.AreEqual(pane.ModelPicker.Bounds.Center.Y, pane.ModePicker.Bounds.Center.Y, 0.5);
+                if (pane.ComposerCard.Bounds.Width < 510)
+                {
+                    VerifyCompactPicker<ProviderBadge>(pane.ProviderPicker);
+                    VerifyCompactPicker<LineIcon>(pane.ModePicker);
+                }
+                if (pane.ComposerCard.Bounds.Width < 360)
+                {
+                    var icon = pane.FindControl<LineIcon>("ModelIcon")!;
+                    Assert.IsTrue(icon.IsEffectivelyVisible);
+                    var origin = icon.TranslatePoint(default, pane.ModelPicker)!.Value;
+                    Assert.AreEqual(pane.ModelPicker.Bounds.Width / 2, origin.X + icon.Bounds.Width / 2, 0.5);
+                    Assert.AreEqual(pane.ModelPicker.Bounds.Height / 2, origin.Y + icon.Bounds.Height / 2, 0.5);
+                }
+            }
+            return true;
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    private static void VerifyCompactPicker<T>(ComboBox picker) where T : Control
+    {
+        var icon = picker.GetVisualDescendants().OfType<T>().Single(control => control.IsEffectivelyVisible);
+        var presenter = icon.GetVisualAncestors().OfType<ContentControl>().First();
+        var origin = icon.TranslatePoint(default, presenter)!.Value;
+        Assert.IsTrue(origin.X >= 0 && origin.X + icon.Bounds.Width <= presenter.Bounds.Width);
+        var arrow = picker.GetVisualDescendants().OfType<PathIcon>().Single(control => control.IsEffectivelyVisible);
+        var left = icon.TranslatePoint(default, picker)!.Value.X;
+        var right = arrow.TranslatePoint(default, picker)!.Value.X + arrow.Bounds.Width;
+        Assert.AreEqual(picker.Bounds.Width / 2, (left + right) / 2, 0.5);
+        Assert.AreEqual(picker.Bounds.Height / 2, icon.TranslatePoint(default, picker)!.Value.Y + icon.Bounds.Height / 2, 0.5);
+    }
+
     [TestMethod]
     [DataRow((int)DesktopTheme.Dark, false)]
     [DataRow((int)DesktopTheme.Light, false)]
