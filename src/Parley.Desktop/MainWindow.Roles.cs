@@ -155,7 +155,7 @@ public sealed partial class MainWindow
 
     private BackendProfile? ResolveRoleProfile(RolePreset role, BackendProfile current, WorkspaceProject project)
     {
-        var profiles = _workspace.ProfilesFor(project);
+        var profiles = _workspace.ProfilesFor(project).Select(_workspace.LastChoice).ToArray();
         var selected = role.ResolveProfile(current, profiles);
         if (selected.Error is { } error)
         {

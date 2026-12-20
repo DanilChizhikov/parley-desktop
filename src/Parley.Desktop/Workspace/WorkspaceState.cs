@@ -6,9 +6,26 @@ internal sealed record WorkspaceState
     public string? SelectedProject { get; init; }
     public WorkspacePreferences Preferences { get; init; } = new();
     public IReadOnlyList<BackendProfile> BackendProfiles { get; init; } = [];
+    public IReadOnlyDictionary<string, ModelChoice> LastModels { get; init; } = new Dictionary<string, ModelChoice>();
     public IReadOnlyDictionary<string, ChatOptions> ChatPresets { get; init; } = new Dictionary<string, ChatOptions>();
     public string? DefaultPreset { get; init; }
     public ChatOptions DefaultChatOptions { get; init; } = new();
+
+    internal BackendProfile LastChoice(BackendProfile profile)
+    {
+        var key = ModelChoice.Key(profile);
+        return LastModels.TryGetValue(key, out var saved) ? profile with { Model = saved.Model, Effort = saved.Effort } : profile;
+    }
+
+    internal WorkspaceState Remember(BackendProfile profile)
+    {
+        var key = ModelChoice.Key(profile);
+        var choices = new Dictionary<string, ModelChoice>(LastModels)
+        {
+            [key] = new ModelChoice(profile.Model, profile.Effort)
+        };
+        return this with { LastModels = choices };
+    }
 
     internal ChatOptions DefaultsFor(WorkspaceProject? project)
     {

@@ -417,7 +417,7 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        var current = ComposerProfile;
+        var current = _workspace.LastChoice(ComposerProfile);
         var profile = role is null ? current : ResolveRoleProfile(role, current, project);
         if (profile is null)
         {
@@ -1050,6 +1050,11 @@ public sealed partial class MainWindow : Window
             {
                 return;
             }
+        }
+
+        if (preview is null)
+        {
+            await RememberModelAsync(profile);
         }
 
         if (chat.Start(submission, _lifetime.Token, autoMerge))

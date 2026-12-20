@@ -53,11 +53,16 @@ public sealed partial class MainWindow
             var profiles = _workspace.ProfilesFor(project);
             if (current is null || current.Kind == BackendKind.None)
             {
-                return profiles[0];
+                return _workspace.LastChoice(profiles[0]);
             }
 
             var configured = profiles.FirstOrDefault(profile => profile.SameAccount(current));
-            return configured is null ? current : configured with { Model = current.Model ?? configured.Model, Effort = current.Effort };
+            var choice = configured is null ? current : configured with { Model = current.Model, Effort = current.Effort };
+            if (Chat is null && project?.DraftProfile is null)
+            {
+                choice = _workspace.LastChoice(choice);
+            }
+            return ModelChoice.Normalize(choice, _modelCatalogs.GetValueOrDefault(CatalogKey(choice)));
         }
     }
 
@@ -168,7 +173,7 @@ public sealed partial class MainWindow
             var index = ProviderPicker.SelectedIndex;
             if (!_rendering && !_working && index >= 0 && index < _shownProfiles.Count)
             {
-                var profile = _shownProfiles[index];
+                var profile = _workspace.LastChoice(_shownProfiles[index]);
                 var mode = ComposerMode;
                 if (mode == PermissionMode.BypassPermissions || mode == PermissionMode.Auto && profile.Kind != BackendKind.Claude)
                 {
@@ -392,7 +397,18 @@ public sealed partial class MainWindow
             await UpdateProjectAsync(project.Root, value => value with { DraftProfile = profile, DraftMode = mode });
         }
 
+        await RememberModelAsync(profile);
         _ = EnsureComposerDataAsync();
+    }
+
+    private async Task RememberModelAsync(BackendProfile profile)
+    {
+        if (_workspace.LastChoice(profile) == profile && _workspace.LastModels.ContainsKey(ModelChoice.Key(profile)))
+        {
+            return;
+        }
+        var updated = await _store.UpdateAsync(state => state.Remember(profile), _lifetime.Token);
+        _workspace = updated with { SelectedProject = _workspace.SelectedProject };
     }
 
     private async Task SaveApprovedModeAsync(ProjectChat chat, PermissionMode mode)
