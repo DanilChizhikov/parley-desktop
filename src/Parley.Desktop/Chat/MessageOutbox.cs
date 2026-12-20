@@ -20,5 +20,8 @@ internal sealed class MessageOutbox
 
     internal void ClearQueue() => Items.RemoveAll(IsQueued);
 
+    internal IEnumerable<ChatSubmission> Undelivered() => Items.Where(item => item is
+        { CanRestoreDraft: true, Unconfirmed: false, Sending: false }).Select(item => item.Submission);
+
     private static bool IsQueued(PendingMessage entry) => !entry.Failed && !entry.Unconfirmed && !entry.Sending;
 }

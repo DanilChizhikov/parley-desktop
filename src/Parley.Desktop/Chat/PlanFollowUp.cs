@@ -7,7 +7,7 @@ internal sealed class PlanFollowUp
 {
     private readonly List<string> _answers = [];
     private ApprovalDecision? _decision;
-    private bool _continued;
+    private bool _restartRequested;
 
     internal void Record(ToolCall call, ApprovalDecision decision)
     {
@@ -18,17 +18,11 @@ internal sealed class PlanFollowUp
         if (call.IsPlanReview)
         {
             _decision = decision;
-            _continued = false;
+            _restartRequested = false;
         }
     }
 
-    internal void StartedWork()
-    {
-        if (_decision is not null)
-        {
-            _continued = true;
-        }
-    }
+    internal void RequestRestart() => _restartRequested = true;
 
     internal (string Prompt, PermissionMode Mode)? Next(BackendKind kind, PermissionMode current)
     {
@@ -44,7 +38,7 @@ internal sealed class PlanFollowUp
         {
             return null;
         }
-        if (_decision is { Allowed: true, ApprovedMode: { } mode } && (kind == BackendKind.Codex || !_continued))
+        if (_decision is { Allowed: true, ApprovedMode: { } mode } && (kind == BackendKind.Codex || _restartRequested))
         {
             return ("Implement the plan.", mode);
         }
