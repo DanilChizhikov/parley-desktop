@@ -283,6 +283,20 @@
     <Setter Property="Padding" Value="4,0,0,0" />
     <Setter Property="FontWeight" Value="Medium" />
   </Style>
+  <Style Selector="ComboBox.compact-picker">
+    <Setter Property="Width" Value="44" />
+    <Setter Property="HorizontalContentAlignment" Value="Left" />
+  </Style>
+  <Style Selector="ComboBox.compact-picker /template/ Border#Background">
+    <Setter Property="MinWidth" Value="0" />
+  </Style>
+  <Style Selector="ComboBox.compact-picker /template/ ContentControl#ContentPresenter">
+    <Setter Property="Grid.ColumnSpan" Value="2" />
+    <Setter Property="Margin" Value="6,0,22,0" />
+  </Style>
+  <Style Selector="ComboBox.compact-picker /template/ PathIcon#DropDownGlyph">
+    <Setter Property="Margin" Value="0,0,6,0" />
+  </Style>
   <Style Selector="ComboBox.composer-picker:pointerover /template/ Border#Background">
     <Setter Property="Background" Value="{DynamicResource ParleyHoverBrush}" />
     <Setter Property="BorderBrush" Value="Transparent" />
@@ -300,6 +314,7 @@
     <Setter Property="Padding" Value="6,0" />
   </Style>
   <Style Selector="ComboBox.mode-picker">
+    <Setter Property="VerticalAlignment" Value="Center" />
     <Setter Property="BorderBrush" Value="{DynamicResource ParleyLine2Brush}" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="999" />

@@ -194,6 +194,8 @@
       <SolidColorBrush x:Key="ParleyCardBrush" Color="#FFFFFF" />
       <SolidColorBrush x:Key="ParleySurface2Brush" Color="#F8F8F8" />
       <SolidColorBrush x:Key="ParleyRaisedBrush" Color="#F1F1F1" />
+      <SolidColorBrush x:Key="ParleyPersistentBrush" Color="#087763" />
+      <SolidColorBrush x:Key="ParleyMaxBrush" Color="#A54226" />
       <SolidColorBrush x:Key="ParleyLine2Brush" Color="#DCDCDF" />
       <SolidColorBrush x:Key="ParleyWindowLineBrush" Color="#24000000" />
       <SolidColorBrush x:Key="ParleyPrimaryBrush" Color="#171717" />
@@ -401,6 +403,8 @@
       <SolidColorBrush x:Key="ParleyCardBrush" Color="#0F0F0F" />
       <SolidColorBrush x:Key="ParleySurface2Brush" Color="#1C1C1C" />
       <SolidColorBrush x:Key="ParleyRaisedBrush" Color="#262626" />
+      <SolidColorBrush x:Key="ParleyPersistentBrush" Color="#50D6BB" />
+      <SolidColorBrush x:Key="ParleyMaxBrush" Color="#EB795E" />
       <SolidColorBrush x:Key="ParleyLine2Brush" Color="#1FFFFFFF" />
       <SolidColorBrush x:Key="ParleyWindowLineBrush" Color="#1AFFFFFF" />
       <SolidColorBrush x:Key="ParleyPrimaryBrush" Color="#E8E8E8" />
@@ -608,6 +612,8 @@
       <SolidColorBrush x:Key="ParleyCardBrush" Color="#282A36" />
       <SolidColorBrush x:Key="ParleySurface2Brush" Color="#252733" />
       <SolidColorBrush x:Key="ParleyRaisedBrush" Color="#383A4C" />
+      <SolidColorBrush x:Key="ParleyPersistentBrush" Color="#50D6BB" />
+      <SolidColorBrush x:Key="ParleyMaxBrush" Color="#EB795E" />
       <SolidColorBrush x:Key="ParleyLine2Brush" Color="#44475A" />
       <SolidColorBrush x:Key="ParleyWindowLineBrush" Color="#3A3D52" />
       <SolidColorBrush x:Key="ParleyPrimaryBrush" Color="#BD93F9" />

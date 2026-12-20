@@ -122,13 +122,17 @@
           <Button x:Name="AttachButton" x:FieldModifier="internal" Classes="quiet icon subtle">
             <ui:LineIcon Data="{x:Static ui:IconGeometry.Attach}" />
           </Button>
-          <ComboBox Grid.Column="1" x:Name="ProviderPicker" x:FieldModifier="internal" Classes="quiet composer-picker" MaxWidth="140" />
+          <ComboBox Grid.Column="1" x:Name="ProviderPicker" x:FieldModifier="internal" Classes="quiet composer-picker" MaxWidth="120" />
           <Button Grid.Column="2" x:Name="ModelPicker" x:FieldModifier="internal" Classes="quiet subtle" HorizontalAlignment="Left"
                   MaxWidth="230" Padding="5,0" Height="28" MinHeight="28" MinWidth="0">
-            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="5">
+            <Grid x:Name="ModelContent" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="5">
               <TextBlock x:Name="ModelName" Classes="small" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
               <ui:LineIcon x:Name="ModelIcon" Data="{x:Static ui:IconGeometry.Brain}" Width="14" Height="14" IsVisible="False" />
-              <TextBlock Grid.Column="1" x:Name="EffortName" Classes="small muted" VerticalAlignment="Center" />
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                <ui:LineIcon x:Name="PersistentClock" Width="14" Height="14" Data="{x:Static ui:IconGeometry.Clock}"
+                             Foreground="{DynamicResource ParleyPersistentBrush}" IsVisible="False" />
+                <TextBlock x:Name="EffortName" Classes="small muted" VerticalAlignment="Center" />
+              </StackPanel>
               <ui:LineIcon Grid.Column="2" x:Name="ModelArrow" Data="{x:Static ui:IconGeometry.ChevronDown}" Width="12" Height="12" />
             </Grid>
           </Button>

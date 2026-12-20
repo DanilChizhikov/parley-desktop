@@ -1,0 +1,77 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="using:Parley.Desktop.Appearance"
+             x:Class="Parley.Desktop.Chat.ModelPopover" Width="238">
+  <UserControl.Styles>
+    <Style Selector="RadioButton.segment">
+      <Setter Property="Height" Value="24" />
+      <Setter Property="MinHeight" Value="24" />
+      <Setter Property="Padding" Value="4,0" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Foreground" Value="{DynamicResource ParleyMutedBrush}" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <ContentPresenter x:Name="PART_ContentPresenter"
+                            Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}"
+                            Padding="{TemplateBinding Padding}" Content="{TemplateBinding Content}"
+                            ContentTemplate="{TemplateBinding ContentTemplate}"
+                            HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalContentAlignment="Center" />
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="RadioButton.segment:pointerover">
+      <Setter Property="Background" Value="{DynamicResource ParleyRaisedBrush}" />
+    </Style>
+    <Style Selector="RadioButton#FixedMode:checked">
+      <Setter Property="Background" Value="{DynamicResource ParleyRaisedBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource ParleyTextBrush}" />
+    </Style>
+    <Style Selector="RadioButton#PersistentMode:checked">
+      <Setter Property="Background" Value="#2450D6BB" />
+      <Setter Property="Foreground" Value="{DynamicResource ParleyPersistentBrush}" />
+    </Style>
+  </UserControl.Styles>
+  <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto">
+    <StackPanel x:Name="Heading" Orientation="Horizontal" HorizontalAlignment="Center" Spacing="8" Height="22">
+      <TextBlock x:Name="LevelTitle" Classes="heading" VerticalAlignment="Center" />
+      <TextBlock x:Name="Warning" Classes="muted small" VerticalAlignment="Center" />
+    </StackPanel>
+    <ComboBox Grid.Row="2" x:Name="Picker" Classes="quiet" HorizontalAlignment="Center" MaxWidth="232" />
+    <Border Grid.Row="1" x:Name="Segments" CornerRadius="8" Margin="0,5,0,9" Padding="3" BorderThickness="1"
+            BorderBrush="{DynamicResource ParleyBorderBrush}" Background="{DynamicResource ParleySurfaceBrush}">
+      <Grid ColumnDefinitions="*,*" ColumnSpacing="2">
+        <RadioButton x:Name="FixedMode" Classes="segment" GroupName="ReasoningMode" />
+        <RadioButton Grid.Column="1" x:Name="PersistentMode" Classes="segment" GroupName="ReasoningMode">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <ui:LineIcon Data="{x:Static ui:IconGeometry.Clock}" Width="14" Height="14" VerticalAlignment="Center" />
+            <TextBlock x:Name="PersistentLabel" VerticalAlignment="Center" />
+          </StackPanel>
+        </RadioButton>
+      </Grid>
+    </Border>
+    <Grid Grid.Row="3" x:Name="Bar" Height="28" Margin="0,9,0,0">
+      <Slider x:Name="LevelSlider" Minimum="0" TickFrequency="1" SmallChange="1" LargeChange="1"
+              IsSnapToTickEnabled="True" Opacity="0" Height="28" />
+    </Grid>
+    <TextBlock Grid.Row="3" x:Name="Hint" Height="28" LineHeight="28" Margin="0,9,0,0" Classes="small muted" TextAlignment="Center" />
+    <Border Grid.Row="4" x:Name="UltracodeRow" BorderThickness="0,1,0,0" Margin="0,10,0,0" Padding="0,7,0,0"
+            BorderBrush="{DynamicResource ParleyBorderBrush}">
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock x:Name="UltracodeLabel" Classes="body strong" VerticalAlignment="Center" />
+        <ToggleSwitch Grid.Column="1" x:Name="UltracodeSwitch" OnContent="{x:Null}" OffContent="{x:Null}" MinWidth="0" Margin="0,0,-12,0">
+          <ToggleSwitch.Resources>
+            <SolidColorBrush x:Key="ToggleSwitchFillOn" Color="#D97757" />
+            <SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="#EB795E" />
+            <SolidColorBrush x:Key="ToggleSwitchFillOnPressed" Color="#C46547" />
+            <SolidColorBrush x:Key="ToggleSwitchFillOff" Color="#80808080" />
+            <SolidColorBrush x:Key="ToggleSwitchKnobFillOff" Color="#FFFFFF" />
+          </ToggleSwitch.Resources>
+        </ToggleSwitch>
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

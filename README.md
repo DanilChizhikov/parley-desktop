@@ -96,7 +96,7 @@ Edit text in **Files** and save with **Save** or **Ctrl/Command+S**. If the file
 
 Install the .NET 10 SDK and use Bash (Git Bash on Windows). The repository includes `lib/Parley.Core.dll`. `build.sh`, CI and release packaging use this assembly by default. In the Parley workspace, `run.sh` builds with the sibling `parley-core` project when `ParleyCoreProject` is unset. Set `ParleyCoreProject` to the absolute path of another Core project to use it, or set it to an empty value to use the bundled assembly.
 
-The bundled DLL comes from `lib/netstandard2.1/Parley.Core.dll` in [Parley.Core.0.7.0.nupkg](https://github.com/DanilChizhikov/parley-core/releases/tag/0.7.0) at commit `87deb90`. Its SHA-256 is `85106862debbc616be23fdfd6da7516c8ab78f3623e525b3ddccf758a0785a2e`. When updating Core, use the same release assembly in both clients and refresh their checksums.
+The bundled DLL comes from `lib/netstandard2.1/Parley.Core.dll` in [Parley.Core.0.8.0.nupkg](https://github.com/DanilChizhikov/parley-core/releases/tag/0.8.0) at commit `df6fb4fb8f069a4319cba94b69d894bd152f6dd7efe7e98076662d28973c598f`. Its SHA-256 is `4836dc59dd2f4d5de2968ab8526167865233ee6fe0b53276a7e263a01fee3e3d`. When updating Core, use the same release assembly in both clients and refresh their checksums.
 
 ```sh
 ./scripts/build.sh

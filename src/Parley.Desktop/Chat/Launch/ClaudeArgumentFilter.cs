@@ -5,7 +5,7 @@ internal static class ClaudeArgumentFilter
     private static readonly string[] ManagedWithValue =
     [
         "--output-format", "--input-format", "--permission-mode", "--permission-prompt-tool", "--mcp-config",
-        "--settings", "--setting-sources", "--resume", "-r", "--model", "--tools", "--allowedTools", "--allowed-tools",
+        "--settings", "--setting-sources", "--resume", "-r", "--model", "--effort", "--tools", "--allowedTools", "--allowed-tools",
         "--disallowedTools", "--disallowed-tools", "--session-id", "--fork-session",
     ];
 
