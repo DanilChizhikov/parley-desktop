@@ -233,7 +233,8 @@
   <data name="TextToolCallsOption" xml:space="preserve"><value>Use text tool calls</value></data>
   <data name="SelectProvider" xml:space="preserve"><value>Select a provider</value></data>
   <data name="DefaultModel" xml:space="preserve"><value>Default model</value></data>
-  <data name="DefaultEffort" xml:space="preserve"><value>Default effort</value></data>
+  <data name="ModelDefault" xml:space="preserve"><value>Default</value></data>
+  <data name="EffortWarning" xml:space="preserve"><value>Consumes usage faster</value></data>
   <data name="ReasoningEffort" xml:space="preserve"><value>Reasoning effort</value></data>
   <data name="ChooseModel" xml:space="preserve"><value>Choose a model</value></data>
   <data name="RefreshModels" xml:space="preserve"><value>Refresh models</value></data>

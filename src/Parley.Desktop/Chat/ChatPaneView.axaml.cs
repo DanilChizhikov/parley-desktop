@@ -1,4 +1,5 @@
 using Avalonia;
+using Parley.Core;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Controls.Templates;
@@ -12,18 +13,26 @@ internal sealed partial class ChatPaneView : UserControl
 {
     private static readonly FuncDataTemplate<BackendProfile> CompactProvider = new((profile, _) =>
         profile is null ? null : new ProviderBadge(profile.Kind));
-    private static readonly FuncDataTemplate<string> CompactEffort = new((_, _) =>
-        new LineIcon { Data = IconGeometry.Brain, Width = 14, Height = 14 });
+    private static readonly FuncDataTemplate<PermissionMode> CompactMode = new((mode, _) =>
+        new LineIcon { Data = ModeIcon(mode), Width = 14, Height = 14 });
+    private readonly LineIcon _branch = new() { Data = IconGeometry.GitBranch, Width = 14, Height = 14 };
 
     internal PendingApproval? ShownApproval { get; set; }
 
     public ChatPaneView()
     {
         InitializeComponent();
+        _ = new DraftColorizer(PromptInput);
         LandingTitle.Text = UiText.Get("ChatLanding");
         RenderLandingTips();
         SizeChanged += (_, _) => FitInput();
-        ComposerCard.SizeChanged += (_, _) => FitInput();
+        ComposerCard.SizeChanged += (_, _) =>
+        {
+            FitInput();
+            FitToolbar();
+        };
+        OutboxCard.SizeChanged += (_, _) => FitInput();
+        DetachedFromVisualTree += (_, _) => StopWaiting();
         ChatBanners.SizeChanged += (_, _) => FitInput();
     }
 
@@ -31,7 +40,7 @@ internal sealed partial class ChatPaneView : UserControl
     {
         var height = Bounds.Height - ChatBanners.Bounds.Height;
         PromptInput.MaxHeight = Math.Clamp(height * 0.3, 44, 220);
-        RequestViewport.MaxHeight = Math.Clamp(height - ComposerCard.Bounds.Height - 36, 96, 440);
+        RequestViewport.MaxHeight = Math.Clamp(height - ComposerCard.Bounds.Height - (OutboxCard.IsVisible ? OutboxCard.Bounds.Height + 8 : 0) - 36, 96, 440);
         Interaction.MaxHeight = RequestViewport.MaxHeight < 270 && !InteractionCard.Classes.Contains("question")
             ? double.PositiveInfinity : RequestViewport.MaxHeight;
     }
@@ -43,14 +52,62 @@ internal sealed partial class ChatPaneView : UserControl
         WorktreeStrip.ColumnDefinitions[2].Width = compact ? new GridLength(0) : GridLength.Star;
         ComposerCard.Margin = new Thickness(inset, 0, inset, 14);
         InteractionCard.Margin = new Thickness(inset, 0, inset, 8);
-        Messages.Margin = new Thickness(inset, 18, inset, 24);
+        TranscriptBody.Margin = new Thickness(inset, 18, inset, 24);
+        OutboxCard.Margin = new Thickness(inset, 0, inset, 8);
         ComposerCard.Classes.Set("compact-pane", compact);
-        ProviderPicker.SelectionBoxItemTemplate = compact ? CompactProvider : null;
-        EffortPicker.SelectionBoxItemTemplate = compact ? CompactEffort : null;
-        Grid.SetColumn(ComposerCommands, compact ? 0 : 1);
-        Grid.SetRow(ComposerCommands, compact ? 1 : 0);
-        Grid.SetColumnSpan(ComposerCommands, compact ? 2 : 1);
-        Grid.SetColumnSpan(ComposerPickers, compact ? 2 : 1);
+        FitToolbar();
+    }
+
+    internal static Avalonia.Media.Geometry ModeIcon(PermissionMode mode) => mode switch
+    {
+        PermissionMode.AcceptEdits => IconGeometry.Pencil,
+        PermissionMode.Plan => IconGeometry.ClipboardList,
+        PermissionMode.Auto => IconGeometry.Sparkles,
+        PermissionMode.BypassPermissions => IconGeometry.ShieldAlert,
+        PermissionMode.DontAsk => IconGeometry.Shield,
+        _ => IconGeometry.Hand
+    };
+
+    internal void ShowModel(BackendProfile profile, string name, bool supportsEffort)
+    {
+        ModelName.Text = name;
+        EffortName.Text = supportsEffort ? "· " + ModelChoice.Label(profile.Effort) : null;
+        var description = supportsEffort ? $"{name} {EffortName.Text}" : name;
+        LineIcon.Label(ModelPicker, description);
+        FitToolbar();
+    }
+
+    private void FitToolbar()
+    {
+        var width = ComposerCard.Bounds.Width;
+        var tiny = width < 360;
+        var compact = width < 510;
+        ComposerCard.Padding = new Thickness(tiny ? 4 : 8, 8);
+        AttachButton.Classes.Set("compact", tiny);
+        ComposerOptionsButton.Classes.Set("compact", tiny);
+        ForceStopButton.Classes.Set("compact", tiny);
+        ProviderPicker.SelectionBoxItemTemplate = width < 610 ? CompactProvider : null;
+        ProviderPicker.MaxWidth = tiny ? 44 : width < 610 ? 48 : 120;
+        ModePicker.SelectionBoxItemTemplate = compact ? CompactMode : null;
+        ModePicker.MaxWidth = tiny ? 44 : compact ? 52 : 116;
+        ModelPicker.Padding = new Thickness(tiny ? 2 : 5, 0);
+        ModelName.IsVisible = !tiny;
+        ModelIcon.IsVisible = tiny;
+        ModelArrow.IsVisible = width >= 440;
+        EffortName.IsVisible = width >= 430 && EffortName.Text != null;
+        CancelTurnLabel.IsVisible = width >= 610;
+        CancelTurnButton.Padding = new Thickness(compact ? 4 : 8, 0);
+        CancelTurnButton.MinWidth = compact ? 22 : 28;
+        UseWorktree.Content = width < 560 ? _branch : UiText.Get("Worktree");
+        ComposerCommands.Spacing = tiny ? 0 : 2;
+        ComposerPickers.ColumnSpacing = tiny ? 0 : 2;
+        UsageStatusButton.IsVisible = width >= 510;
+        var provider = ProviderPicker.SelectedItem as BackendProfile;
+        ToolTip.SetTip(ProviderPicker, provider?.DisplayName);
+        if (ModePicker.SelectedItem is PermissionMode mode)
+        {
+            ToolTip.SetTip(ModePicker, UiText.Get("Mode" + mode));
+        }
     }
 
     private void RenderLandingTips()

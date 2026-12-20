@@ -55,17 +55,6 @@
     <Setter Property="FontFamily" Value="{StaticResource ParleyMono}" />
     <Setter Property="FontSize" Value="{StaticResource ParleyTextSmall}" />
   </Style>
-  <Style Selector="TextBox.composer-input">
-    <Setter Property="Background" Value="Transparent" />
-    <Setter Property="BorderThickness" Value="0" />
-    <Setter Property="FontSize" Value="{StaticResource ParleyTextBody}" />
-    <Setter Property="VerticalContentAlignment" Value="Top" />
-  </Style>
-  <Style Selector="TextBox.composer-input /template/ Border#PART_BorderElement, TextBox.composer-input:focus /template/ Border#PART_BorderElement, TextBox.composer-input:pointerover /template/ Border#PART_BorderElement">
-    <Setter Property="Background" Value="Transparent" />
-    <Setter Property="BorderThickness" Value="0" />
-  </Style>
-
   <Style Selector="ComboBox">
     <Setter Property="MinHeight" Value="{StaticResource ParleyControlHeight}" />
     <Setter Property="Padding" Value="10,0,6,0" />

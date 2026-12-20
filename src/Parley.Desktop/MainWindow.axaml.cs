@@ -189,7 +189,7 @@ public sealed partial class MainWindow : Window
         LineIcon.Label(JumpToLatestButton, UiText.Get("JumpToLatest"));
         LineIcon.Label(CancelTurnButton, UiText.Get("StopTask"));
         LineIcon.Label(ForceStopButton, UiText.Get("ForceStop"));
-        PromptInput.PlaceholderText = UiText.Get("Prompt");
+        PromptInput.Watermark = UiText.Get("Prompt");
         ToolTip.SetTip(ModePicker, UiText.Get("ModeHelp"));
         AutomationProperties.SetName(ModePicker, UiText.Get("Permissions"));
         AutomationProperties.SetName(AutoMergePicker, AutoMergeLabel.Text);
@@ -767,7 +767,7 @@ public sealed partial class MainWindow : Window
         }
         else if (args.Key == Key.Tab && args.KeyModifiers == KeyModifiers.Shift &&
             !_working && WorkspaceView.IsVisible && ReferenceEquals(ProjectPane.SelectedItem, ChatTab) &&
-            Project is not null && !IsOpeningChat && PromptInput.IsFocused)
+            Project is not null && !IsOpeningChat && PromptInput.IsKeyboardFocusWithin)
         {
             var modes = ComposerModes(ComposerProfile.Kind, worktree: false);
             var current = Array.IndexOf(modes, ComposerMode);
@@ -776,7 +776,7 @@ public sealed partial class MainWindow : Window
             args.Handled = true;
         }
         else if (args.Key == Key.Enter && (args.KeyModifiers == KeyModifiers.None || args.KeyModifiers == primary) &&
-            PromptInput.IsFocused)
+            PromptInput.IsKeyboardFocusWithin)
         {
             RunAsync(SendAsync);
             args.Handled = true;
@@ -1334,6 +1334,7 @@ public sealed partial class MainWindow : Window
                 Interaction.Children.Clear();
                 InteractionCard.IsVisible = false;
                 ActiveChatPane.ShownApproval = null;
+                ActiveChatPane.UpdateActivity(null, false, _ => { });
                 RenderTranscript(null);
                 return;
             }
@@ -1394,8 +1395,38 @@ public sealed partial class MainWindow : Window
         pane.AutoMergePicker.IsEnabled = editable;
     }
 
+    private async void SendPending(ProjectChat chat, PendingMessage item)
+    {
+        try
+        {
+            if (item.Unconfirmed)
+            {
+                var warning = (UiText.Get("RetryUnconfirmed"), UiText.Get("DeliveryUnknown"));
+                if (await ChoiceDialog.ShowDangerAsync(this, warning, UiText.Get("Send"), UiText.Get("CancelAction")) != 0)
+                {
+                    return;
+                }
+            }
+            await chat.SendPendingAsync(item, async () =>
+            {
+                var prompt = (UiText.Get("InterruptQuestion"), UiText.Get("InterruptReason"));
+                var choice = await ChoiceDialog.ShowDangerAsync(this, prompt, UiText.Get("StopAndSend"), UiText.Get("CancelAction"));
+                return choice == 0;
+            });
+        }
+        catch (OperationCanceledException) when (_closing)
+        {
+        }
+        catch (Exception)
+        {
+            WorkspaceError.Text = UiText.Get("DeliveryUnknown");
+            WorkspaceError.IsVisible = true;
+        }
+    }
+
     private void RenderInteraction(ChatPaneView pane, ProjectChat chat)
     {
+        pane.UpdateActivity(chat, _workspace.Preferences.ShowReasoning, item => SendPending(chat, item));
         var interaction = pane.Interaction;
         var cardHost = pane.InteractionCard;
         cardHost.Classes.Set("error", false);

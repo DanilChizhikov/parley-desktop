@@ -1,8 +1,9 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ui="using:Parley.Desktop.Appearance"
+             xmlns:chat="using:Parley.Desktop.Chat"
              x:Class="Parley.Desktop.Chat.ChatPaneView">
-  <Grid RowDefinitions="Auto,*,Auto,Auto">
+  <Grid RowDefinitions="Auto,*,Auto,Auto,Auto">
   <StackPanel x:Name="ChatBanners" x:FieldModifier="internal" Spacing="6">
     <Border x:Name="WorktreeBar" x:FieldModifier="internal" Classes="strip-bar">
       <Grid x:Name="WorktreeStrip" ColumnDefinitions="Auto,*,*,Auto,Auto" ColumnSpacing="8">
@@ -43,7 +44,13 @@
   </StackPanel>
   <Grid Grid.Row="1">
     <ScrollViewer x:Name="TranscriptScroll" x:FieldModifier="internal" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-      <StackPanel x:Name="Messages" x:FieldModifier="internal" Spacing="16" MaxWidth="{StaticResource ParleyChatWidth}" Margin="24,18,24,24" />
+      <StackPanel MaxWidth="{StaticResource ParleyChatWidth}" Margin="24,18,24,24" x:Name="TranscriptBody" Spacing="16">
+        <StackPanel x:Name="Messages" x:FieldModifier="internal" Spacing="16" />
+        <StackPanel x:Name="Waiting" Orientation="Horizontal" Height="24" Spacing="7" IsVisible="False">
+          <TextBlock Classes="muted small shimmer" Text="• • •" VerticalAlignment="Center" />
+          <TextBlock x:Name="WaitingTitle" Classes="muted small shimmer" VerticalAlignment="Center" />
+        </StackPanel>
+      </StackPanel>
     </ScrollViewer>
     <ScrollViewer x:Name="ChatLanding" x:FieldModifier="internal" IsVisible="False" HorizontalScrollBarVisibility="Disabled"
                   VerticalScrollBarVisibility="Auto" HorizontalAlignment="Center" VerticalAlignment="Center">
@@ -72,7 +79,13 @@
       <StackPanel x:Name="ComposerSuggestions" x:FieldModifier="internal" Spacing="1" />
     </ScrollViewer>
   </Border>
-  <Border Grid.Row="3" x:Name="ComposerCard" x:FieldModifier="internal" Classes="composer" MaxWidth="{StaticResource ParleyChatWidth}"
+  <Border x:Name="OutboxCard" Grid.Row="3" Classes="composer" Margin="24,0,24,8" IsVisible="False"
+          MaxWidth="{StaticResource ParleyChatWidth}" CornerRadius="13" ClipToBounds="True">
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled" MaxHeight="114" x:Name="OutboxScroll">
+      <StackPanel x:Name="PendingRows" />
+    </ScrollViewer>
+  </Border>
+  <Border Grid.Row="4" x:Name="ComposerCard" x:FieldModifier="internal" Classes="composer" MaxWidth="{StaticResource ParleyChatWidth}"
           Margin="24,0,24,14" Padding="8">
     <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="6">
       <WrapPanel x:Name="AttachmentList" x:FieldModifier="internal" ItemSpacing="6" LineSpacing="6" IsVisible="False" Margin="4,2,4,0" />
@@ -91,8 +104,10 @@
         <TextBlock x:Name="WorktreeSource" x:FieldModifier="internal" Grid.Column="1" Classes="muted small"
                    VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
       </Grid>
-      <TextBox x:Name="PromptInput" x:FieldModifier="internal" AcceptsReturn="True" TextWrapping="Wrap"
-               Grid.Row="4" Classes="composer-input" MinHeight="44" MaxHeight="220" Padding="6,4" />
+      <chat:DraftEditor x:Name="PromptInput" x:FieldModifier="internal" WordWrap="True" Grid.Row="4"
+                       MinHeight="44" MaxHeight="220" Padding="6,4" FontSize="13.5" FontFamily="{DynamicResource ParleySans}"
+                       Background="Transparent" Foreground="{DynamicResource ParleyTextBrush}" BorderThickness="0"
+                       HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" />
       <Grid x:Name="ManualModelPanel" x:FieldModifier="internal" Grid.Row="2" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="2" IsVisible="False">
         <TextBox x:Name="ManualModelInput" x:FieldModifier="internal" Classes="compact" />
         <Button Grid.Column="1" x:Name="SaveManualModelButton" x:FieldModifier="internal" Classes="quiet icon">
@@ -102,18 +117,25 @@
           <ui:LineIcon Data="{x:Static ui:IconGeometry.Close}" />
         </Button>
       </Grid>
-      <Grid Grid.Row="5" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="2">
-        <WrapPanel x:Name="ComposerPickers" ItemSpacing="2" LineSpacing="4" VerticalAlignment="Center">
+      <Grid Grid.Row="5" ColumnDefinitions="*,Auto" ColumnSpacing="2">
+        <Grid x:Name="ComposerPickers" ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="2" VerticalAlignment="Center">
           <Button x:Name="AttachButton" x:FieldModifier="internal" Classes="quiet icon subtle">
             <ui:LineIcon Data="{x:Static ui:IconGeometry.Attach}" />
           </Button>
-          <ComboBox x:Name="ProviderPicker" x:FieldModifier="internal" Classes="quiet composer-picker" MaxWidth="140" />
-          <ComboBox x:Name="ModelPicker" x:FieldModifier="internal" Classes="quiet composer-picker" MaxWidth="126" />
-          <ComboBox x:Name="EffortPicker" x:FieldModifier="internal" Classes="quiet composer-picker" MaxWidth="116" />
-          <ComboBox x:Name="ModePicker" x:FieldModifier="internal" Classes="quiet composer-picker mode-picker" MaxWidth="116" />
-          <CheckBox x:Name="UseWorktree" x:FieldModifier="internal" IsVisible="False" VerticalAlignment="Center"
+          <ComboBox Grid.Column="1" x:Name="ProviderPicker" x:FieldModifier="internal" Classes="quiet composer-picker" MaxWidth="140" />
+          <Button Grid.Column="2" x:Name="ModelPicker" x:FieldModifier="internal" Classes="quiet subtle" HorizontalAlignment="Left"
+                  MaxWidth="230" Padding="5,0" Height="28" MinHeight="28" MinWidth="0">
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="5">
+              <TextBlock x:Name="ModelName" Classes="small" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+              <ui:LineIcon x:Name="ModelIcon" Data="{x:Static ui:IconGeometry.Brain}" Width="14" Height="14" IsVisible="False" />
+              <TextBlock Grid.Column="1" x:Name="EffortName" Classes="small muted" VerticalAlignment="Center" />
+              <ui:LineIcon Grid.Column="2" x:Name="ModelArrow" Data="{x:Static ui:IconGeometry.ChevronDown}" Width="12" Height="12" />
+            </Grid>
+          </Button>
+          <ComboBox Grid.Column="3" x:Name="ModePicker" x:FieldModifier="internal" Classes="quiet composer-picker mode-picker" MaxWidth="116" />
+          <CheckBox Grid.Column="4" x:Name="UseWorktree" x:FieldModifier="internal" IsVisible="False" VerticalAlignment="Center"
                     VerticalContentAlignment="Center" Margin="4,0" MinHeight="28" FontSize="12" FontWeight="Medium" />
-        </WrapPanel>
+        </Grid>
         <StackPanel x:Name="ComposerCommands" Grid.Column="1" Orientation="Horizontal" Spacing="2"
                     HorizontalAlignment="Right" VerticalAlignment="Bottom">
         <Button x:Name="UsageStatusButton" x:FieldModifier="internal" Classes="quiet icon subtle" VerticalAlignment="Bottom">
@@ -138,8 +160,8 @@
             <TextBlock x:Name="CancelTurnLabel" x:FieldModifier="internal" Classes="small" />
           </StackPanel>
         </Button>
-        <Button x:Name="ForceStopButton" x:FieldModifier="internal" Classes="quiet compact danger" VerticalAlignment="Bottom">
-          <TextBlock x:Name="ForceStopLabel" x:FieldModifier="internal" Classes="small danger" />
+        <Button x:Name="ForceStopButton" x:FieldModifier="internal" Classes="quiet icon danger" VerticalAlignment="Bottom">
+          <ui:LineIcon Data="{x:Static ui:IconGeometry.ForceStop}" Classes="danger" Width="16" Height="16" />
         </Button>
         <Button x:Name="SendButton" x:FieldModifier="internal" Classes="primary icon round" VerticalAlignment="Bottom" Margin="4,0,0,0">
           <ui:LineIcon x:Name="SendIcon" x:FieldModifier="internal" Data="{x:Static ui:IconGeometry.Send}" StrokeWidth="2.25" />
@@ -148,7 +170,7 @@
       </Grid>
     </Grid>
   </Border>
-  <Grid Grid.Row="3" x:Name="UsageStatusBar" x:FieldModifier="internal" IsVisible="False">
+  <Grid Grid.Row="4" x:Name="UsageStatusBar" x:FieldModifier="internal" IsVisible="False">
     <TextBlock x:Name="ContextStatusLabel" x:FieldModifier="internal" IsVisible="False" />
   </Grid>
 </Grid>
