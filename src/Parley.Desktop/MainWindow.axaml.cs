@@ -61,6 +61,7 @@ public sealed partial class MainWindow : Window
     private CancellationTokenSource? _selectionCancellation;
     private VelopackAsset? _preparedUpdate;
     private int _shownLines;
+    private bool _restoreTranscriptPosition;
     private bool _transcriptRenderQueued;
     private bool _groupedTranscript;
     private bool _restartAfterUpdate;
@@ -767,14 +768,16 @@ public sealed partial class MainWindow : Window
             args.Handled = true;
         }
         else if (args.Key == Key.Tab && args.KeyModifiers == KeyModifiers.Shift &&
-            !_working && WorkspaceView.IsVisible && ReferenceEquals(ProjectPane.SelectedItem, ChatTab) &&
-            Project is not null && !IsOpeningChat && PromptInput.IsKeyboardFocusWithin)
+            WorkspaceView.IsVisible && !AgentGraphHost.IsVisible && ReferenceEquals(ProjectPane.SelectedItem, ChatTab))
         {
-            var modes = ComposerModes(ComposerProfile.Kind, worktree: false);
-            var current = Array.IndexOf(modes, ComposerMode);
-            var next = modes[(current + 1) % modes.Length];
-            ChangeMode(next);
             args.Handled = true;
+            if (!_working && Project is not null && !IsOpeningChat && ModePicker.IsEnabled)
+            {
+                var modes = ComposerModes(ComposerProfile.Kind, worktree: false);
+                var current = Array.IndexOf(modes, ComposerMode);
+                var next = modes[(current + 1) % modes.Length];
+                ChangeMode(next);
+            }
         }
         else if (args.Key == Key.Enter && (args.KeyModifiers == KeyModifiers.None || args.KeyModifiers == primary) &&
             PromptInput.IsKeyboardFocusWithin)
@@ -1532,6 +1535,7 @@ public sealed partial class MainWindow : Window
             Messages.Children.Clear();
             _shownLines = 0;
             _shownTranscript = transcript;
+            _restoreTranscriptPosition = transcript is not null;
             JumpToLatestButton.IsVisible = false;
         }
 
@@ -1540,7 +1544,6 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        var follow = switched || IsAtTranscriptEnd();
         var lines = transcript.Lines;
         if (_shownLines > 0)
         {
@@ -1576,13 +1579,11 @@ public sealed partial class MainWindow : Window
 
         _shownLines = limit;
         ChatMessageView.GroupRows(Messages.Children, lines, (grouped, regroupFrom, context.Root));
-        if (switched && Chat is { } visible && _paneOffsets.TryGetValue(visible.Session.Id, out var offset))
+        if (_restoreTranscriptPosition && _shownLines == lines.Count && Chat is { } visible)
         {
-            Dispatcher.UIThread.Post(() => TranscriptScroll.Offset = offset, DispatcherPriority.Background);
-        }
-        else if (follow)
-        {
-            Dispatcher.UIThread.Post(() => TranscriptScroll.ScrollToEnd(), DispatcherPriority.Background);
+            _restoreTranscriptPosition = false;
+            var offset = _paneOffsets.GetValueOrDefault(visible.Session.Id);
+            ActiveChatPane.Position.Restore(offset);
         }
 
         if (_shownLines < lines.Count && !_transcriptRenderQueued)

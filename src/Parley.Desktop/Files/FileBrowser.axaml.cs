@@ -73,6 +73,7 @@ public sealed partial class FileBrowser : UserControl, IDisposable
             ApplySyntax(_selected?.Name);
         };
         Editor.Options.EnableHyperlinks = false;
+        EditorShortcuts.Bind(Editor);
         ShowMessage("FileBrowserEmpty");
         UpdateFileControls();
     }
