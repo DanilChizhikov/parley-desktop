@@ -350,7 +350,8 @@ public sealed partial class MainWindow
         var todos = transcript?.Todos ?? [];
         var done = todos.Count(todo => todo.Status == ChatTodoStatus.Completed);
         DetailsProgress.Text = DetailsTabs.Selected == ChatDetailsSection.Todos && todos.Count > 0
-            ? UiText.Format("TodosProgress", done, todos.Count) : null;
+            ? UiText.Format("TodosProgress", done, todos.Count)
+            : DetailsTabs.Selected == ChatDetailsSection.Usage && chat is not null ? UiText.Get("UsageScope") : null;
         var tasks = (chat?.IsRunning == true ? 1 : 0) + (chat?.QueuedCount ?? 0) + (chat?.BackgroundTasks.Count ?? 0);
         DetailsTabs.SetCount(ChatDetailsSection.Tasks, tasks == 0 ? null : tasks.ToString(System.Globalization.CultureInfo.InvariantCulture));
         var agents = chat is null ? 0 : CountRelatedChats(chat);

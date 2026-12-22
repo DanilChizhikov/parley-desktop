@@ -74,21 +74,40 @@ internal static class DetailParts
         return row;
     }
 
-    internal static Control Stat(string label, string value)
+    internal static Control Stat(string label, string value, bool inline = false)
     {
-        var title = Label(label, "caption");
-        var number = new TextBlock { Text = value, FontWeight = FontWeight.SemiBold, FontSize = Typography.Title };
-        var stack = new StackPanel { Spacing = 2, Children = { title, number } };
-        var frame = new Border { Child = stack, Padding = new Thickness(10, 8) };
+        var title = Label(label, "faint");
+        title.FontSize = inline ? 12 : 11;
+        title.VerticalAlignment = VerticalAlignment.Center;
+        var number = new TextBlock { Text = value, FontWeight = FontWeight.SemiBold, FontSize = 15 };
+        var grid = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions(inline ? "*,Auto" : "*"),
+            RowDefinitions = new RowDefinitions(inline ? "Auto" : "Auto,Auto"),
+            RowSpacing = 1, Children = { title, number }
+        };
+        Grid.SetRow(number, inline ? 0 : 1);
+        Grid.SetColumn(number, inline ? 1 : 0);
+        var frame = new Border { Child = grid, Padding = new Thickness(10, 8) };
         frame.Classes.Add("stat");
         return frame;
     }
 
-    internal static Control Meter(string label, (double Percent, string Detail) value)
+    internal static Control Meter(string label, (double Percent, string Detail) value, string brush)
     {
-        var title = Label(label, "small strong");
-        var detail = Label(value.Detail, "caption");
+        var title = Label(label, "small");
+        title.VerticalAlignment = VerticalAlignment.Center;
+        var detail = Label(value.Detail, "small muted");
+        detail.TextAlignment = TextAlignment.Right;
+        if (brush == "ParleyWorkingBrush")
+        {
+            detail[!TextBlock.ForegroundProperty] = new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("ParleyWorkingTextBrush");
+        }
+        Grid.SetColumn(detail, 1);
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 6, Children = { title, detail } };
         var bar = new ProgressBar { Value = Math.Clamp(value.Percent, 0, 100), Maximum = 100 };
-        return new StackPanel { Spacing = 4, Children = { title, bar, detail } };
+        bar[!ProgressBar.ForegroundProperty] = new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension(brush);
+        Avalonia.Automation.AutomationProperties.SetName(bar, label);
+        return new StackPanel { Spacing = 5, Children = { row, bar } };
     }
 }

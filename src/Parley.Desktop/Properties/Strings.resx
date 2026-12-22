@@ -355,12 +355,15 @@
   <data name="ContextStatus" xml:space="preserve"><value>Context</value></data>
   <data name="SessionLimit" xml:space="preserve"><value>Session limit</value></data>
   <data name="WeeklyLimit" xml:space="preserve"><value>Weekly limit</value></data>
-  <data name="InputTokens" xml:space="preserve"><value>Input tokens</value></data>
-  <data name="OutputTokens" xml:space="preserve"><value>Output tokens</value></data>
+  <data name="InputTokens" xml:space="preserve"><value>Input</value></data>
+  <data name="OutputTokens" xml:space="preserve"><value>Output</value></data>
   <data name="CacheReadTokens" xml:space="preserve"><value>Cache read</value></data>
   <data name="CacheWriteTokens" xml:space="preserve"><value>Cache write</value></data>
   <data name="ReasoningTokens" xml:space="preserve"><value>Reasoning tokens</value></data>
-  <data name="PeakContext" xml:space="preserve"><value>Peak context tokens</value></data>
+  <data name="PeakContext" xml:space="preserve"><value>Peak context</value></data>
+  <data name="UsageScope" xml:space="preserve"><value>this chat</value></data>
+  <data name="UsageContext" xml:space="preserve"><value>{0:0}% used · {1} / {2}</value></data>
+  <data name="UsageLimitReset" xml:space="preserve"><value>{0} · Resets in {1}</value></data>
   <data name="UsageByTurn" xml:space="preserve"><value>Usage by turn</value></data>
   <data name="UsageTurnDetail" xml:space="preserve"><value>Input {0:N0} · Output {1:N0} · Cache read {2:N0} · Cache write {3:N0} · Reasoning {4:N0}</value></data>
   <data name="LargestToolResults" xml:space="preserve"><value>Largest tool results</value></data>
@@ -583,10 +586,10 @@
   <data name="CloseTab" xml:space="preserve"><value>Close tab</value></data>
   <data name="PresetShort" xml:space="preserve"><value>Preset</value></data>
   <data name="NoPresets" xml:space="preserve"><value>No presets yet</value></data>
+  <data name="AddPreset" xml:space="preserve"><value>Add preset…</value></data>
   <data name="SaveChatAsPreset" xml:space="preserve"><value>Save chat as preset…</value></data>
   <data name="UpdatePresetFromChat" xml:space="preserve"><value>Update from chat</value></data>
   <data name="DefaultForNewChats" xml:space="preserve"><value>Default for new chats</value></data>
-  <data name="AddPreset" xml:space="preserve"><value>Add preset…</value></data>
   <data name="PresetNone" xml:space="preserve"><value>None</value></data>
   <data name="PresetApplied" xml:space="preserve"><value>Preset “{0}” applied</value></data>
   <data name="UpdatePresetConfirmation" xml:space="preserve"><value>Replace the preset “{0}” with this chat's skills, MCP servers and auto-run skills?</value></data>

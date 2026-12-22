@@ -47,6 +47,22 @@ internal sealed class ChatTranscript
     internal string ModelLabel { get; set; } = string.Empty;
     internal Func<string, string?>? ResolveParent { get; set; }
 
+    internal string? TurnTitle(Guid turn)
+    {
+        if (!_userRows.TryGetValue(turn, out var row))
+        {
+            return null;
+        }
+
+        var content = _lines[row].Content;
+        var length = Math.Min(content.Length, 100);
+        if (length > 0 && char.IsHighSurrogate(content[length - 1]))
+        {
+            length--;
+        }
+        return content.ToString(0, length).ReplaceLineEndings(" ");
+    }
+
     internal IReadOnlyList<int> ReadUpdatedRows()
     {
         var result = _updatedRows.ToArray();

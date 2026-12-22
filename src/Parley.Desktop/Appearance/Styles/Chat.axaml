@@ -237,8 +237,9 @@
     <Setter Property="Background" Value="{DynamicResource ParleySubtleBrush}" />
   </Style>
   <Style Selector="Border.stat">
-    <Setter Property="Background" Value="{DynamicResource ParleySubtleBrush}" />
-    <Setter Property="CornerRadius" Value="{StaticResource ParleyRadius}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ParleyBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="9" />
   </Style>
   <Style Selector="ToggleSwitch.compact">
     <Setter Property="Margin" Value="0,-2,-6,0" />
