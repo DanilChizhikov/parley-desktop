@@ -12,31 +12,30 @@ public sealed partial class MainWindow
 {
     private const int PresetNameLength = 80;
 
-    private void BindPresets()
-    {
-        if (PresetQuickButton.Flyout is MenuFlyout menu)
-        {
-            menu.Opening += (_, _) => RenderPresetMenu(menu);
-        }
-    }
+    private (ProjectChat? Chat, IReadOnlyDictionary<string, ChatOptions> Presets, string? Applied, string? Default, bool Writable)? _presetMenuState;
 
     private void RenderPresetLabel(ProjectChat? chat)
     {
         var applied = chat is null ? null : PresetMatching(chat.Session.Options);
         PresetQuickLabel.Text = applied ?? UiText.Get("PresetShort");
         PresetQuickButton.IsEnabled = chat is not null && !_busyVisible;
+        var state = (chat, _workspace.ChatPresets, applied, _workspace.DefaultPreset, chat?.IsWritable == true);
+        if (_presetMenuState != state && PresetQuickButton.Flyout is MenuFlyout menu)
+        {
+            _presetMenuState = state;
+            RenderPresetMenu(menu, chat, applied);
+        }
     }
 
-    private void RenderPresetMenu(MenuFlyout menu)
+    private void RenderPresetMenu(MenuFlyout menu, ProjectChat? chat, string? applied)
     {
         menu.Items.Clear();
-        if (Chat is not { } chat)
+        if (chat is null)
         {
             return;
         }
 
         var names = _workspace.ChatPresets.Keys.Order(StringComparer.CurrentCultureIgnoreCase).ToArray();
-        var applied = PresetMatching(chat.Session.Options);
         if (names.Length == 0)
         {
             menu.Items.Add(new MenuItem { Header = UiText.Get("NoPresets"), IsEnabled = false });
@@ -55,14 +54,20 @@ public sealed partial class MainWindow
             menu.Items.Add(apply);
         }
 
+        if (names.Length > 0)
+        {
+            menu.Items.Add(new Separator());
+            AddPresetActions(menu, chat, names);
+        }
+
         menu.Items.Add(new Separator());
-        var save = new MenuItem { Header = UiText.Get("SaveChatAsPreset"), Icon = MenuIcon(IconGeometry.Save) };
+        var save = new MenuItem { Header = UiText.Get("AddPreset"), Icon = MenuIcon(IconGeometry.Save) };
         save.Click += (_, _) => RunAsync(() => SavePresetAsync(chat));
         menu.Items.Add(save);
-        if (names.Length == 0)
-        {
-            return;
-        }
+    }
+
+    private void AddPresetActions(MenuFlyout menu, ProjectChat chat, string[] names)
+    {
 
         var update = PresetSubmenu("UpdatePresetFromChat", names, name => RunAsync(() => UpdatePresetAsync(chat, name)));
         update.Icon = MenuIcon(IconGeometry.RotateCcw);
@@ -96,7 +101,6 @@ public sealed partial class MainWindow
         menu.Items.Add(update);
         menu.Items.Add(defaults);
         menu.Items.Add(rename);
-        menu.Items.Add(new Separator());
         menu.Items.Add(delete);
     }
 

@@ -66,6 +66,10 @@ Choose **System**, **Light**, **Dark**, or **Dracula** in **Preferences → Appe
 
 The workspace rail switches between chats and the agent graph. Filter projects with **Needs attention**, use **Chat | Files** in the workspace header, and open the eight Details tabs with **Ctrl/Command+I**. **Ctrl/Command+B** toggles the sidebar and **Ctrl/Command+,** opens Preferences.
 
+Open **Details → Usage** to see the current chat's token counts and a breakdown by model, agent, or turn when available. The panel also shows context window usage and provider session and weekly limits, including reset times when reported.
+
+Choose **Preset → Add preset…** to save the current chat's skills, MCP servers and auto-run skills for reuse. This action is available even before you create your first preset.
+
 Open a second chat with **Split view**, **Ctrl/Command+\\**, or a chat tab's context menu. Each pane keeps its own draft, attachments and scroll position. Focus a pane to control its chat and show its Details. Closing a pane keeps the chat tab open.
 
 Choose **New worktree chat** in the sidebar to select a base branch, name the new branch, choose a provider and role, and optionally send a first message. **Changes** shows the session's changed files and opens the merge review.

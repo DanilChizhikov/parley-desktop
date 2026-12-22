@@ -12,7 +12,7 @@
         <TextBlock Grid.Column="2" x:Name="WorktreePath" x:FieldModifier="internal" Classes="path" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
         <StackPanel Grid.Column="3" x:Name="AutoMergeOptions" x:FieldModifier="internal" Orientation="Horizontal" Spacing="4">
           <TextBlock x:Name="AutoMergeLabel" x:FieldModifier="internal" Classes="caption" VerticalAlignment="Center" />
-          <ComboBox x:Name="AutoMergePicker" x:FieldModifier="internal" MinWidth="120" Classes="quiet composer-picker" />
+          <ComboBox x:Name="AutoMergePicker" x:FieldModifier="internal" MinWidth="120" Classes="quiet composer-picker" VerticalAlignment="Center" />
         </StackPanel>
         <StackPanel Grid.Column="4" x:Name="WorktreeActions" x:FieldModifier="internal" Orientation="Horizontal" Spacing="0">
           <Button x:Name="ReviewWorktreeButton" x:FieldModifier="internal" Classes="quiet icon compact subtle">

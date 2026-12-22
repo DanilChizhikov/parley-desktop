@@ -21,8 +21,10 @@ internal sealed class ChatUsage
     internal int ToolRevision { get; private set; }
     internal bool FreeOfCharge { get; set; }
 
-    internal IEnumerable<(string Model, long Tokens)> ByModel => _turns.Where(pair => _models.ContainsKey(pair.Key))
-        .GroupBy(pair => _models[pair.Key]).Select(group => (group.Key, group.Sum(pair => pair.Value.Input + pair.Value.Output)));
+    internal IEnumerable<(string Model, long Tokens, (decimal Amount, bool Estimated)? Cost)> ByModel =>
+        Turns.Where(turn => turn.MetricsReported && turn.Model.Length > 0)
+            .GroupBy(turn => turn.Model)
+            .Select(group => (group.Key, group.Sum(turn => turn.Input + turn.Output), TotalCost(group)));
 
     internal IEnumerable<ChatTokenTurn> Turns => _models.Keys.Union(_turns.Keys).Union(_toolResults.Keys)
         .Select(ReadTurn).OfType<ChatTokenTurn>();
@@ -30,35 +32,19 @@ internal sealed class ChatUsage
     internal IEnumerable<ChatToolUsage> LargestToolResults => _toolResults.Values.SelectMany(turn => turn.Values)
         .Where(entry => entry.Characters > 0).OrderByDescending(entry => entry.Characters).Take(5);
 
-    internal (decimal Amount, bool Estimated)? Cost
+    internal (decimal Amount, bool Estimated)? Cost => TotalCost(Turns);
+
+    internal (decimal Amount, bool Estimated)? TurnCost(ChatTokenTurn turn)
     {
-        get
+        if (FreeOfCharge)
         {
-            if (FreeOfCharge)
-            {
-                return _turns.Count == 0 ? null : (0m, false);
-            }
-
-            var total = 0m;
-            var estimated = false;
-            var known = false;
-            foreach (var turn in Turns)
-            {
-                if (_costs.TryGetValue(turn.Id, out var reported))
-                {
-                    total += reported;
-                    known = true;
-                }
-                else if (Usage.CostCalculator.Estimate(turn) is { } estimate)
-                {
-                    total += estimate;
-                    estimated = true;
-                    known = true;
-                }
-            }
-
-            return known ? (total, estimated) : null;
+            return turn.MetricsReported ? (0m, false) : null;
         }
+        if (turn.Cost is { } reported)
+        {
+            return (reported, false);
+        }
+        return Usage.CostCalculator.Estimate(turn) is { } estimate ? (estimate, true) : null;
     }
 
     internal void AddCost(Guid id, decimal cost)
@@ -169,6 +155,23 @@ internal sealed class ChatUsage
             new XAttribute("costUsd", Cost?.Amount ?? 0m),
             new XAttribute("peakContext", PeakContext), turns, new XElement("largestToolResults", results));
         return report.ToString();
+    }
+
+    private (decimal Amount, bool Estimated)? TotalCost(IEnumerable<ChatTokenTurn> turns)
+    {
+        var total = 0m;
+        var known = false;
+        var estimated = false;
+        foreach (var turn in turns)
+        {
+            if (TurnCost(turn) is { } cost)
+            {
+                known = true;
+                total += cost.Amount;
+                estimated |= cost.Estimated;
+            }
+        }
+        return known ? (total, estimated) : null;
     }
 
     private static XElement ExportTool(ChatToolUsage tool)

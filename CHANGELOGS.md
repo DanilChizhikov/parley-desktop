@@ -5,6 +5,10 @@
 - **Shift+Tab** cycles permissions even when focus is outside the message editor. On macOS, **Option+Backspace** deletes the previous word in message and file editors.
 - Chats preserve their scroll position when the layout changes, and the thinking indicator animates while a reply is pending.
 - Aligned the composer placeholder, caret and Worktree checkbox, and adjusted the space available to the provider picker.
+- The Usage panel shows a clearer token breakdown for the current chat, context window usage, and reset times for provider limits when available.
+- **Add preset…** works both in an empty preset menu and when saved presets are already listed.
+- File line numbers stay visible during horizontal scrolling, with more space between the gutter and the text.
+- Adjusted the spacing around window controls and aligned the workspace tabs, auto-merge control, permission picker and usage ring.
 
 ## [0.8.0] - 2026-12-20
 
