@@ -17,11 +17,13 @@ internal sealed partial class ChatPaneView : UserControl
         new LineIcon { Data = ModeIcon(mode), Width = 14, Height = 14 });
     private readonly LineIcon _branch = new() { Data = IconGeometry.GitBranch, Width = 14, Height = 14 };
 
+    internal TranscriptPosition Position { get; }
     internal PendingApproval? ShownApproval { get; set; }
 
     public ChatPaneView()
     {
         InitializeComponent();
+        Position = new TranscriptPosition(TranscriptScroll);
         _ = new DraftColorizer(PromptInput);
         LandingTitle.Text = UiText.Get("ChatLanding");
         RenderLandingTips();
