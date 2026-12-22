@@ -586,6 +586,7 @@
   <data name="SaveChatAsPreset" xml:space="preserve"><value>Save chat as preset…</value></data>
   <data name="UpdatePresetFromChat" xml:space="preserve"><value>Update from chat</value></data>
   <data name="DefaultForNewChats" xml:space="preserve"><value>Default for new chats</value></data>
+  <data name="AddPreset" xml:space="preserve"><value>Add preset…</value></data>
   <data name="PresetNone" xml:space="preserve"><value>None</value></data>
   <data name="PresetApplied" xml:space="preserve"><value>Preset “{0}” applied</value></data>
   <data name="UpdatePresetConfirmation" xml:space="preserve"><value>Replace the preset “{0}” with this chat's skills, MCP servers and auto-run skills?</value></data>

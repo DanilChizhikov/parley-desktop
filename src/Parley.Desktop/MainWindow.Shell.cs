@@ -97,7 +97,6 @@ public sealed partial class MainWindow
             }
         };
         AppStatusBar.UsageRequested += () => ShowDetails(ChatDetailsSection.Usage);
-        BindPresets();
     }
 
     private void ToggleAttentionFilter()
