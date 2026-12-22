@@ -767,14 +767,16 @@ public sealed partial class MainWindow : Window
             args.Handled = true;
         }
         else if (args.Key == Key.Tab && args.KeyModifiers == KeyModifiers.Shift &&
-            !_working && WorkspaceView.IsVisible && ReferenceEquals(ProjectPane.SelectedItem, ChatTab) &&
-            Project is not null && !IsOpeningChat && PromptInput.IsKeyboardFocusWithin)
+            WorkspaceView.IsVisible && !AgentGraphHost.IsVisible && ReferenceEquals(ProjectPane.SelectedItem, ChatTab))
         {
-            var modes = ComposerModes(ComposerProfile.Kind, worktree: false);
-            var current = Array.IndexOf(modes, ComposerMode);
-            var next = modes[(current + 1) % modes.Length];
-            ChangeMode(next);
             args.Handled = true;
+            if (!_working && Project is not null && !IsOpeningChat && ModePicker.IsEnabled)
+            {
+                var modes = ComposerModes(ComposerProfile.Kind, worktree: false);
+                var current = Array.IndexOf(modes, ComposerMode);
+                var next = modes[(current + 1) % modes.Length];
+                ChangeMode(next);
+            }
         }
         else if (args.Key == Key.Enter && (args.KeyModifiers == KeyModifiers.None || args.KeyModifiers == primary) &&
             PromptInput.IsKeyboardFocusWithin)
