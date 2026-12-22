@@ -94,23 +94,13 @@ public sealed partial class MainWindow
         BindDraftWorktree(ActiveChatPane, () => Chat);
         AutomationProperties.SetName(ProviderPicker, UiText.Get("SelectProvider"));
         AutomationProperties.SetName(ModelPicker, UiText.Get("ChooseModel"));
-        var providerTemplate = new FuncDataTemplate<BackendProfile>((profile, _) =>
-        {
-            if (profile is null)
-            {
-                return null;
-            }
-            var badge = new ProviderBadge(profile.Kind);
-            var name = Typography.Text(profile.DisplayName, "small provider-name");
-            name.TextTrimming = TextTrimming.CharacterEllipsis;
-            return new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, Children = { badge, name } };
-        });
-        ProviderPicker.ItemTemplate = providerTemplate;
+        ProviderPicker.ItemTemplate = ChatPaneView.ProviderTemplate;
         ModePicker.ItemTemplate = new FuncDataTemplate<PermissionMode>((mode, _) =>
         {
             var geometry = ChatPaneView.ModeIcon(mode);
             var glyph = new LineIcon { Data = geometry, Width = 14, Height = 14 };
             var text = Typography.Text(UiText.Get("Mode" + mode), "small");
+            text.VerticalAlignment = VerticalAlignment.Center;
             var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Children = { glyph, text } };
             var description = UiText.Get("ModeHint" + mode);
             ToolTip.SetTip(row, description);

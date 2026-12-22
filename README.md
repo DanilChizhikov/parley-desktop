@@ -54,7 +54,7 @@ See [Desktop releases](docs/releases.md) for update channels and package details
 
 1. Select **Add folder** and choose a project folder.
 2. In the composer, choose a provider and permission mode. Open the model picker to choose a model and reasoning effort. Parley remembers the last selection for each profile. Supported models also offer Claude Code **Ultracode** or Codex **Persistent**. **Preferences → Providers** opens profile settings in the same window. Claude Code and Codex can use an existing CLI sign-in. For an OpenAI-compatible API, add an endpoint and model. HTTPS endpoints accept a key stored in the system keychain. Loopback HTTP endpoints can run without a key.
-3. Press **Enter** or **Ctrl/Command+Enter** to send. **Shift+Enter** adds a line and **Shift+Tab** cycles permissions.
+3. Press **Enter** or **Ctrl/Command+Enter** to send. **Shift+Enter** adds a line. In the chat view, **Shift+Tab** cycles permissions even when focus is outside the message editor.
 
 ## Working with chats
 
@@ -97,6 +97,8 @@ New chats start in the main project folder by default. Select **Worktree** next 
 The **Files** tab browses the active chat's working directory, or the project folder before a chat is selected. Expand folders to load their contents and select a file to see a syntax-highlighted preview. Use **Open externally** for files outside the built-in preview, including binaries and files over 2 MiB.
 
 Edit text in **Files** and save with **Save** or **Ctrl/Command+S**. If the file changes on disk, choose whether to reload it or overwrite the changed version. Parley prompts about unsaved edits before leaving the file. Right-click a project to remove it from the workspace while keeping its folder and chat history.
+
+On macOS, press **Option+Backspace** to delete the previous word in the message editor or in an editable file.
 
 ## Build and run
 

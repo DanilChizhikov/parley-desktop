@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Threading;
 using Parley.Desktop.Appearance;
 using Parley.Desktop.Chat.Presentation;
 using Parley.Desktop.Properties;
@@ -11,6 +12,8 @@ namespace Parley.Desktop.Chat;
 internal sealed partial class ChatPaneView
 {
     private readonly List<(PendingMessage Item, bool Sending, bool Failed, bool Unconfirmed)> _shownPending = [];
+    private DispatcherTimer? _dotTimer;
+    private long _dotStart;
     private DateTimeOffset _waitingSince;
     private bool _canDeliver;
     private bool _showLabels;
@@ -29,6 +32,14 @@ internal sealed partial class ChatPaneView
                 Waiting.IsVisible = true;
                 Tick();
                 UiClock.Subscribe(Tick);
+                if (!Motion.Reduced)
+                {
+                    _dotStart = Environment.TickCount64;
+                    AnimateDots(this, EventArgs.Empty);
+                    var interval = TimeSpan.FromMilliseconds(16);
+                    _dotTimer = new DispatcherTimer(interval, DispatcherPriority.Render, AnimateDots);
+                    _dotTimer.Start();
+                }
             }
         }
         else
@@ -64,6 +75,12 @@ internal sealed partial class ChatPaneView
             var row = MessageRow(item, () => send(item), () => chat.RemoveMessage(item));
             PendingRows.Children.Add(row);
         }
+    }
+
+    internal static double ThinkingPulse(long elapsed, int index)
+    {
+        var phase = Math.Max(0, elapsed - index * 150) % 1200;
+        return phase < 780 ? (1 - Math.Cos(phase * Math.Tau / 780)) / 2 : 0;
     }
 
     private bool Matches(List<PendingMessage> items)
@@ -128,11 +145,35 @@ internal sealed partial class ChatPaneView
         WaitingTitle.Text = UiText.Format("ThinkingFor", elapsed);
     }
 
+    private void AnimateDots(object? sender, EventArgs args)
+    {
+        if (!ThinkingDots.IsEffectivelyVisible)
+        {
+            return;
+        }
+
+        var elapsed = Environment.TickCount64 - _dotStart;
+        for (var i = 0; i < ThinkingDots.Children.Count; i++)
+        {
+            var dot = ThinkingDots.Children[i];
+            if (dot.RenderTransform is not TranslateTransform transform)
+            {
+                transform = new TranslateTransform();
+                dot.RenderTransform = transform;
+            }
+            var pulse = ThinkingPulse(elapsed, i);
+            dot.Opacity = 0.4 + 0.6 * pulse;
+            transform.Y = -2 * pulse;
+        }
+    }
+
     private void StopWaiting()
     {
         if (Waiting.IsVisible)
         {
             UiClock.Unsubscribe(Tick);
+            _dotTimer?.Stop();
+            _dotTimer = null;
             Waiting.IsVisible = false;
         }
     }
