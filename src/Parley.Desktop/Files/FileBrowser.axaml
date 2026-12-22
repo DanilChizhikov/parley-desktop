@@ -44,7 +44,8 @@
         <TextBlock x:Name="PreviewMessage" Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center"
                    Margin="14" TextWrapping="Wrap" TextAlignment="Center" />
         <edit:TextEditor x:Name="Editor" IsReadOnly="True" ShowLineNumbers="True" IsVisible="False"
-                         LineNumbersForeground="{DynamicResource ParleyFaintBrush}" HorizontalScrollBarVisibility="Auto"
+                         LineNumbersForeground="{DynamicResource ParleyFaintBrush}" LineNumbersMargin="6,0,8,0"
+                         HorizontalScrollBarVisibility="Auto"
                          Background="{DynamicResource ParleySurfaceBrush}" Foreground="{DynamicResource ParleyTextBrush}"
                          FontFamily="{StaticResource ParleyMono}" FontSize="{StaticResource ParleyTextBody}" />
       </Grid>

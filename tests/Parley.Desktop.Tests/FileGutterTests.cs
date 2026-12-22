@@ -15,6 +15,44 @@ namespace Parley.Desktop.Tests;
 public sealed class FileGutterTests
 {
     [TestMethod]
+    public async Task FileTextKeepsSpaceOnBothSidesOfTheLineSeparator()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        await DialogTests.RunAsync(async () =>
+        {
+            using var browser = new FileBrowser();
+            var editor = browser.FindControl<TextEditor>("Editor")!;
+            editor.IsVisible = true;
+            editor.Text = new string('W', 300);
+            var window = new Window { Content = browser, Width = 700, Height = 500 };
+            window.Show();
+            try
+            {
+                await Task.Yield();
+                window.UpdateLayout();
+                var view = editor.TextArea.TextView;
+                var margin = editor.TextArea.LeftMargins.OfType<LineNumberMargin>().Single();
+                var separator = editor.TextArea.LeftMargins.OfType<Avalonia.Controls.Shapes.Line>().Single();
+                var scroll = editor.GetVisualDescendants().OfType<ScrollViewer>().First();
+                for (var offset = 0; offset <= 210; offset += 210)
+                {
+                    scroll.Offset = new Vector(offset, 0);
+                    window.UpdateLayout();
+                    var separatorX = separator.TranslatePoint(default, margin)!.Value.X;
+                    var textX = view.TranslatePoint(default, separator)!.Value.X;
+                    Assert.AreEqual(6, separatorX - margin.Bounds.Width, 0.5);
+                    Assert.AreEqual(8, textX - separator.Bounds.Width, 0.5);
+                }
+            }
+            finally
+            {
+                window.Close();
+            }
+            return true;
+        }, timeout.Token);
+    }
+
+    [TestMethod]
     public async Task LineNumbersStayVisibleDuringHorizontalScroll()
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));

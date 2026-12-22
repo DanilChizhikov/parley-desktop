@@ -102,7 +102,7 @@ internal static class DiffView
         text.LineHeight = Typography.BodyLine;
         sign.LineHeight = Typography.BodyLine;
         var numbers = new Grid { ColumnDefinitions = new ColumnDefinitions("36,36,Auto"), Children = { oldNumber, newNumber, sign } };
-        var gutter = new Border { Child = numbers, RenderTransform = gutterOffset };
+        var gutter = new Border { Child = numbers, Padding = new Thickness(0, 0, 6, 0), RenderTransform = gutterOffset };
         gutter[!Border.BackgroundProperty] = new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("ParleyCodeSurfaceBrush");
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), Children = { text, gutter } };
         var row = new Border { Child = grid, Padding = new Thickness(0, 0, 12, 0) };
