@@ -1,5 +1,11 @@
 # Changelog
 
+### Unreleased
+
+- **Shift+Tab** cycles permissions even when focus is outside the message editor. On macOS, **Option+Backspace** deletes the previous word in message and file editors.
+- Chats preserve their scroll position when the layout changes, and the thinking indicator animates while a reply is pending.
+- Aligned the composer placeholder, caret and Worktree checkbox, and adjusted the space available to the provider picker.
+
 ## [0.8.0] - 2026-12-20
 
 ### Added
