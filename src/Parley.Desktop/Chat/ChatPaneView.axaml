@@ -144,7 +144,7 @@
           </Button>
           <ComboBox Grid.Column="3" x:Name="ModePicker" x:FieldModifier="internal" Classes="quiet composer-picker mode-picker" MaxWidth="116" />
           <CheckBox Grid.Column="4" x:Name="UseWorktree" x:FieldModifier="internal" IsVisible="False" VerticalAlignment="Center"
-                    VerticalContentAlignment="Center" Margin="4,0" MinHeight="28" FontSize="12" FontWeight="Medium" />
+                    VerticalContentAlignment="Center" Margin="4,0" MinHeight="24" FontSize="12" FontWeight="Medium" />
         </Grid>
         <StackPanel x:Name="ComposerCommands" Grid.Column="1" Orientation="Horizontal" Spacing="2"
                     HorizontalAlignment="Right" VerticalAlignment="Center">
