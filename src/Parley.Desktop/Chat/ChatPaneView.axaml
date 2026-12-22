@@ -141,14 +141,14 @@
                     VerticalContentAlignment="Center" Margin="4,0" MinHeight="28" FontSize="12" FontWeight="Medium" />
         </Grid>
         <StackPanel x:Name="ComposerCommands" Grid.Column="1" Orientation="Horizontal" Spacing="2"
-                    HorizontalAlignment="Right" VerticalAlignment="Bottom">
-        <Button x:Name="UsageStatusButton" x:FieldModifier="internal" Classes="quiet icon subtle" VerticalAlignment="Bottom">
+                    HorizontalAlignment="Right" VerticalAlignment="Center">
+        <Button x:Name="UsageStatusButton" x:FieldModifier="internal" Classes="quiet icon subtle" VerticalAlignment="Center">
           <Grid>
             <ui:LineIcon x:Name="UsageStatusIcon" x:FieldModifier="internal" Data="{x:Static ui:IconGeometry.Gauge}" />
             <ui:UsageLimitRing x:Name="UsageLimits" x:FieldModifier="internal" IsVisible="False" />
           </Grid>
         </Button>
-        <Button x:Name="ComposerOptionsButton" x:FieldModifier="internal" Classes="quiet icon subtle" VerticalAlignment="Bottom">
+        <Button x:Name="ComposerOptionsButton" x:FieldModifier="internal" Classes="quiet icon subtle" VerticalAlignment="Center">
           <ui:LineIcon Data="{x:Static ui:IconGeometry.More}" />
           <Button.Flyout>
             <MenuFlyout>

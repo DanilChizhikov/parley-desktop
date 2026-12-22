@@ -1,7 +1,9 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.VisualTree;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Parley.Desktop.Appearance;
 using Parley.Desktop.Chat;
 
 namespace Parley.Desktop.Tests;
@@ -10,6 +12,55 @@ namespace Parley.Desktop.Tests;
 [DoNotParallelize]
 public sealed class WorkspaceAlignmentTests
 {
+    [TestMethod]
+    public async Task PermissionPickerAndUsageRingStayCenteredOnHover()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        await DialogTests.RunAsync(async () =>
+        {
+            var directory = Directory.CreateTempSubdirectory("parley-mode-");
+            var window = new MainWindow(directory.FullName, preview: true) { StartScenario = PreviewScenario.Showcase, Width = 1550 };
+            window.Show();
+            try
+            {
+                var pane = window.FindControl<ChatPaneView>("ActiveChatPane")!;
+                var picker = pane.ModePicker;
+                while (!pane.UsageLimits.IsEffectivelyVisible || pane.CancelTurnButton.IsVisible)
+                {
+                    await Task.Delay(25, timeout.Token);
+                }
+                window.UpdateLayout();
+                var parts = picker.GetVisualDescendants();
+                var icon = parts.OfType<LineIcon>().Single(item => item.IsEffectivelyVisible);
+                var arrow = parts.OfType<PathIcon>().Single(item => item.IsEffectivelyVisible);
+                var label = parts.OfType<TextBlock>().Single(item => item.IsEffectivelyVisible);
+                void VerifyRow()
+                {
+                    VerifyAlignment(picker, icon);
+                    VerifyAlignment(picker, label);
+                    VerifyAlignment(picker, arrow);
+                    VerifyAlignment(picker, pane.UsageLimits);
+                    VerifyAlignment(picker, pane.ComposerOptionsButton);
+                    var left = icon.TranslatePoint(default, picker)!.Value.X;
+                    var right = arrow.TranslatePoint(default, picker)!.Value.X + arrow.Bounds.Width;
+                    Assert.AreEqual(left, picker.Bounds.Width - right, 0.5);
+                }
+
+                VerifyRow();
+                var point = picker.TranslatePoint(default, window)!.Value + new Vector(16, 12);
+                window.MouseMove(point);
+                window.UpdateLayout();
+                Assert.IsTrue(picker.IsPointerOver);
+                VerifyRow();
+                return true;
+            }
+            finally
+            {
+                window.Close();
+            }
+        }, timeout.Token);
+    }
+
     [TestMethod]
     public async Task TabsAndAutoMergeShareTheirRowCenters()
     {

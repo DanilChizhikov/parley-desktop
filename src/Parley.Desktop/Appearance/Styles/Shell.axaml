@@ -321,6 +321,12 @@
     <Setter Property="Height" Value="26" />
     <Setter Property="MinHeight" Value="26" />
   </Style>
+  <Style Selector="ComboBox.mode-picker:not(.compact-picker)">
+    <Setter Property="Padding" Value="7,0,0,0" />
+  </Style>
+  <Style Selector="ComboBox.mode-picker:not(.compact-picker) /template/ PathIcon#DropDownGlyph">
+    <Setter Property="Margin" Value="0,0,7,0" />
+  </Style>
   <Style Selector="ComboBox.mode-picker.plan">
     <Setter Property="Foreground" Value="{DynamicResource ParleyPlanBrush}" />
     <Setter Property="Background" Value="{DynamicResource ParleyPlanTintBrush}" />
