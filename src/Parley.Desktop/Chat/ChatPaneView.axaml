@@ -47,7 +47,11 @@
       <StackPanel MaxWidth="{StaticResource ParleyChatWidth}" Margin="24,18,24,24" x:Name="TranscriptBody" Spacing="16">
         <StackPanel x:Name="Messages" x:FieldModifier="internal" Spacing="16" />
         <StackPanel x:Name="Waiting" Orientation="Horizontal" Height="24" Spacing="7" IsVisible="False">
-          <TextBlock Classes="muted small shimmer" Text="• • •" VerticalAlignment="Center" />
+          <StackPanel x:Name="ThinkingDots" Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+            <Border Width="4" Height="4" CornerRadius="2" Background="{DynamicResource ParleyMutedBrush}" />
+            <Border Width="4" Height="4" CornerRadius="2" Background="{DynamicResource ParleyMutedBrush}" />
+            <Border Width="4" Height="4" CornerRadius="2" Background="{DynamicResource ParleyMutedBrush}" />
+          </StackPanel>
           <TextBlock x:Name="WaitingTitle" Classes="muted small shimmer" VerticalAlignment="Center" />
         </StackPanel>
       </StackPanel>
