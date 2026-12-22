@@ -1,5 +1,12 @@
 # Changelog
 
+### Unreleased
+
+- The Usage panel shows a clearer token breakdown for the current chat, context window usage, and reset times for provider limits when available.
+- **Add preset…** works both in an empty preset menu and when saved presets are already listed.
+- File line numbers stay visible during horizontal scrolling, with more space between the gutter and the text.
+- Adjusted the spacing around window controls and aligned the workspace tabs, auto-merge control, permission picker and usage ring.
+
 ## [0.8.0] - 2026-12-20
 
 ### Added
