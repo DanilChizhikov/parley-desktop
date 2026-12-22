@@ -12,6 +12,43 @@ namespace Parley.Desktop.Tests;
 public sealed class ComposerLayoutTests
 {
     [TestMethod]
+    public async Task PlaceholderAndFirstLineShareTheCaretCenter()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        await DialogTests.RunAsync(async () =>
+        {
+            var pane = new ChatPaneView();
+            var editor = pane.PromptInput;
+            editor.Watermark = "Message this project";
+            var window = new Window { Width = 900, Height = 600, Content = pane };
+            window.Show();
+            try
+            {
+                editor.Focus();
+                await Task.Yield();
+                window.UpdateLayout();
+                var view = editor.TextArea.TextView;
+                var watermark = editor.GetVisualDescendants().OfType<TextBlock>().Single(item => item.Name == "PART_Watermark");
+                var origin = watermark.TranslatePoint(default, view)!.Value;
+                var caret = editor.TextArea.Caret.CalculateCaretRectangle();
+                var center = origin.Y + watermark.TextLayout.Height / 2;
+                var baseline = origin.Y + watermark.TextLayout.Baseline;
+                Assert.AreEqual(caret.Center.Y, center, 0.5);
+                editor.Text = watermark.Text;
+                window.UpdateLayout();
+                var line = view.VisualLines[0].TextLines[0];
+                var top = (view.DefaultLineHeight - line.Height) / 2;
+                Assert.AreEqual(baseline, top + line.Baseline, 0.5);
+            }
+            finally
+            {
+                window.Close();
+            }
+            return true;
+        }, timeout.Token);
+    }
+
+    [TestMethod]
     public async Task CentersTheFirstLineAndFitsLongProviderNames()
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));

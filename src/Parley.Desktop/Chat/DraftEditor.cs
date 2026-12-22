@@ -1,3 +1,4 @@
+using Avalonia.Controls;
 using Avalonia.Input;
 using AvaloniaEdit;
 using Parley.Desktop.Appearance;
@@ -11,6 +12,13 @@ internal sealed class DraftEditor : TextEditor
     public DraftEditor()
     {
         EditorShortcuts.Bind(this);
+        TextArea.TemplateApplied += (_, args) =>
+        {
+            if (args.NameScope.Find<TextBlock>("PART_Watermark") is { } watermark)
+            {
+                watermark.LineHeight = TextArea.TextView.DefaultLineHeight;
+            }
+        };
     }
 
     public new bool Focus(NavigationMethod method = NavigationMethod.Unspecified, KeyModifiers keyModifiers = KeyModifiers.None) =>
