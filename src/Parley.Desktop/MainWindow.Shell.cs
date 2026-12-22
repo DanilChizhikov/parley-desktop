@@ -16,7 +16,7 @@ namespace Parley.Desktop;
 
 public sealed partial class MainWindow
 {
-    private const double MacTrafficLightWidth = 78;
+    private const double MacTitleInset = 82;
 
     private bool _sidebarCollapsed;
 
@@ -154,16 +154,15 @@ public sealed partial class MainWindow
 
     private void ConfigureChrome()
     {
+        ExtendClientAreaToDecorationsHint = true;
+        ExtendClientAreaTitleBarHeightHint = 38;
         if (OperatingSystem.IsMacOS())
         {
-            ExtendClientAreaToDecorationsHint = true;
-            ExtendClientAreaTitleBarHeightHint = 38;
-            TrafficLightPad.Width = MacTrafficLightWidth;
+            SidebarTitleBar.Padding = new Thickness(MacTitleInset, 0, 0, 0);
         }
         else
         {
-            ExtendClientAreaToDecorationsHint = true;
-            ExtendClientAreaTitleBarHeightHint = 38;
+            TitleActions.Margin = new Thickness(0, 0, 2, 0);
             WindowDecorations = WindowDecorations.BorderOnly;
             WindowCaptionButtons.IsVisible = true;
         }
