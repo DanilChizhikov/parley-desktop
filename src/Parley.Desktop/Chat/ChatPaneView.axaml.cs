@@ -11,6 +11,22 @@ namespace Parley.Desktop.Chat;
 
 internal sealed partial class ChatPaneView : UserControl
 {
+    internal static readonly FuncDataTemplate<BackendProfile> ProviderTemplate = new((profile, _) =>
+    {
+        if (profile is null)
+        {
+            return null;
+        }
+
+        var badge = new ProviderBadge(profile.Kind);
+        var name = Typography.Text(profile.DisplayName, "small provider-name");
+        name.VerticalAlignment = VerticalAlignment.Center;
+        name.TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis;
+        name.TextWrapping = Avalonia.Media.TextWrapping.NoWrap;
+        Grid.SetColumn(name, 1);
+        return new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 5, Children = { badge, name } };
+    });
+
     private static readonly FuncDataTemplate<BackendProfile> CompactProvider = new((profile, _) =>
         profile is null ? null : new ProviderBadge(profile.Kind));
     private static readonly FuncDataTemplate<PermissionMode> CompactMode = new((mode, _) =>
@@ -25,6 +41,15 @@ internal sealed partial class ChatPaneView : UserControl
         InitializeComponent();
         Position = new TranscriptPosition(TranscriptScroll);
         _ = new DraftColorizer(PromptInput);
+        PromptArea.PointerPressed += (_, args) =>
+        {
+            if (args.Source == PromptArea)
+            {
+                PromptInput.Focus();
+            }
+        };
+        ComposerCommands.SizeChanged += (_, _) => FitProvider();
+        UseWorktree.SizeChanged += (_, _) => FitProvider();
         LandingTitle.Text = UiText.Get("ChatLanding");
         RenderLandingTips();
         SizeChanged += (_, _) => FitInput();
@@ -96,8 +121,7 @@ internal sealed partial class ChatPaneView : UserControl
         AttachButton.Classes.Set("compact", tiny);
         ComposerOptionsButton.Classes.Set("compact", tiny);
         ForceStopButton.Classes.Set("compact", tiny);
-        ProviderPicker.SelectionBoxItemTemplate = width < 610 ? CompactProvider : null;
-        ProviderPicker.Classes.Set("compact-picker", width < 610);
+        ModelPicker.MaxWidth = tiny ? 28 : Math.Clamp(width - 420, 104, 230);
         ModePicker.SelectionBoxItemTemplate = compact ? CompactMode : null;
         ModePicker.Classes.Set("compact-picker", compact);
         ModelPicker.Padding = new Thickness(tiny ? 6 : 5, 0);
@@ -113,12 +137,22 @@ internal sealed partial class ChatPaneView : UserControl
         ComposerCommands.Spacing = tiny ? 0 : 2;
         ComposerPickers.ColumnSpacing = tiny ? 0 : 2;
         UsageStatusButton.IsVisible = width >= 510;
+        FitProvider();
         var provider = ProviderPicker.SelectedItem as BackendProfile;
         ToolTip.SetTip(ProviderPicker, provider?.DisplayName);
         if (ModePicker.SelectedItem is PermissionMode mode)
         {
             ToolTip.SetTip(ModePicker, UiText.Get("Mode" + mode));
         }
+    }
+
+    private void FitProvider()
+    {
+        var width = ComposerCard.Bounds.Width;
+        var remaining = width - ComposerCommands.Bounds.Width - UseWorktree.DesiredSize.Width;
+        var compact = width < 360 || width < 510 && remaining < 305;
+        ProviderPicker.SelectionBoxItemTemplate = compact ? CompactProvider : null;
+        ProviderPicker.Classes.Set("compact-picker", compact);
     }
 
     private void RenderLandingTips()
