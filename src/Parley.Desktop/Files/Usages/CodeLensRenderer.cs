@@ -19,6 +19,7 @@ internal sealed class CodeLensRenderer : VisualLineElementGenerator, IDisposable
     private readonly TextEditor _editor;
     private readonly TextView _view;
     private readonly Canvas _overlay;
+    private readonly CodeLensCaretClip _caretClip;
     private readonly Cursor _hand = new(StandardCursorType.Hand);
     private readonly Dictionary<int, List<UsageSymbol>> _rows = [];
     private readonly Dictionary<(int Line, int Symbol), Button> _buttons = [];
@@ -39,6 +40,7 @@ internal sealed class CodeLensRenderer : VisualLineElementGenerator, IDisposable
         _editor = editor;
         _view = editor.TextArea.TextView;
         _overlay = overlay;
+        _caretClip = new CodeLensCaretClip(_view);
         _view.VisualLinesChanged += OnLayoutChanged;
         _view.ScrollOffsetChanged += OnLayoutChanged;
         _view.SizeChanged += OnSizeChanged;
@@ -58,6 +60,7 @@ internal sealed class CodeLensRenderer : VisualLineElementGenerator, IDisposable
         _view.SizeChanged -= OnSizeChanged;
         _overlay.SizeChanged -= OnSizeChanged;
         _view.ElementGenerators.Remove(this);
+        _caretClip.Clear();
         ClearVisuals();
         _rows.Clear();
         _index = null;
@@ -75,6 +78,7 @@ internal sealed class CodeLensRenderer : VisualLineElementGenerator, IDisposable
         _path = path;
         _hover = null;
         _rows.Clear();
+        _caretClip.Clear();
         ClearVisuals();
         if (index is not null && path is not null && index.Document(path) is { } document)
         {
@@ -158,6 +162,7 @@ internal sealed class CodeLensRenderer : VisualLineElementGenerator, IDisposable
         if (!_view.VisualLinesValid || !_editor.IsVisible ||
             _view.TranslatePoint(default, _overlay) is not { } origin)
         {
+            _caretClip.Clear();
             ClearVisuals();
             return;
         }
@@ -222,6 +227,7 @@ internal sealed class CodeLensRenderer : VisualLineElementGenerator, IDisposable
         }
 
         RemoveHiddenButtons();
+        _caretClip.Refresh(_rows.ContainsKey);
         RefreshHover(origin);
     }
 
