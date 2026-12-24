@@ -2,8 +2,9 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:edit="clr-namespace:AvaloniaEdit;assembly=AvaloniaEdit"
              xmlns:ui="using:Parley.Desktop.Appearance"
+             xmlns:usage="using:Parley.Desktop.Files.Usages"
              x:Class="Parley.Desktop.Files.FileBrowser">
-  <Grid ColumnDefinitions="232,1,*" RowDefinitions="38,Auto,*">
+  <Grid ColumnDefinitions="232,1,*" RowDefinitions="38,Auto,*,Auto">
     <Border Grid.Column="2" Classes="strip-bar file-strip">
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
         <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4" VerticalAlignment="Center">
@@ -12,6 +13,8 @@
           <TextBlock Grid.Column="2" x:Name="FileDirty" Text="●" Classes="question caption" IsVisible="False" VerticalAlignment="Center" />
         </Grid>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+          <Button x:Name="FindUsagesButton" Classes="quiet compact" IsVisible="False" />
+          <Button x:Name="UsageBackButton" Classes="quiet icon compact subtle" IsVisible="False" Content="←" />
           <Button x:Name="SaveFileButton" Classes="primary compact" />
           <Button x:Name="OpenExternalButton" Classes="quiet icon compact subtle">
             <ui:LineIcon Data="{x:Static ui:IconGeometry.External}" />
@@ -34,10 +37,10 @@
         </WrapPanel>
       </WrapPanel>
     </Border>
-    <Border Grid.RowSpan="3" Padding="4,8,4,8" Background="{DynamicResource ParleySurface2Brush}" ClipToBounds="True">
+    <Border Grid.RowSpan="4" Padding="4,8,4,8" Background="{DynamicResource ParleySurface2Brush}" ClipToBounds="True">
       <TreeView x:Name="FileTree" />
     </Border>
-    <GridSplitter Grid.RowSpan="3" Grid.Column="1" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext"
+    <GridSplitter Grid.RowSpan="4" Grid.Column="1" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext"
                   Background="{DynamicResource ParleyBorderBrush}" />
     <Border Grid.Row="2" Grid.Column="2" ClipToBounds="True">
       <Grid Margin="{StaticResource ParleyGutter}">
@@ -48,7 +51,9 @@
                          HorizontalScrollBarVisibility="Auto"
                          Background="{DynamicResource ParleySurfaceBrush}" Foreground="{DynamicResource ParleyTextBrush}"
                          FontFamily="{StaticResource ParleyMono}" FontSize="{StaticResource ParleyTextBody}" />
+        <Canvas x:Name="CodeLensLayer" ClipToBounds="True" ZIndex="1" />
       </Grid>
     </Border>
+    <usage:UsageResultsPanel x:Name="UsageResults" Grid.Row="3" Grid.Column="2" />
   </Grid>
 </UserControl>
