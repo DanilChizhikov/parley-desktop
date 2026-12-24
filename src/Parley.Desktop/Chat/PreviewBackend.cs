@@ -142,6 +142,14 @@ internal sealed class PreviewBackend(BackendKind kind) : IAgentBackend
             new ToolCompleted("preview-agent-review", "The README is missing the build command.", false),
             new TextDelta("Both subagents finished. The README needs a build section."),
         ],
+        PreviewScenario.Images =>
+        [
+            new ToolStarted(new ToolCall("preview-image-read", "Read", """{"file_path":"AppIcon.png"}""")),
+            new ToolCompleted("preview-image-read", PreviewImageResult("AppIcon.png"), false),
+            new ToolStarted(new ToolCall("preview-screenshot", "Screenshot", "{}")),
+            new ToolCompleted("preview-screenshot", PreviewImageResult("TrayIcon.png"), false),
+            new TextDelta("Both images are available in the same turn gallery."),
+        ],
         PreviewScenario.ToolGallery =>
         [
             new ToolStarted(new ToolCall("preview-grep", "Grep", """{"pattern":"TODO","path":"src"}""")),
@@ -209,6 +217,23 @@ internal sealed class PreviewBackend(BackendKind kind) : IAgentBackend
             new ContextUsageReported(833, 8192),
         ],
     };
+
+    internal static byte[] PreviewImage(string name)
+    {
+        var uri = new Uri($"avares://Parley.Desktop/Assets/Brand/{name}");
+        using var input = Avalonia.Platform.AssetLoader.Open(uri);
+        using var bytes = new MemoryStream();
+        input.CopyTo(bytes);
+        return bytes.ToArray();
+    }
+
+    private static string PreviewImageResult(string name)
+    {
+        var bytes = PreviewImage(name);
+        var data = Convert.ToBase64String(bytes);
+        var item = new { type = "image", mimeType = "image/png", data };
+        return System.Text.Json.JsonSerializer.Serialize(new[] { item });
+    }
 
     private static async Task ReviewAsync(PreviewScenario scenario, IAgentSink sink, CancellationToken token)
     {

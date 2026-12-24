@@ -101,17 +101,16 @@
 
     <Grid x:Name="TitleBar" Grid.ColumnSpan="3" ColumnDefinitions="Auto,*,Auto,Auto">
       <Border x:Name="TitleBarDrag" Grid.ColumnSpan="4" Background="Transparent" />
-      <Border x:Name="SidebarTitleBar" Width="316" Background="Transparent">
-        <Grid ColumnDefinitions="Auto,Auto,*,Auto" Margin="14,0,6,0" ColumnSpacing="8">
-          <Border x:Name="TrafficLightPad" Width="0" />
-          <Border Grid.Column="1" x:Name="WorkspaceMark" Classes="app-mark">
+      <Border x:Name="SidebarTitleBar" Width="316" Background="Transparent" Padding="14,0,0,0">
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+          <Border x:Name="WorkspaceMark" Classes="app-mark">
             <ui:LineIcon Data="{x:Static ui:IconGeometry.ParleyMark}" Width="12" Height="12" />
           </Border>
-          <TextBlock Grid.Column="2" x:Name="WorkspaceHeading" Classes="label" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-          <Button Grid.Column="3" x:Name="CollapseSidebarButton" Classes="quiet icon compact subtle">
+          <TextBlock Grid.Column="1" x:Name="WorkspaceHeading" Classes="label" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+          <Button Grid.Column="2" x:Name="CollapseSidebarButton" Classes="quiet icon compact subtle">
             <ui:LineIcon Data="{x:Static ui:IconGeometry.PanelLeft}" />
           </Button>
-          <Button Grid.Column="3" x:Name="ExpandSidebarButton" Classes="quiet icon compact subtle" IsVisible="False">
+          <Button Grid.Column="2" x:Name="ExpandSidebarButton" Margin="0,0,6,0" Classes="quiet icon compact subtle" IsVisible="False">
             <ui:LineIcon Data="{x:Static ui:IconGeometry.PanelLeft}" />
           </Button>
         </Grid>
@@ -119,7 +118,7 @@
       <TextBlock Grid.Column="1" x:Name="PreferencesTitle" Classes="muted" IsVisible="False" VerticalAlignment="Center" />
       <Grid Grid.Column="1" ColumnDefinitions="*,Auto" HorizontalAlignment="Left">
         <ScrollViewer x:Name="SessionTabsScroll" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled"
-                      Margin="6,0,0,0" VerticalAlignment="Center">
+                      VerticalAlignment="Center">
           <StackPanel x:Name="SessionTabs" Spacing="4" Orientation="Horizontal" />
         </ScrollViewer>
         <StackPanel Grid.Column="1" x:Name="NewChatActions" Orientation="Horizontal" Spacing="0" Margin="4,0,0,0"

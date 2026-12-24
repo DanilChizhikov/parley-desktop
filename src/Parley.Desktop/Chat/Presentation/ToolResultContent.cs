@@ -5,11 +5,9 @@ namespace Parley.Desktop.Chat.Presentation;
 
 internal sealed record ToolResultContent(string Text, IReadOnlyList<(string MediaType, string Data)> Images)
 {
-    private const int MaximumImages = 6;
-
     internal static ToolResultContent Parse(string? result)
     {
-        if (string.IsNullOrEmpty(result) || !result.Contains("\"image\"", StringComparison.Ordinal))
+        if (string.IsNullOrEmpty(result) || !result.Contains("image", StringComparison.OrdinalIgnoreCase))
         {
             return new ToolResultContent(result ?? string.Empty, []);
         }
@@ -17,10 +15,7 @@ internal sealed record ToolResultContent(string Text, IReadOnlyList<(string Medi
         try
         {
             using var document = JsonDocument.Parse(result);
-            var root = document.RootElement;
-            var items = root.ValueKind == JsonValueKind.Array ? root
-                : root.ValueKind == JsonValueKind.Object && root.TryGetProperty("content", out var content) && content.ValueKind == JsonValueKind.Array
-                    ? content : default;
+            var items = Items(document.RootElement);
             if (items.ValueKind != JsonValueKind.Array)
             {
                 return new ToolResultContent(result, []);
@@ -30,16 +25,15 @@ internal sealed record ToolResultContent(string Text, IReadOnlyList<(string Medi
             var images = new List<(string, string)>();
             foreach (var item in items.EnumerateArray())
             {
-                if (item.ValueKind != JsonValueKind.Object || !item.TryGetProperty("type", out var type))
+                var type = ReadText(item, "type");
+                if (type is "text" or "inputText" or "input_text" or "output_text")
                 {
-                    continue;
+                    if (ReadText(item, "text") is { } part)
+                    {
+                        text.Append(text.Length > 0 ? "\n" : string.Empty).Append(part);
+                    }
                 }
-
-                if (type.GetString() == "text" && item.TryGetProperty("text", out var value) && value.GetString() is { } part)
-                {
-                    text.Append(text.Length > 0 ? "\n" : string.Empty).Append(part);
-                }
-                else if (type.GetString() == "image" && images.Count < MaximumImages && Image(item) is { } image)
+                else if (type is "image" or "inputImage" or "input_image" or "image_url" && Image(item) is { } image)
                 {
                     images.Add(image);
                 }
@@ -53,19 +47,58 @@ internal sealed record ToolResultContent(string Text, IReadOnlyList<(string Medi
         }
     }
 
-    private static (string, string)? Image(JsonElement item)
+    private static JsonElement Items(JsonElement root)
     {
-        if (item.TryGetProperty("source", out var source) && source.ValueKind == JsonValueKind.Object &&
-            source.TryGetProperty("data", out var data) && data.GetString() is { Length: > 0 } encoded)
+        if (root.ValueKind == JsonValueKind.Array)
         {
-            var media = source.TryGetProperty("media_type", out var type) ? type.GetString() ?? "image/png" : "image/png";
-            return (media, encoded);
+            return root;
         }
 
-        if (item.TryGetProperty("data", out var inline) && inline.GetString() is { Length: > 0 } raw)
+        if (root.ValueKind == JsonValueKind.Object)
         {
-            var media = item.TryGetProperty("mimeType", out var mime) ? mime.GetString() ?? "image/png" : "image/png";
-            return (media, raw);
+            if (root.TryGetProperty("content", out var content) && content.ValueKind == JsonValueKind.Array)
+            {
+                return content;
+            }
+
+            if (root.TryGetProperty("contentItems", out var items) && items.ValueKind == JsonValueKind.Array)
+            {
+                return items;
+            }
+        }
+
+        return default;
+    }
+
+    private static string? ReadText(JsonElement item, string name) => item.ValueKind == JsonValueKind.Object &&
+        item.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+
+    private static (string, string)? Image(JsonElement item)
+    {
+        if (item.TryGetProperty("source", out var source) && ReadText(source, "data") is { Length: > 0 } encoded)
+        {
+            return (ReadText(source, "media_type") ?? "image/png", encoded);
+        }
+
+        if (ReadText(item, "data") is { Length: > 0 } raw)
+        {
+            return (ReadText(item, "mimeType") ?? ReadText(item, "media_type") ?? "image/png", raw);
+        }
+
+        var url = ReadText(item, "imageUrl") ?? ReadText(item, "image_url");
+        if (url is null && item.TryGetProperty("image_url", out var nested))
+        {
+            url = ReadText(nested, "url");
+        }
+
+        if (url is not null && url.StartsWith("data:image/", StringComparison.Ordinal))
+        {
+            var marker = url.IndexOf(";base64,", StringComparison.Ordinal);
+            if (marker > 5)
+            {
+                var media = url[5..marker];
+                return (media, url[(marker + 8)..]);
+            }
         }
 
         return null;

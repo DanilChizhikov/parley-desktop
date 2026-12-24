@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Parley.Core;
 using Parley.Core.Claude;
 using Parley.Core.Mcp;
@@ -25,6 +26,11 @@ internal sealed class ProjectChat : IAsyncDisposable
     };
 
     private readonly ChatPersistence _persistence;
+    private readonly Lazy<ChatImageStore> _legacyImages = new(() =>
+    {
+        var directory = Directory.CreateTempSubdirectory("parley-image-history-");
+        return new ChatImageStore(directory.FullName);
+    });
     private readonly Func<BackendProfile, IAgentBackend> _backend;
     private readonly List<PendingApproval> _approvals = [];
     private readonly ProjectConfigurations _configurations;
@@ -33,6 +39,7 @@ internal sealed class ProjectChat : IAsyncDisposable
     internal DateTimeOffset StartedAt { get; private set; }
     private TurnInput? _input;
     private PendingMessage? _sending;
+    private IReadOnlyList<AttachmentPreview> _sendingAttachments = [];
     private bool _receivedOutput;
     private readonly System.Collections.Concurrent.ConcurrentQueue<ChatDelegation> _delegation = new();
     private SessionAccess? _access;
@@ -214,7 +221,7 @@ internal sealed class ProjectChat : IAsyncDisposable
             var id = Session.PreviousRuntimes[_loadedRuntimes];
             await foreach (var entry in _persistence.ReadArchiveAsync(id, token))
             {
-                Transcript.Restore(entry);
+                await RestoreHistoryEntryAsync(entry, _persistence.Images(id), token);
             }
 
             Transcript.BeginRuntime();
@@ -231,7 +238,7 @@ internal sealed class ProjectChat : IAsyncDisposable
         var count = 0;
         await foreach (var entry in entries)
         {
-            Transcript.Restore(entry);
+            await RestoreHistoryEntryAsync(entry, _persistence.Images(Access.Metadata.Id), token);
             if (++count == 128)
             {
                 Changed?.Invoke(this);
@@ -247,6 +254,25 @@ internal sealed class ProjectChat : IAsyncDisposable
         }
 
         Changed?.Invoke(this);
+    }
+
+    private async Task RestoreHistoryEntryAsync(SessionHistoryEntry entry, ChatImageStore store, CancellationToken token)
+    {
+        var record = entry.Record;
+        ToolImagePresentation? tool = null;
+        IReadOnlyList<AttachmentPreview>? attachments = null;
+        var preparation = new ChatImagePreparation(store, () => _legacyImages.Value);
+        if (record is { Kind: "tool_completed", CallId: { } callId } && Transcript.ToolDetails(record.TurnId, callId) is { } details)
+        {
+            var completed = new ToolCompleted(callId, record.Result ?? string.Empty, record.IsError == true);
+            tool = await preparation.PrepareToolAsync(details, completed, (null, token));
+        }
+        else if (record is { Kind: "notice", Code: "desktop_attachments" or "desktop_captured_image" or "desktop_tool_images" })
+        {
+            attachments = await preparation.RestoreAsync(record, token);
+        }
+
+        Transcript.Restore(entry, tool, attachments);
     }
 
     internal void SetSelection(BackendProfile profile, PermissionMode mode)
@@ -515,6 +541,14 @@ internal sealed class ProjectChat : IAsyncDisposable
                 message.Failed = true;
                 return;
             }
+            var preparation = new ChatImagePreparation(_persistence.Images(Access.Metadata.Id));
+            _sendingAttachments = await preparation.PrepareUserAsync(submission.Attachments, _runToken);
+            if (input != _input || turn != _turnCancellation || Approval != null || _disposing)
+            {
+                message.Failed = true;
+                return;
+            }
+
             var prompt = ChatContext.Compose(submission, null);
             var images = submission.Attachments.Select(file => file.Image).OfType<TurnImage>().ToArray();
             var wasUndelivered = message.CanRestoreDraft && !message.Unconfirmed;
@@ -543,6 +577,7 @@ internal sealed class ProjectChat : IAsyncDisposable
         finally
         {
             _sending = null;
+            _sendingAttachments = [];
             message.Sending = false;
             if (!_disposing && message.Failed && message.CanRestoreDraft && !message.Unconfirmed && RestoreDraft is { } restore &&
                 Outbox.Items.Remove(message))
@@ -590,6 +625,16 @@ internal sealed class ProjectChat : IAsyncDisposable
             if (_previewOwner is { } owner)
             {
                 await owner.DisposeAsync();
+            }
+            if (_legacyImages.IsValueCreated)
+            {
+                try
+                {
+                    Directory.Delete(_legacyImages.Value.DirectoryPath, recursive: true);
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                {
+                }
             }
         }
     }
@@ -982,7 +1027,8 @@ internal sealed class ProjectChat : IAsyncDisposable
             ToolPolicy = policy, Execution = execution, Images = images, Continuation = submission.Continuation, Input = _input = new TurnInput()
         };
         _displayPrompt = submission.Continuation ? null : submission.PresentationPrompt ?? submission.Prompt;
-        _displayAttachments = submission.Attachments.Select(file => new AttachmentPreview(file.Name, file.Thumbnail)).ToArray();
+        var preparation = new ChatImagePreparation(_persistence.Images(Access.Metadata.Id));
+        _displayAttachments = await preparation.PrepareUserAsync(submission.Attachments, token);
         Transcript.ModelLabel = Session.Profile.Model ?? Session.Profile.DisplayName;
         Transcript.Usage.FreeOfCharge = Session.Profile.Kind == BackendKind.OpenAi &&
             BackendProfile.ParseEndpoint(Session.Profile.Endpoint) is { IsLoopback: true };
@@ -993,7 +1039,7 @@ internal sealed class ProjectChat : IAsyncDisposable
         }
 
         await Access.EnsureWritableAsync(token);
-        var presentation = Transcript.Presentation(finished.TurnId);
+        var presentation = Transcript.Presentation(finished.TurnId, includeImages: false);
         var binding = Access.CreateBinding();
         for (var index = 0; index < presentation.Count; index++)
         {
@@ -1224,6 +1270,46 @@ internal sealed class ProjectChat : IAsyncDisposable
 
     private async ValueTask PublishAsync(SessionEvent message)
     {
+        ToolImagePresentation? prepared = null;
+        IReadOnlyList<AttachmentPreview>? sentFiles = null;
+        if (message is BackendEventReceived { Event: ToolCompleted completed })
+        {
+            var details = await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => Transcript.ToolDetails(message.TurnId, completed.CallId));
+            if (details is { } tool)
+            {
+                var preparation = new ChatImagePreparation(_persistence.Images(Access.Metadata.Id));
+                prepared = await preparation.PrepareToolAsync(tool, completed, (WorkingDirectory, _runToken));
+                if (prepared.Images.Count > 0)
+                {
+                    var payload = JsonSerializer.Serialize(prepared.Images);
+                    var record = new SessionRecord("notice", message.TurnId) { Code = "desktop_tool_images", CallId = completed.CallId, Text = payload };
+                    await PersistImageRecordAsync(record);
+                }
+            }
+        }
+        else if (message is TurnStarted { IsContinuation: false })
+        {
+            var files = await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => _displayAttachments);
+            if (files.Count > 0)
+            {
+                var payload = JsonSerializer.Serialize(files);
+                var record = new SessionRecord("notice", message.TurnId) { Code = "desktop_attachments", Text = payload };
+                await PersistImageRecordAsync(record);
+            }
+        }
+        else if (message is BackendEventReceived { Event: BackendNotice { Code: TurnInput.Notice } })
+        {
+            var state = await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => (Files: _sending is null ? [] : _sendingAttachments, Index: Transcript.AdditionalInputCount));
+            sentFiles = state.Files;
+            if (sentFiles.Count > 0)
+            {
+                var payload = JsonSerializer.Serialize(sentFiles);
+                var index = state.Index.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                var record = new SessionRecord("notice", message.TurnId) { Code = "desktop_attachments", CallId = index, Text = payload };
+                await PersistImageRecordAsync(record);
+            }
+        }
+
         await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
         {
             if (message is ApprovalRequested or BackendEventReceived { Event: TextDelta or ToolStarted or ReasoningDelta } or
@@ -1257,17 +1343,22 @@ internal sealed class ProjectChat : IAsyncDisposable
                 _displayAttachments = [];
             }
 
-            if (message is BackendEventReceived { Event: BackendNotice { Code: TurnInput.Notice } sent } && _sending != null)
+            if (message is BackendEventReceived { Event: BackendNotice { Code: TurnInput.Notice } sent } && sentFiles is not null)
             {
-                var files = _sending.Submission.Attachments.Select(file => new AttachmentPreview(file.Name, file.Thumbnail)).ToArray();
-                Transcript.AddInput(sent.Message, files);
+                Transcript.AddInput(sent.Message, sentFiles);
             }
             else
             {
-                Transcript.Publish(message);
+                Transcript.Publish(message, prepared);
             }
             Changed?.Invoke(this);
         });
+    }
+
+    private async ValueTask PersistImageRecordAsync(SessionRecord record)
+    {
+        var binding = Access.CreateBinding();
+        await binding.Store.AppendAsync(binding.Metadata.Id, record, CancellationToken.None);
     }
 
     private async ValueTask UpdateApprovalAsync(PendingApproval approval, bool added)

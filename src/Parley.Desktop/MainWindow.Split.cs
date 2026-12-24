@@ -13,7 +13,7 @@ namespace Parley.Desktop;
 
 public sealed partial class MainWindow
 {
-    private readonly Dictionary<Guid, Vector> _paneOffsets = [];
+    private readonly Dictionary<Guid, Vector?> _paneOffsets = [];
     private readonly StatusGlyph _activePaneStatus = new();
     private readonly ProviderBadge _activePaneProvider = new(BackendKind.None, small: true);
     private readonly TextBlock _activePaneTitle = Typography.Text(null, "label");
@@ -92,7 +92,7 @@ public sealed partial class MainWindow
     {
         if (previous is { } old)
         {
-            _paneOffsets[old] = TranscriptScroll.Offset;
+            _paneOffsets[old] = ActiveChatPane.Position.SavedOffset;
         }
         if (IsSplit && _leftPane != next && _rightPane != next)
         {

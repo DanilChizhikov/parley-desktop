@@ -12,7 +12,7 @@
         <TextBlock Grid.Column="2" x:Name="WorktreePath" x:FieldModifier="internal" Classes="path" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
         <StackPanel Grid.Column="3" x:Name="AutoMergeOptions" x:FieldModifier="internal" Orientation="Horizontal" Spacing="4">
           <TextBlock x:Name="AutoMergeLabel" x:FieldModifier="internal" Classes="caption" VerticalAlignment="Center" />
-          <ComboBox x:Name="AutoMergePicker" x:FieldModifier="internal" MinWidth="120" Classes="quiet composer-picker" />
+          <ComboBox x:Name="AutoMergePicker" x:FieldModifier="internal" MinWidth="120" Classes="quiet composer-picker" VerticalAlignment="Center" />
         </StackPanel>
         <StackPanel Grid.Column="4" x:Name="WorktreeActions" x:FieldModifier="internal" Orientation="Horizontal" Spacing="0">
           <Button x:Name="ReviewWorktreeButton" x:FieldModifier="internal" Classes="quiet icon compact subtle">
@@ -47,7 +47,11 @@
       <StackPanel MaxWidth="{StaticResource ParleyChatWidth}" Margin="24,18,24,24" x:Name="TranscriptBody" Spacing="16">
         <StackPanel x:Name="Messages" x:FieldModifier="internal" Spacing="16" />
         <StackPanel x:Name="Waiting" Orientation="Horizontal" Height="24" Spacing="7" IsVisible="False">
-          <TextBlock Classes="muted small shimmer" Text="• • •" VerticalAlignment="Center" />
+          <StackPanel x:Name="ThinkingDots" Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+            <Border Width="4" Height="4" CornerRadius="2" Background="{DynamicResource ParleyMutedBrush}" />
+            <Border Width="4" Height="4" CornerRadius="2" Background="{DynamicResource ParleyMutedBrush}" />
+            <Border Width="4" Height="4" CornerRadius="2" Background="{DynamicResource ParleyMutedBrush}" />
+          </StackPanel>
           <TextBlock x:Name="WaitingTitle" Classes="muted small shimmer" VerticalAlignment="Center" />
         </StackPanel>
       </StackPanel>
@@ -87,9 +91,9 @@
   </Border>
   <Border Grid.Row="4" x:Name="ComposerCard" x:FieldModifier="internal" Classes="composer" MaxWidth="{StaticResource ParleyChatWidth}"
           Margin="24,0,24,14" Padding="8">
-    <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="6">
-      <WrapPanel x:Name="AttachmentList" x:FieldModifier="internal" ItemSpacing="6" LineSpacing="6" IsVisible="False" Margin="4,2,4,0" />
-      <Border Grid.Row="1" x:Name="PreparedContextBar" x:FieldModifier="internal" Classes="callout info" Padding="10,4,4,4" IsVisible="False">
+    <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto">
+      <WrapPanel x:Name="AttachmentList" x:FieldModifier="internal" ItemSpacing="6" LineSpacing="6" IsVisible="False" Margin="4,2,4,6" />
+      <Border Grid.Row="1" x:Name="PreparedContextBar" x:FieldModifier="internal" Classes="callout info" Padding="10,4,4,4" Margin="0,0,0,6" IsVisible="False">
         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
           <ui:LineIcon Data="{x:Static ui:IconGeometry.Layers}" Classes="info" Width="14" Height="14" />
           <TextBlock Grid.Column="1" x:Name="PreparedContextLabel" x:FieldModifier="internal" Classes="small" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
@@ -99,16 +103,18 @@
         </Grid>
       </Border>
       <Grid Grid.Row="3" x:Name="WorktreePreview" x:FieldModifier="internal" ColumnDefinitions="Auto,*" ColumnSpacing="6"
-            Margin="6,2,6,0" IsVisible="False">
+            Margin="6,2,6,6" IsVisible="False">
         <ui:LineIcon Data="{x:Static ui:IconGeometry.GitBranch}" Classes="muted" Width="14" Height="14" />
         <TextBlock x:Name="WorktreeSource" x:FieldModifier="internal" Grid.Column="1" Classes="muted small"
                    VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
       </Grid>
-      <chat:DraftEditor x:Name="PromptInput" x:FieldModifier="internal" WordWrap="True" Grid.Row="4"
-                       MinHeight="44" MaxHeight="220" Padding="6,4" FontSize="13.5" FontFamily="{DynamicResource ParleySans}"
-                       Background="Transparent" Foreground="{DynamicResource ParleyTextBrush}" BorderThickness="0"
-                       HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" />
-      <Grid x:Name="ManualModelPanel" x:FieldModifier="internal" Grid.Row="2" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="2" IsVisible="False">
+      <Grid Grid.Row="4" x:Name="PromptArea" MinHeight="44" Background="Transparent">
+        <chat:DraftEditor x:Name="PromptInput" x:FieldModifier="internal" WordWrap="True" VerticalAlignment="Center"
+                          MaxHeight="220" Padding="6,4" FontSize="13.5" FontFamily="{DynamicResource ParleySans}"
+                          Background="Transparent" Foreground="{DynamicResource ParleyTextBrush}" BorderThickness="0"
+                          HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" />
+      </Grid>
+      <Grid x:Name="ManualModelPanel" x:FieldModifier="internal" Grid.Row="2" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="2" Margin="0,0,0,6" IsVisible="False">
         <TextBox x:Name="ManualModelInput" x:FieldModifier="internal" Classes="compact" />
         <Button Grid.Column="1" x:Name="SaveManualModelButton" x:FieldModifier="internal" Classes="quiet icon">
           <ui:LineIcon Data="{x:Static ui:IconGeometry.Check}" />
@@ -117,12 +123,12 @@
           <ui:LineIcon Data="{x:Static ui:IconGeometry.Close}" />
         </Button>
       </Grid>
-      <Grid Grid.Row="5" ColumnDefinitions="*,Auto" ColumnSpacing="2">
-        <Grid x:Name="ComposerPickers" ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="2" VerticalAlignment="Center">
+      <Grid Grid.Row="5" ColumnDefinitions="*,Auto" ColumnSpacing="2" Margin="0,6,0,0">
+        <Grid x:Name="ComposerPickers" ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="2" VerticalAlignment="Center" HorizontalAlignment="Left">
           <Button x:Name="AttachButton" x:FieldModifier="internal" Classes="quiet icon subtle">
             <ui:LineIcon Data="{x:Static ui:IconGeometry.Attach}" />
           </Button>
-          <ComboBox Grid.Column="1" x:Name="ProviderPicker" x:FieldModifier="internal" Classes="quiet composer-picker" MaxWidth="120" />
+          <ComboBox Grid.Column="1" x:Name="ProviderPicker" x:FieldModifier="internal" Classes="quiet composer-picker" MinWidth="0" />
           <Button Grid.Column="2" x:Name="ModelPicker" x:FieldModifier="internal" Classes="quiet subtle" HorizontalAlignment="Left"
                   MaxWidth="230" Padding="5,0" Height="28" MinHeight="28" MinWidth="0">
             <Grid x:Name="ModelContent" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="5">
@@ -138,17 +144,17 @@
           </Button>
           <ComboBox Grid.Column="3" x:Name="ModePicker" x:FieldModifier="internal" Classes="quiet composer-picker mode-picker" MaxWidth="116" />
           <CheckBox Grid.Column="4" x:Name="UseWorktree" x:FieldModifier="internal" IsVisible="False" VerticalAlignment="Center"
-                    VerticalContentAlignment="Center" Margin="4,0" MinHeight="28" FontSize="12" FontWeight="Medium" />
+                    VerticalContentAlignment="Center" Margin="4,0" MinHeight="24" FontSize="12" FontWeight="Medium" />
         </Grid>
         <StackPanel x:Name="ComposerCommands" Grid.Column="1" Orientation="Horizontal" Spacing="2"
-                    HorizontalAlignment="Right" VerticalAlignment="Bottom">
-        <Button x:Name="UsageStatusButton" x:FieldModifier="internal" Classes="quiet icon subtle" VerticalAlignment="Bottom">
+                    HorizontalAlignment="Right" VerticalAlignment="Center">
+        <Button x:Name="UsageStatusButton" x:FieldModifier="internal" Classes="quiet icon subtle" VerticalAlignment="Center">
           <Grid>
             <ui:LineIcon x:Name="UsageStatusIcon" x:FieldModifier="internal" Data="{x:Static ui:IconGeometry.Gauge}" />
             <ui:UsageLimitRing x:Name="UsageLimits" x:FieldModifier="internal" IsVisible="False" />
           </Grid>
         </Button>
-        <Button x:Name="ComposerOptionsButton" x:FieldModifier="internal" Classes="quiet icon subtle" VerticalAlignment="Bottom">
+        <Button x:Name="ComposerOptionsButton" x:FieldModifier="internal" Classes="quiet icon subtle" VerticalAlignment="Center">
           <ui:LineIcon Data="{x:Static ui:IconGeometry.More}" />
           <Button.Flyout>
             <MenuFlyout>
@@ -158,16 +164,16 @@
             </MenuFlyout>
           </Button.Flyout>
         </Button>
-        <Button x:Name="CancelTurnButton" x:FieldModifier="internal" Classes="quiet compact subtle" VerticalAlignment="Bottom">
+        <Button x:Name="CancelTurnButton" x:FieldModifier="internal" Classes="quiet compact subtle" VerticalAlignment="Center">
           <StackPanel Orientation="Horizontal" Spacing="4">
             <ui:LineIcon Data="{x:Static ui:IconGeometry.Stop}" Width="12" Height="12" />
-            <TextBlock x:Name="CancelTurnLabel" x:FieldModifier="internal" Classes="small" />
+            <TextBlock x:Name="CancelTurnLabel" x:FieldModifier="internal" Classes="small" VerticalAlignment="Center" />
           </StackPanel>
         </Button>
-        <Button x:Name="ForceStopButton" x:FieldModifier="internal" Classes="quiet icon danger" VerticalAlignment="Bottom">
+        <Button x:Name="ForceStopButton" x:FieldModifier="internal" Classes="quiet icon danger" VerticalAlignment="Center">
           <ui:LineIcon Data="{x:Static ui:IconGeometry.ForceStop}" Classes="danger" Width="16" Height="16" />
         </Button>
-        <Button x:Name="SendButton" x:FieldModifier="internal" Classes="primary icon round" VerticalAlignment="Bottom" Margin="4,0,0,0">
+        <Button x:Name="SendButton" x:FieldModifier="internal" Classes="primary icon round" VerticalAlignment="Center" Margin="4,0,0,0">
           <ui:LineIcon x:Name="SendIcon" x:FieldModifier="internal" Data="{x:Static ui:IconGeometry.Send}" StrokeWidth="2.25" />
         </Button>
         </StackPanel>

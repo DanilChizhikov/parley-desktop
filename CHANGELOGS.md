@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.9.0] - 2026-12-24
+
+### Added
+
+- Find C# symbol usages in Files with clickable Code Vision counts, Command/Ctrl-click navigation, and grouped worktree search results.
+- Images attached to chat messages and returned by agent tools appear as clickable previews. Images from multiple tool calls in one turn share a gallery with individual Fit and 100% viewing.
+
+### Changed
+
+- The Usage panel shows a clearer token breakdown for the current chat, context window usage, and reset times for provider limits when available.
+- **Shift+Tab** cycles permissions even when focus is outside the message editor. On macOS, **Option+Backspace** deletes the previous word in message and file editors.
+- Updated the README with current features, installation guidance and application screenshots. Regenerate the screenshots with `./scripts/capture-readme.sh`.
+
+### Fixed
+
+- Chats preserve their scroll position when the layout changes, and the thinking indicator animates while a reply is pending.
+- Aligned the composer placeholder, caret and Worktree checkbox, and adjusted the space available to the provider picker.
+- **Add preset…** works both in an empty preset menu and when saved presets are already listed.
+- File line numbers stay visible during horizontal scrolling, with more space between the gutter and the text.
+- Adjusted the spacing around window controls and aligned the workspace tabs, auto-merge control, permission picker and usage ring.
+
 ## [0.8.0] - 2026-12-20
 
 ### Added

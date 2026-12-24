@@ -14,6 +14,7 @@ internal sealed class ChatMessageView : Border
         Control block = line switch
         {
             { Tool: not null } => new ToolCard(line, context),
+            { Label: "SpeakerImages" } => new ImageGalleryBlock(line),
             { Label: "SpeakerThinking" } => new ThinkingBlock(line),
             { Label: "SpeakerNotice" or "SpeakerError" } => new NoticeBlock(line, context),
             _ => new MessageBlock(line, context),

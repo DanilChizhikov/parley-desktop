@@ -111,6 +111,14 @@
   <Style Selector=":is(StackPanel).message:pointerover StackPanel.message-actions">
     <Setter Property="Opacity" Value="1" />
   </Style>
+  <Style Selector="Button.chat-image-card">
+    <Setter Property="Background" Value="{DynamicResource ParleySurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ParleyBorderBrush}" />
+    <Setter Property="CornerRadius" Value="8" />
+  </Style>
+  <Style Selector="ScrollViewer.image-viewer-stage">
+    <Setter Property="Background" Value="{DynamicResource ParleySubtleBrush}" />
+  </Style>
   <Style Selector="Border.attachment-card">
     <Setter Property="Background" Value="{DynamicResource ParleySubtleBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource ParleyBorderBrush}" />
@@ -237,8 +245,9 @@
     <Setter Property="Background" Value="{DynamicResource ParleySubtleBrush}" />
   </Style>
   <Style Selector="Border.stat">
-    <Setter Property="Background" Value="{DynamicResource ParleySubtleBrush}" />
-    <Setter Property="CornerRadius" Value="{StaticResource ParleyRadius}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ParleyBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="9" />
   </Style>
   <Style Selector="ToggleSwitch.compact">
     <Setter Property="Margin" Value="0,-2,-6,0" />

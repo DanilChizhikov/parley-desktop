@@ -12,6 +12,7 @@ using Parley.Core.Mcp;
 using Parley.Desktop.Appearance;
 using Parley.Desktop.Chat;
 using Parley.Desktop.Chat.Panels;
+using Parley.Desktop.Chat.Usage;
 using Parley.Desktop.Chat.Presentation;
 using Avalonia;
 using Avalonia.Controls.Primitives;
@@ -237,6 +238,7 @@ public sealed partial class MainWindow
         DetailsActions.Children.Clear();
         var controls = ChatDetailsContent.Children;
         controls.Clear();
+        ChatDetailsContent.Spacing = section == ChatDetailsSection.Usage ? 12 : 8;
         switch (section)
         {
             case ChatDetailsSection.Todos:
@@ -618,7 +620,7 @@ public sealed partial class MainWindow
             return;
         }
 
-        var stats = new Avalonia.Controls.Primitives.UniformGrid { Columns = 2, Margin = new Thickness(-2) };
+        var stats = new UniformGrid { Columns = 2, Margin = new Thickness(-3) };
         (string Label, long Value)[] values =
         [
             ("InputTokens", usage.Input), ("OutputTokens", usage.Output), ("CacheReadTokens", usage.CacheRead),
@@ -627,7 +629,7 @@ public sealed partial class MainWindow
         for (var index = 0; index < values.Length; index++)
         {
             var stat = DetailParts.Stat(UiText.Get(values[index].Label), Shell.StatusBarFormatter.Tokens(values[index].Value));
-            stat.Margin = new Thickness(2);
+            stat.Margin = new Thickness(3);
             ToolTip.SetTip(stat, values[index].Value.ToString("N0", CultureInfo.CurrentCulture));
             stats.Children.Add(stat);
         }
@@ -636,68 +638,90 @@ public sealed partial class MainWindow
         if (usage.Cost is { } cost)
         {
             var label = UiText.Get(cost.Estimated ? "CostEstimated" : "CostReported");
-            controls.Add(KeyValue(label, Parley.Desktop.Chat.Usage.CostText.Format(cost.Amount, cost.Estimated)));
+            var amount = CostText.Format(cost.Amount, cost.Estimated);
+            var card = DetailParts.Stat(label, amount, inline: true);
+            controls.Add(card);
         }
 
         if (usage.Context is { WindowTokens: > 0 } window)
         {
             var used = 100d * Math.Clamp(window.UsedTokens, 0, window.WindowTokens) / window.WindowTokens;
-            var detail = $"{window.UsedTokens:N0} / {window.WindowTokens:N0}";
-            controls.Add(DetailParts.Meter(UiText.Get("ContextStatus"), (used, detail)));
+            var format = UiText.Get("UsageContext");
+            var consumed = StatusBarFormatter.Tokens(window.UsedTokens);
+            var capacity = StatusBarFormatter.Tokens(window.WindowTokens);
+            var detail = string.Format(CultureInfo.CurrentCulture, format, used, consumed, capacity);
+            var title = UiText.Get("ContextStatus");
+            var brush = used > 80 ? "ParleyWorkingBrush" : "ParleyTextBrush";
+            var meter = DetailParts.Meter(title, (used, detail), brush);
+            controls.Add(meter);
         }
 
-        if (usage.Limits is { Unavailable: false } limits)
+        if (usage.Limits is { Unavailable: false } limits && (limits.Session != null || limits.Weekly != null))
         {
-            controls.Add(SectionHeader(UiText.Get("PlanLimits")));
+            var provider = ChatProfile(chat).DisplayName;
+            var title = $"{UiText.Get("PlanLimits")} · {provider}";
+            var heading = UsageHeading(title);
+            controls.Add(heading);
             var now = DateTimeOffset.Now;
-            if (limits.Session is { } session)
-            {
-                controls.Add(DetailParts.Meter(UiText.Get("SessionLimit"), (LimitRemaining(session, now), LimitDescription("SessionLimit", session, now))));
-            }
-
-            if (limits.Weekly is { } weekly)
-            {
-                controls.Add(DetailParts.Meter(UiText.Get("WeeklyLimit"), (LimitRemaining(weekly, now), LimitDescription("WeeklyLimit", weekly, now))));
-            }
+            AddLimit("SessionLimit", limits.Session, now);
+            AddLimit("WeeklyLimit", limits.Weekly, now);
         }
 
-        var models = usage.ByModel.ToArray();
-        if (models.Length > 0)
+        var modelRows = new StackPanel { Spacing = 4 };
+        foreach (var model in usage.ByModel)
         {
-            controls.Add(SectionHeader(UiText.Get("UsageByModel")));
-            for (var index = 0; index < models.Length; index++)
-            {
-                controls.Add(KeyValue(models[index].Model, Shell.StatusBarFormatter.Tokens(models[index].Tokens)));
-            }
+            var tokens = StatusBarFormatter.Tokens(model.Tokens);
+            var row = UsageRow(model.Model, tokens, model.Cost);
+            modelRows.Children.Add(row);
         }
 
-        var agents = AgentGraphBuilder.Build(chat.Transcript.Lines, (UiText.Get("MainAgent"), chat.IsRunning));
+        if (modelRows.Children.Count > 0)
+        {
+            var title = UiText.Get("UsageByModel");
+            var heading = UsageHeading(title);
+            controls.Add(heading);
+            controls.Add(modelRows);
+        }
+
+        var main = UiText.Get("MainAgent");
+        var agents = AgentGraphBuilder.Build(chat.Transcript.Lines, (main, chat.IsRunning));
         if (agents.Count > 1)
         {
-            controls.Add(SectionHeader(UiText.Get("UsageByAgent")));
+            var title = UiText.Get("UsageByAgent");
+            var heading = UsageHeading(title);
+            controls.Add(heading);
+            var agentRows = new StackPanel { Spacing = 4 };
             for (var index = 0; index < agents.Count; index++)
             {
-                controls.Add(KeyValue(agents[index].Title, UiText.Format("AgentToolCalls", agents[index].ToolCalls)));
+                var calls = UiText.Format("AgentToolCalls", agents[index].ToolCalls);
+                var row = UsageRow(agents[index].Title, calls, null);
+                agentRows.Children.Add(row);
             }
+            controls.Add(agentRows);
         }
 
-        var rows = new StackPanel { Spacing = 6 };
-        foreach (var turn in usage.Turns.TakeLast(30).Reverse())
+        var rows = new StackPanel { Spacing = 4 };
+        var turns = usage.Turns.ToArray();
+        for (var index = turns.Length - 1; index >= Math.Max(0, turns.Length - 30); index--)
         {
-            var detail = UiText.Get("UsageTurnDetail");
-            var label = turn.MetricsReported
-                ? string.Format(CultureInfo.CurrentCulture, detail, turn.Input, turn.Output, turn.CacheRead, turn.CacheWrite, turn.Reasoning)
+            var turn = turns[index];
+            var format = UiText.Get("UsageTurnDetail");
+            var detail = turn.MetricsReported
+                ? string.Format(CultureInfo.CurrentCulture, format, turn.Input, turn.Output, turn.CacheRead, turn.CacheWrite, turn.Reasoning)
                 : UiText.Get("NoTokenUsageReported");
-            var model = string.IsNullOrWhiteSpace(turn.Model) ? UiText.Get("DetailsUsage") : turn.Model;
-            var breakdown = new StackPanel { Spacing = 3, Children = { DetailLabel(model, "small strong"), DetailLabel(label, "small muted") } };
+            var tokens = turn.MetricsReported ? StatusBarFormatter.Tokens(turn.Input + turn.Output) : "—";
+            var turnCost = usage.TurnCost(turn);
+            var prompt = chat.Transcript.TurnTitle(turn.Id) ?? turn.Model;
+            var title = $"#{index + 1} {prompt}";
+            var row = UsageRow(title, tokens, turnCost);
+            var summary = $"{title}\n{turn.Model}\n{detail}";
+            ToolTip.SetTip(row, summary);
+            rows.Children.Add(row);
             foreach (var call in usage.ToolsFor(turn.Id))
             {
-                breakdown.Children.Add(ToolUsageLabel(call));
+                var tool = ToolUsageLabel(call);
+                rows.Children.Add(tool);
             }
-
-            var card = new Border { Child = breakdown, Padding = new Thickness(10, 8) };
-            card.Classes.Add("detail-row");
-            rows.Children.Add(card);
         }
 
         if (rows.Children.Count > 0)
@@ -733,7 +757,16 @@ public sealed partial class MainWindow
         }
     }
 
-    private static Control KeyValue(string key, string value)
+    private static TextBlock UsageHeading(string title)
+    {
+        var heading = DetailLabel(title.ToUpperInvariant(), "section-label faint");
+        heading.TextWrapping = Avalonia.Media.TextWrapping.NoWrap;
+        heading.TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis;
+        ToolTip.SetTip(heading, title);
+        return heading;
+    }
+
+    private static Grid UsageRow(string key, string value, (decimal Amount, bool Estimated)? cost)
     {
         var name = DetailLabel(key, "small");
         name.TextWrapping = Avalonia.Media.TextWrapping.NoWrap;
@@ -741,7 +774,16 @@ public sealed partial class MainWindow
         var amount = DetailLabel(value, "small muted");
         amount.TextWrapping = Avalonia.Media.TextWrapping.NoWrap;
         Grid.SetColumn(amount, 1);
-        return new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8, Children = { name, amount } };
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"), ColumnSpacing = 12, Children = { name, amount } };
+        if (cost is { } money)
+        {
+            var formatted = CostText.Format(money.Amount, money.Estimated);
+            var price = DetailLabel(formatted, "small muted");
+            Grid.SetColumn(price, 2);
+            row.Children.Add(price);
+        }
+        ToolTip.SetTip(row, key);
+        return row;
     }
 
     private static TextBlock ToolUsageLabel(ChatToolUsage tool)
@@ -878,20 +920,27 @@ public sealed partial class MainWindow
         }
     }
 
-    private void AddLimit(string name, PlanLimitWindow? limit)
+    private void AddLimit(string name, PlanLimitWindow? limit, DateTimeOffset now)
     {
         if (limit is null)
         {
             return;
         }
 
-        var now = DateTimeOffset.Now;
-        var value = LimitDescription(name, limit, now);
-        var progress = new ProgressBar { Value = LimitRemaining(limit, now) };
-        AutomationProperties.SetName(progress, value);
-        var label = DetailLabel(value);
-        ChatDetailsContent.Children.Add(label);
-        ChatDetailsContent.Children.Add(progress);
+        var remaining = LimitRemaining(limit, now);
+        var percent = Math.Round(remaining);
+        var detail = UiText.Format("LimitLeft", percent);
+        if (limit.ResetsAt is { } reset && reset > now)
+        {
+            var interval = DurationText.Until(reset - now);
+            detail = UiText.Format("UsageLimitReset", detail, interval);
+        }
+        var brush = name == "SessionLimit" ? "ParleyRingSessionBrush" : "ParleyRingWeeklyBrush";
+        var label = UiText.Get(name);
+        var meter = DetailParts.Meter(label, (100 - remaining, detail), brush);
+        var description = LimitDescription(name, limit, now);
+        ToolTip.SetTip(meter, description);
+        ChatDetailsContent.Children.Add(meter);
     }
 
     private static string LimitDescription(string name, PlanLimitWindow limit, DateTimeOffset now)
@@ -1105,7 +1154,6 @@ public sealed partial class MainWindow
         }
     }
 
-    /// <summary>The project's Claude Code skills. Claude loads them when it starts, so they are chosen before the first message.</summary>
     private void RenderClaudeSkills(ProjectChat chat, ChatOptions options, IReadOnlyList<Parley.Desktop.Configuration.ClaudeProjectSkill> skills)
     {
         var controls = ChatDetailsContent.Children;

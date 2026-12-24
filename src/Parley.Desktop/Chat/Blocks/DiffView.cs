@@ -25,6 +25,7 @@ internal static class DiffView
         header.Children.Add(added);
         header.Children.Add(removed);
         var rows = new StackPanel();
+        var gutterOffset = new TranslateTransform();
         if (diff.Lines.Count == 0)
         {
             var empty = Typography.Text(UiText.Get("DiffNoChanges"), "muted small");
@@ -34,7 +35,7 @@ internal static class DiffView
 
         for (var index = 0; index < diff.Lines.Count; index++)
         {
-            var row = Row(diff.Lines[index]);
+            var row = Row(diff.Lines[index], gutterOffset);
             rows.Children.Add(row);
         }
 
@@ -50,6 +51,7 @@ internal static class DiffView
             Content = rows, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
             VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, MaxHeight = 460
         };
+        scroller.ScrollChanged += (_, _) => gutterOffset.X = scroller.Offset.X;
         var divider = new Border();
         divider.Classes.Add("divider");
         Grid.SetRow(divider, 1);
@@ -75,7 +77,7 @@ internal static class DiffView
         return link;
     }
 
-    private static Control Row(DiffLine line)
+    private static Control Row(DiffLine line, TranslateTransform gutterOffset)
     {
         if (line.Kind == DiffLineKind.Hunk)
         {
@@ -96,10 +98,13 @@ internal static class DiffView
         var text = new TextBlock { Text = line.Text.Length == 0 ? " " : line.Text.Replace("\t", "    ", StringComparison.Ordinal), FontFamily = Typography.Mono, FontSize = Typography.Small };
         Grid.SetColumn(newNumber, 1);
         Grid.SetColumn(sign, 2);
-        Grid.SetColumn(text, 3);
+        Grid.SetColumn(text, 1);
         text.LineHeight = Typography.BodyLine;
         sign.LineHeight = Typography.BodyLine;
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("36,36,Auto,*"), Children = { oldNumber, newNumber, sign, text } };
+        var numbers = new Grid { ColumnDefinitions = new ColumnDefinitions("36,36,Auto"), Children = { oldNumber, newNumber, sign } };
+        var gutter = new Border { Child = numbers, Padding = new Thickness(0, 0, 6, 0), RenderTransform = gutterOffset };
+        gutter[!Border.BackgroundProperty] = new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("ParleyCodeSurfaceBrush");
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), Children = { text, gutter } };
         var row = new Border { Child = grid, Padding = new Thickness(0, 0, 12, 0) };
         row.Classes.Add("diff-row");
         row.Classes.Set("added", line.Kind == DiffLineKind.Added);

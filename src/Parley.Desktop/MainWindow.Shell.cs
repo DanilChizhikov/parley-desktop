@@ -16,7 +16,7 @@ namespace Parley.Desktop;
 
 public sealed partial class MainWindow
 {
-    private const double MacTrafficLightWidth = 78;
+    private const double MacTitleInset = 82;
 
     private bool _sidebarCollapsed;
 
@@ -97,7 +97,6 @@ public sealed partial class MainWindow
             }
         };
         AppStatusBar.UsageRequested += () => ShowDetails(ChatDetailsSection.Usage);
-        BindPresets();
     }
 
     private void ToggleAttentionFilter()
@@ -155,16 +154,15 @@ public sealed partial class MainWindow
 
     private void ConfigureChrome()
     {
+        ExtendClientAreaToDecorationsHint = true;
+        ExtendClientAreaTitleBarHeightHint = 38;
         if (OperatingSystem.IsMacOS())
         {
-            ExtendClientAreaToDecorationsHint = true;
-            ExtendClientAreaTitleBarHeightHint = 38;
-            TrafficLightPad.Width = MacTrafficLightWidth;
+            SidebarTitleBar.Padding = new Thickness(MacTitleInset, 0, 0, 0);
         }
         else
         {
-            ExtendClientAreaToDecorationsHint = true;
-            ExtendClientAreaTitleBarHeightHint = 38;
+            TitleActions.Margin = new Thickness(0, 0, 2, 0);
             WindowDecorations = WindowDecorations.BorderOnly;
             WindowCaptionButtons.IsVisible = true;
         }
@@ -352,7 +350,8 @@ public sealed partial class MainWindow
         var todos = transcript?.Todos ?? [];
         var done = todos.Count(todo => todo.Status == ChatTodoStatus.Completed);
         DetailsProgress.Text = DetailsTabs.Selected == ChatDetailsSection.Todos && todos.Count > 0
-            ? UiText.Format("TodosProgress", done, todos.Count) : null;
+            ? UiText.Format("TodosProgress", done, todos.Count)
+            : DetailsTabs.Selected == ChatDetailsSection.Usage && chat is not null ? UiText.Get("UsageScope") : null;
         var tasks = (chat?.IsRunning == true ? 1 : 0) + (chat?.QueuedCount ?? 0) + (chat?.BackgroundTasks.Count ?? 0);
         DetailsTabs.SetCount(ChatDetailsSection.Tasks, tasks == 0 ? null : tasks.ToString(System.Globalization.CultureInfo.InvariantCulture));
         var agents = chat is null ? 0 : CountRelatedChats(chat);

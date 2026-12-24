@@ -225,7 +225,7 @@
   <Style Selector="Border.strip-bar">
     <Setter Property="BorderBrush" Value="{DynamicResource ParleyBorderBrush}" />
     <Setter Property="BorderThickness" Value="0,0,0,1" />
-    <Setter Property="Padding" Value="14,0,8,0" />
+    <Setter Property="Padding" Value="14,1,8,0" />
     <Setter Property="Height" Value="34" />
   </Style>
   <Style Selector="Border.strip-bar.unavailable">
@@ -321,6 +321,12 @@
     <Setter Property="Height" Value="26" />
     <Setter Property="MinHeight" Value="26" />
   </Style>
+  <Style Selector="ComboBox.mode-picker:not(.compact-picker)">
+    <Setter Property="Padding" Value="7,0,0,0" />
+  </Style>
+  <Style Selector="ComboBox.mode-picker:not(.compact-picker) /template/ PathIcon#DropDownGlyph">
+    <Setter Property="Margin" Value="0,0,7,0" />
+  </Style>
   <Style Selector="ComboBox.mode-picker.plan">
     <Setter Property="Foreground" Value="{DynamicResource ParleyPlanBrush}" />
     <Setter Property="Background" Value="{DynamicResource ParleyPlanTintBrush}" />
@@ -352,7 +358,7 @@
     <Setter Property="Template">
       <ControlTemplate>
         <DockPanel>
-          <Border DockPanel.Dock="Top" Height="42" Padding="12,0" BorderBrush="{DynamicResource ParleyBorderBrush}" BorderThickness="0,0,0,1">
+          <Border DockPanel.Dock="Top" Height="42" Padding="12,1,12,0" BorderBrush="{DynamicResource ParleyBorderBrush}" BorderThickness="0,0,0,1">
             <ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}"
                             VerticalAlignment="Center" />
           </Border>
@@ -366,6 +372,9 @@
         <StackPanel Orientation="Horizontal" Spacing="2" />
       </ItemsPanelTemplate>
     </Setter>
+  </Style>
+  <Style Selector="TabControl.workspace /template/ ItemsPresenter#PART_ItemsPresenter">
+    <Setter Property="Margin" Value="0" />
   </Style>
   <Style Selector="TabControl.workspace /template/ ContentPresenter#PART_SelectedContentHost">
     <Style.Animations>

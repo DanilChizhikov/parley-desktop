@@ -85,3 +85,28 @@ example:
 ```
 
 ___
+
+---
+script: capture-readme.sh
+
+description: Builds the headless screenshot utility and renders the current Desktop UI in isolated preview scenarios. Uses the actual Avalonia controls and sample data; no running desktop window or provider sign-in is needed.
+
+Options:
+- `-s` capture only `showcase`, `agents`, `images` or `usages` (default: all four)
+- `-o` output directory (default: `docs/`, relative paths resolve from the repository root)
+- `-h` show usage
+
+Env:
+- `ParleyCoreProject` optionally selects a local Core `.csproj` by absolute path
+
+> [!IMPORTANT]
+> Replaces the selected `parley-*.png` files after all requested scenes have rendered successfully. Removes its own temporary preview directories on exit.
+
+example:
+
+```sh
+./scripts/capture-readme.sh
+./scripts/capture-readme.sh -s usages -o artifacts/screenshots
+```
+
+___

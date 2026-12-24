@@ -3,7 +3,6 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
-using Avalonia.Threading;
 using Parley.Core;
 using Parley.Desktop.Appearance;
 using Parley.Desktop.Chat.Blocks;
@@ -21,14 +20,13 @@ internal sealed class SplitChatPane : Grid
     private readonly TextBlock _title = Typography.Text(null, "label");
     private readonly TextBlock _branch = Typography.Text(null, "path");
     private readonly ChatPaneView _pane = new();
-    private Vector? _restoreOffset;
     private (BackendProfile Profile, PermissionMode Mode)? _pickerState;
     private int _shownLines;
     private bool _rendering;
     private bool _grouped;
 
     internal Guid Session => _chat.Session.Id;
-    internal Vector Offset => _pane.TranscriptScroll.Offset;
+    internal Vector? Offset => _pane.Position.SavedOffset;
     internal ChatPaneView Pane => _pane;
 
     internal event Action? FocusRequested;
@@ -40,7 +38,7 @@ internal sealed class SplitChatPane : Grid
     internal SplitChatPane(ProjectChat chat, Vector? offset)
     {
         _chat = chat;
-        _restoreOffset = offset;
+        _pane.Position.Restore(offset);
         _provider = new ProviderBadge(chat.Session.Profile.Kind, small: true);
         _pane.PromptInput.Watermark = UiText.Get("Prompt");
         _pane.PromptInput.TextArea.GotFocus += (_, _) => FocusRequested?.Invoke();
@@ -191,7 +189,6 @@ internal sealed class SplitChatPane : Grid
     {
         var lines = _chat.Transcript.Lines;
         var messages = _pane.Messages;
-        var scroll = _pane.TranscriptScroll;
         messages.Classes.Set("hide-reasoning", !options.Reasoning);
         if (_shownLines > lines.Count)
         {
@@ -199,7 +196,6 @@ internal sealed class SplitChatPane : Grid
             messages.Children.Clear();
         }
 
-        var follow = _shownLines == 0 || scroll.Offset.Y + scroll.Viewport.Height >= scroll.Extent.Height - 32;
         if (_shownLines > 0)
         {
             ((ChatMessageView)messages.Children[_shownLines - 1]).Refresh();
@@ -221,14 +217,5 @@ internal sealed class SplitChatPane : Grid
         }
         _shownLines = lines.Count;
         ChatMessageView.GroupRows(messages.Children, lines, (_grouped, regroupFrom, context.Root));
-        if (_restoreOffset is { } position)
-        {
-            _restoreOffset = null;
-            Dispatcher.UIThread.Post(() => scroll.Offset = position, DispatcherPriority.Background);
-        }
-        else if (follow)
-        {
-            Dispatcher.UIThread.Post(scroll.ScrollToEnd, DispatcherPriority.Background);
-        }
     }
 }
