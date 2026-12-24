@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
@@ -7,6 +8,62 @@ namespace Parley.Desktop.Chat;
 
 internal sealed record AttachmentPreview(string Name, byte[]? Thumbnail = null)
 {
+    internal const int MaximumImageBytes = 8 * 1024 * 1024;
+    private const long MaximumPixels = 25_000_000;
+
+    public byte[]? ImageData { get; init; }
+    public string? Origin { get; init; }
+    internal bool IsImage => ImageData is not null || Thumbnail is not null || Origin is not null;
+    internal byte[]? ViewData => ImageData ?? Thumbnail;
+
+    internal static AttachmentPreview FromAttachment(ChatAttachment attachment)
+    {
+        var image = attachment.Image?.Data.ToArray();
+        return new AttachmentPreview(attachment.Name, attachment.Thumbnail) { ImageData = image };
+    }
+
+    internal static byte[]? Decode(string encoded)
+    {
+        if (encoded.Length > (MaximumImageBytes + 2L) / 3 * 4)
+        {
+            return null;
+        }
+
+        try
+        {
+            var bytes = Convert.FromBase64String(encoded);
+            return bytes.Length is > 0 and <= MaximumImageBytes ? bytes : null;
+        }
+        catch (FormatException)
+        {
+            return null;
+        }
+    }
+
+    internal static PixelSize? Dimensions(byte[]? source)
+    {
+        if (source is not { Length: > 0 and <= MaximumImageBytes })
+        {
+            return null;
+        }
+
+        try
+        {
+            using var data = SKData.CreateCopy(source);
+            using var codec = SKCodec.Create(data);
+            if (codec is null || codec.Info.Width <= 0 || codec.Info.Height <= 0 ||
+                (long)codec.Info.Width * codec.Info.Height > MaximumPixels)
+            {
+                return null;
+            }
+
+            return new PixelSize(codec.Info.Width, codec.Info.Height);
+        }
+        catch (Exception error) when (error is ArgumentException or IOException or InvalidOperationException or NotSupportedException)
+        {
+            return null;
+        }
+    }
     internal static byte[]? Encode(byte[] source)
     {
         using var data = SKData.CreateCopy(source);
@@ -17,7 +74,7 @@ internal sealed record AttachmentPreview(string Name, byte[]? Thumbnail = null)
         }
 
         var size = codec.Info;
-        if (size.Width <= 0 || size.Height <= 0 || (long)size.Width * size.Height > 25_000_000)
+        if (size.Width <= 0 || size.Height <= 0 || (long)size.Width * size.Height > MaximumPixels)
         {
             return null;
         }
@@ -34,7 +91,9 @@ internal sealed record AttachmentPreview(string Name, byte[]? Thumbnail = null)
 
     internal Image? CreateImage(double maxSize)
     {
-        if (Thumbnail is not { Length: > 0 and <= 32_000 } thumbnail)
+        var source = Thumbnail is { Length: > 0 and <= 32_000 } ? Thumbnail : ImageData;
+        var dimensions = Dimensions(source);
+        if (source is null || dimensions is not { } size)
         {
             return null;
         }
@@ -46,15 +105,16 @@ internal sealed record AttachmentPreview(string Name, byte[]? Thumbnail = null)
         {
             try
             {
-                using var bytes = SKData.CreateCopy(thumbnail);
-                using var codec = SKCodec.Create(bytes);
-                if (codec is null || codec.Info.Width > 160 || codec.Info.Height > 160)
+                if (bitmap is not null)
                 {
                     return;
                 }
 
-                using var input = new MemoryStream(thumbnail, writable: false);
-                bitmap = new Bitmap(input);
+                using var input = new MemoryStream(source, writable: false);
+                var limit = Math.Max(1, (int)Math.Ceiling(maxSize * 2));
+                bitmap = size.Width >= size.Height
+                    ? Bitmap.DecodeToWidth(input, Math.Min(limit, size.Width), BitmapInterpolationMode.MediumQuality)
+                    : Bitmap.DecodeToHeight(input, Math.Min(limit, size.Height), BitmapInterpolationMode.MediumQuality);
                 image.Source = bitmap;
             }
             catch (Exception error) when (error is ArgumentException or IOException or InvalidOperationException)

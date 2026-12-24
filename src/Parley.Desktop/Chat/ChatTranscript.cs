@@ -31,6 +31,9 @@ internal sealed class ChatTranscript
     private string? _pendingPrompt;
     private IReadOnlyList<AttachmentPreview> _pendingFiles = [];
     private readonly List<ChatLine> _additionalInputs = [];
+    private readonly Dictionary<Guid, int> _imageRows = [];
+    private readonly Dictionary<Guid, Dictionary<string, IReadOnlyList<AttachmentPreview>>> _turnImages = [];
+    private readonly Dictionary<(Guid Turn, string Id), AttachmentPreview> _capturedImages = [];
 
     internal IReadOnlyList<ChatLine> Lines => _lines;
     internal string LatestReply => _reply.ToString();
@@ -142,6 +145,10 @@ internal sealed class ChatTranscript
                 {
                     RestoreAttachments(record, attachments);
                 }
+                else if (record.Code == "desktop_captured_image" && record.Text is { } image && record.CallId is { } imageCall)
+                {
+                    RestoreCapturedImage(record.TurnId, (imageCall, image));
+                }
                 else if (record.Code == "desktop_tool_times" && record.Text is { } times)
                 {
                     RestoreToolTimes(record.TurnId, times);
@@ -236,6 +243,16 @@ internal sealed class ChatTranscript
                 var attachments = JsonSerializer.Serialize(line.Attachments);
                 var key = index.ToString(System.Globalization.CultureInfo.InvariantCulture);
                 result.Add(new SessionRecord("notice", turn) { Code = "desktop_attachments", Text = attachments, CallId = key });
+            }
+        }
+
+        foreach (var capture in _capturedImages)
+        {
+            if (capture.Key.Turn == turn)
+            {
+                var snapshot = JsonSerializer.Serialize(capture.Value);
+                var record = new SessionRecord("notice", turn) { Code = "desktop_captured_image", CallId = capture.Key.Id, Text = snapshot };
+                result.Add(record);
             }
         }
 
@@ -610,6 +627,7 @@ internal sealed class ChatTranscript
     private void Reindex()
     {
         _userRows.Clear();
+        _imageRows.Clear();
         for (var index = 0; index < _lines.Count; index++)
         {
             var line = _lines[index];
@@ -621,6 +639,11 @@ internal sealed class ChatTranscript
             if (line.Label == "SpeakerUser" && line.Code != TurnInput.Notice)
             {
                 _userRows[line.TurnId] = index;
+            }
+
+            if (line.Label == "SpeakerImages")
+            {
+                _imageRows[line.TurnId] = index;
             }
         }
 
@@ -661,7 +684,7 @@ internal sealed class ChatTranscript
 
     private void RestoreAttachments(SessionRecord record, string payload)
     {
-        if (payload.Length > 350_000)
+        if (payload.Length > 48_000_000)
         {
             return;
         }
@@ -670,6 +693,11 @@ internal sealed class ChatTranscript
         {
             if (JsonSerializer.Deserialize<AttachmentPreview[]>(payload) is { Length: > 0 and <= 8 } files)
             {
+                if (files.Any(file => file.ImageData is { Length: > AttachmentPreview.MaximumImageBytes }))
+                {
+                    return;
+                }
+
                 if (record.CallId == null)
                 {
                     SetAttachments(record.TurnId, files);
@@ -868,6 +896,11 @@ internal sealed class ChatTranscript
         }
 
         line.Content.Append(update.Text);
+        if (update.Finished && line.Tool is { } finishedTool)
+        {
+            AddToolImages(turn, finishedTool);
+        }
+
         _updatedRows.Add(_toolRows[line]);
         for (var owner = line; _nested.TryGetValue(owner, out var parent);)
         {
@@ -882,6 +915,121 @@ internal sealed class ChatTranscript
         {
             LatestPlan = update.Text;
         }
+    }
+
+    internal string? ImageCapturePath(Guid turn, ToolCompleted completed)
+    {
+        if (completed.IsError || !_tools.TryGetValue((turn, completed.CallId), out var line) || line.Tool is not { } call)
+        {
+            return null;
+        }
+
+        var result = ToolResultContent.Parse(completed.Result);
+        return result.Images.Count == 0 ? ImagePath(call, completed.Result) : null;
+    }
+
+    internal void CaptureImage(Guid turn, string callId, AttachmentPreview image)
+    {
+        if (!_tools.ContainsKey((turn, callId)))
+        {
+            return;
+        }
+
+        var origin = ToolClassifier.DisplayName(_tools[(turn, callId)].Tool!.Name);
+        var snapshot = image with { Origin = origin };
+        _capturedImages[(turn, callId)] = snapshot;
+        SetToolImages(turn, callId, [snapshot]);
+    }
+
+    private void RestoreCapturedImage(Guid turn, (string CallId, string Payload) saved)
+    {
+        if (saved.Payload.Length > 12_000_000)
+        {
+            return;
+        }
+
+        try
+        {
+            var image = JsonSerializer.Deserialize<AttachmentPreview>(saved.Payload);
+            if (image is { ImageData.Length: > 0 and <= AttachmentPreview.MaximumImageBytes } && _tools.ContainsKey((turn, saved.CallId)))
+            {
+                _capturedImages[(turn, saved.CallId)] = image;
+                SetToolImages(turn, saved.CallId, [image]);
+            }
+        }
+        catch (JsonException)
+        {
+        }
+    }
+
+    private void AddToolImages(Guid turn, ChatToolCall call)
+    {
+        var content = ToolResultContent.Parse(call.Result);
+        var origin = ToolClassifier.DisplayName(call.Name);
+        var path = ImagePath(call);
+        if (content.Images.Count == 0)
+        {
+            if (path is not null && call.Status == ToolRunStatus.Done && !_capturedImages.ContainsKey((turn, call.Id)))
+            {
+                var unavailable = new AttachmentPreview(Path.GetFileName(path)) { Origin = origin };
+                SetToolImages(turn, call.Id, [unavailable]);
+            }
+
+            return;
+        }
+
+        var images = new AttachmentPreview[content.Images.Count];
+        for (var index = 0; index < images.Length; index++)
+        {
+            var name = path is not null && images.Length == 1 ? Path.GetFileName(path) : string.Empty;
+            var bytes = AttachmentPreview.Decode(content.Images[index].Data);
+            images[index] = new AttachmentPreview(name) { ImageData = bytes, Origin = origin };
+        }
+
+        SetToolImages(turn, call.Id, images);
+    }
+
+    private void SetToolImages(Guid turn, string call, IReadOnlyList<AttachmentPreview> images)
+    {
+        if (!_turnImages.TryGetValue(turn, out var results))
+        {
+            results = new Dictionary<string, IReadOnlyList<AttachmentPreview>>(StringComparer.Ordinal);
+            _turnImages.Add(turn, results);
+        }
+
+        results[call] = images;
+        if (!_imageRows.TryGetValue(turn, out var row))
+        {
+            row = _lines.Count;
+            _imageRows.Add(turn, row);
+            var gallery = new ChatLine("SpeakerImages") { TurnId = turn };
+            _lines.Add(gallery);
+            _response = null;
+        }
+
+        _lines[row].Attachments = results.Values.SelectMany(value => value)
+            .Select((image, index) => string.IsNullOrEmpty(image.Name) ? image with { Name = UiText.Format("ChatImageNumber", index + 1) } : image).ToArray();
+        _updatedRows.Add(row);
+    }
+
+    private static string? ImagePath(ChatToolCall call, string? result = null)
+    {
+        var kind = ToolClassifier.Classify(call.Name);
+        var screenshot = ChatImageCapture.IsScreenshotTool(call.Name);
+        if (kind is not (ToolKind.Read or ToolKind.Image) && !screenshot)
+        {
+            return null;
+        }
+
+        var input = ToolArguments.Parse(call.Arguments.ToString());
+        var path = input?.Text("file_path", "filePath", "path", "output_path", "outputPath", "filename");
+        if (!ChatImageCapture.IsImagePath(path) && screenshot)
+        {
+            var output = ToolArguments.Parse(result ?? call.Result);
+            path = output?.Text("file_path", "filePath", "path", "output_path", "outputPath", "filename");
+        }
+
+        return ChatImageCapture.IsImagePath(path) ? path : null;
     }
 
     private static bool IsPlanTool(string? name) => name is "TodoWrite" or "update_plan" or "update_chat_plan" or "ExitPlanMode";

@@ -155,7 +155,8 @@ internal static class ToolCardBody
                 body.Children.Add(CodeBlockView.Create(ToolText.Truncate(content.Text, ToolText.MaxOutput), failed ? null : language, failed));
             }
 
-            body.Children.Add(ImageStrip.Create(content.Images));
+            var gallery = Typography.Text(UiText.Get("ChatImagesInGallery"), "muted small");
+            body.Children.Add(gallery);
             return;
         }
 
@@ -174,7 +175,10 @@ internal static class ToolCardBody
     {
         if (call.Status == ToolRunStatus.Failed && !string.IsNullOrEmpty(call.Result))
         {
-            var error = CodeBlockView.Plain(ToolText.Truncate(call.Result, 2000), error: true);
+            var output = ToolResultContent.Parse(call.Result);
+            var text = output.Images.Count == 0 ? call.Result : output.Text;
+            var summary = string.IsNullOrWhiteSpace(text) ? UiText.Get("ChatImagesInGallery") : ToolText.Truncate(text, 2000);
+            var error = CodeBlockView.Plain(summary, error: true);
             var frame = new Border { Child = error, Padding = new Thickness(12, 8) };
             frame.Classes.Add("notice");
             frame.Classes.Add("danger");
@@ -203,7 +207,10 @@ internal static class ToolCardBody
             return;
         }
 
-        var markdown = ChatMarkdown.Render(ToolText.Truncate(call.Result, ToolText.MaxOutput * 2), context.OpenFile);
+        var result = ToolResultContent.Parse(call.Result);
+        var text = result.Images.Count > 0 ? result.Text : call.Result;
+        var preview = ToolText.Truncate(text, ToolText.MaxOutput * 2);
+        var markdown = ChatMarkdown.Render(preview, context.OpenFile);
         body.Children.Add(Section(UiText.Get("AgentResult"), markdown));
     }
 

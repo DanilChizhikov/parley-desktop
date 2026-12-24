@@ -950,7 +950,7 @@ public sealed partial class MainWindow : Window
 
     private Task SendAsync() => SendAsync(null);
 
-    private async Task SendAsync((string Command, string Prompt)? preview)
+    private async Task SendAsync((string Command, string Prompt)? preview, ChatAttachment[]? previewAttachments = null)
     {
         var text = preview?.Command ?? PromptInput.Text ?? string.Empty;
         if (Project is not { } project || IsOpeningChat || Chat is { CanCompose: false } ||
@@ -982,7 +982,7 @@ public sealed partial class MainWindow : Window
         }
 
         var scope = ComposerScope;
-        var attachments = preview is null ? ComposerAttachments.ToArray() : [];
+        var attachments = preview is null ? ComposerAttachments.ToArray() : previewAttachments ?? [];
         if (attachments.Any(attachment => attachment.Image is not null) && profile.Kind == BackendKind.OpenAi && !profile.Vision)
         {
             WorkspaceError.Text = UiText.Get("AttachmentUnsupported");

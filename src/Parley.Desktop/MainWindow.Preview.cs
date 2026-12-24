@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Threading;
+using Parley.Core;
 using Parley.Desktop.Chat;
 using Parley.Desktop.Configuration;
 using Parley.Desktop.Infrastructure;
@@ -122,9 +123,18 @@ public sealed partial class MainWindow
             return;
         }
 
+        ChatAttachment[] previewAttachments = [];
+        if (scenario == PreviewScenario.Images)
+        {
+            var bytes = PreviewBackend.PreviewImage("AppIcon.png");
+            var image = new TurnImage("image/png", bytes);
+            var attachment = new ChatAttachment("reference.png", null, image);
+            previewAttachments = [attachment];
+        }
+
         var prompt = scenario == PreviewScenario.Showcase ? "Make the composer pickers fit the new workspace design." : name;
         var command = PreviewBackend.Command(scenario);
-        await SendAsync((command, prompt));
+        await SendAsync((command, prompt), previewAttachments);
         if (scenario == PreviewScenario.LongTurn)
         {
             await SendAsync((command, "Check the files under Appearance."));

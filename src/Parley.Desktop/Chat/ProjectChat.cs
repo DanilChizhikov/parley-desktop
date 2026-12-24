@@ -982,7 +982,7 @@ internal sealed class ProjectChat : IAsyncDisposable
             ToolPolicy = policy, Execution = execution, Images = images, Continuation = submission.Continuation, Input = _input = new TurnInput()
         };
         _displayPrompt = submission.Continuation ? null : submission.PresentationPrompt ?? submission.Prompt;
-        _displayAttachments = submission.Attachments.Select(file => new AttachmentPreview(file.Name, file.Thumbnail)).ToArray();
+        _displayAttachments = submission.Attachments.Select(AttachmentPreview.FromAttachment).ToArray();
         Transcript.ModelLabel = Session.Profile.Model ?? Session.Profile.DisplayName;
         Transcript.Usage.FreeOfCharge = Session.Profile.Kind == BackendKind.OpenAi &&
             BackendProfile.ParseEndpoint(Session.Profile.Endpoint) is { IsLoopback: true };
@@ -1224,6 +1224,16 @@ internal sealed class ProjectChat : IAsyncDisposable
 
     private async ValueTask PublishAsync(SessionEvent message)
     {
+        AttachmentPreview? capture = null;
+        if (message is BackendEventReceived { Event: ToolCompleted completed })
+        {
+            var path = await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => Transcript.ImageCapturePath(message.TurnId, completed));
+            if (path is not null)
+            {
+                capture = await ChatImageCapture.ReadAsync(path, WorkingDirectory, _runToken);
+            }
+        }
+
         await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
         {
             if (message is ApprovalRequested or BackendEventReceived { Event: TextDelta or ToolStarted or ReasoningDelta } or
@@ -1259,12 +1269,16 @@ internal sealed class ProjectChat : IAsyncDisposable
 
             if (message is BackendEventReceived { Event: BackendNotice { Code: TurnInput.Notice } sent } && _sending != null)
             {
-                var files = _sending.Submission.Attachments.Select(file => new AttachmentPreview(file.Name, file.Thumbnail)).ToArray();
+                var files = _sending.Submission.Attachments.Select(AttachmentPreview.FromAttachment).ToArray();
                 Transcript.AddInput(sent.Message, files);
             }
             else
             {
                 Transcript.Publish(message);
+                if (capture is not null && message is BackendEventReceived { Event: ToolCompleted imageCall })
+                {
+                    Transcript.CaptureImage(message.TurnId, imageCall.CallId, capture);
+                }
             }
             Changed?.Invoke(this);
         });
