@@ -1,26 +1,68 @@
-using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Threading;
 using AvaloniaEdit;
-using AvaloniaEdit.Rendering;
 using AvaloniaEdit.Document;
+using AvaloniaEdit.Rendering;
+using Parley.Desktop.Appearance;
 using Parley.Desktop.Properties;
 
 namespace Parley.Desktop.Files.Usages;
 
-internal sealed class CodeLensRenderer(TextEditor editor) : VisualLineElementGenerator, IBackgroundRenderer
+internal sealed class CodeLensRenderer : VisualLineElementGenerator, IDisposable
 {
     internal const double LensHeight = 16;
 
+    private readonly TextEditor _editor;
+    private readonly TextView _view;
+    private readonly Canvas _overlay;
+    private readonly Cursor _hand = new(StandardCursorType.Hand);
     private readonly Dictionary<int, List<UsageSymbol>> _rows = [];
-    private readonly List<(Rect Bounds, int Id)> _targets = [];
+    private readonly Dictionary<(int Line, int Symbol), Button> _buttons = [];
+    private readonly HashSet<(int Line, int Symbol)> _visible = [];
+    private readonly List<(int Line, int Symbol)> _removed = [];
+    private readonly List<Border> _underlines = [];
 
     private UsageIndex? _index;
     private string? _path;
     private UsageLocation? _hover;
+    private bool _scheduled;
+    private bool _disposed;
 
-    public KnownLayer Layer => KnownLayer.Background;
+    internal event Action<int>? Clicked;
+
+    internal CodeLensRenderer(TextEditor editor, Canvas overlay)
+    {
+        _editor = editor;
+        _view = editor.TextArea.TextView;
+        _overlay = overlay;
+        _view.VisualLinesChanged += OnLayoutChanged;
+        _view.ScrollOffsetChanged += OnLayoutChanged;
+        _view.SizeChanged += OnSizeChanged;
+        _overlay.SizeChanged += OnSizeChanged;
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        _view.VisualLinesChanged -= OnLayoutChanged;
+        _view.ScrollOffsetChanged -= OnLayoutChanged;
+        _view.SizeChanged -= OnSizeChanged;
+        _overlay.SizeChanged -= OnSizeChanged;
+        _view.ElementGenerators.Remove(this);
+        ClearVisuals();
+        _rows.Clear();
+        _index = null;
+        _hand.Dispose();
+    }
 
     internal void Set(UsageIndex? index, string? path)
     {
@@ -33,7 +75,7 @@ internal sealed class CodeLensRenderer(TextEditor editor) : VisualLineElementGen
         _path = path;
         _hover = null;
         _rows.Clear();
-        _targets.Clear();
+        ClearVisuals();
         if (index is not null && path is not null && index.Document(path) is { } document)
         {
             for (var i = 0; i < document.Declarations.Count; i++)
@@ -56,7 +98,8 @@ internal sealed class CodeLensRenderer(TextEditor editor) : VisualLineElementGen
             }
         }
 
-        editor.TextArea.TextView.Redraw();
+        _view.Redraw();
+        ScheduleRefresh();
     }
 
     internal void Hover(UsageLocation? location)
@@ -67,21 +110,7 @@ internal sealed class CodeLensRenderer(TextEditor editor) : VisualLineElementGen
         }
 
         _hover = location;
-        editor.TextArea.TextView.InvalidateLayer(KnownLayer.Background);
-    }
-
-    internal int? Hit(Point point)
-    {
-        for (var i = 0; i < _targets.Count; i++)
-        {
-            var target = _targets[i];
-            if (target.Bounds.Contains(point))
-            {
-                return target.Id;
-            }
-        }
-
-        return null;
+        ScheduleRefresh();
     }
 
     public override int GetFirstInterestedOffset(int startOffset)
@@ -92,77 +121,195 @@ internal sealed class CodeLensRenderer(TextEditor editor) : VisualLineElementGen
 
     public override VisualLineElement ConstructElement(int offset)
     {
-        var view = editor.TextArea.TextView;
         var spacer = new Border
         {
             Width = 0,
-            Height = view.DefaultLineHeight + LensHeight,
+            Height = _view.DefaultLineHeight + LensHeight,
             IsHitTestVisible = false,
         };
-        TextBlock.SetBaselineOffset(spacer, view.DefaultBaseline + LensHeight);
+        TextBlock.SetBaselineOffset(spacer, _view.DefaultBaseline + LensHeight);
         return new InlineObjectElement(0, spacer);
     }
 
-    public void Draw(TextView textView, DrawingContext context)
+    private void OnLayoutChanged(object? sender, EventArgs args) => ScheduleRefresh();
+
+    private void OnSizeChanged(object? sender, SizeChangedEventArgs args) => ScheduleRefresh();
+
+    private void ScheduleRefresh()
     {
-        _targets.Clear();
-        if (!textView.VisualLinesValid || !editor.TryFindResource("ParleyFaintBrush", out var resource) || resource is not IBrush brush)
+        if (_disposed || _scheduled)
         {
             return;
         }
 
-        if (_hover is { } hover && hover.Offset >= 0 &&
-            hover.Offset + hover.Length <= editor.Document.TextLength &&
-            editor.TryFindResource("ParleyInfoBrush", out var hoverResource) && hoverResource is IBrush hoverBrush)
+        _scheduled = true;
+        Dispatcher.UIThread.Post(() =>
         {
-            var segment = new SimpleSegment(hover.Offset, hover.Length);
-            var pen = new Pen(hoverBrush, 1);
-            foreach (var rect in BackgroundGeometryBuilder.GetRectsForSegment(textView, segment))
+            _scheduled = false;
+            if (!_disposed)
             {
-                var start = new Point(rect.Left, rect.Bottom - 1);
-                var end = new Point(rect.Right, rect.Bottom - 1);
-                context.DrawLine(pen, start, end);
+                Refresh();
             }
+        }, DispatcherPriority.Background);
+    }
+
+    private void Refresh()
+    {
+        if (!_view.VisualLinesValid || !_editor.IsVisible ||
+            _view.TranslatePoint(default, _overlay) is not { } origin)
+        {
+            ClearVisuals();
+            return;
         }
 
-        var lines = textView.VisualLines;
-        var scroll = textView.ScrollOffset;
-        var typeface = Typeface.Default;
-        for (var index = 0; index < lines.Count; index++)
+        var viewport = new Rect(origin, _view.Bounds.Size);
+        _overlay.Clip = new RectangleGeometry(viewport);
+        _visible.Clear();
+        var lines = _view.VisualLines;
+        var scroll = _view.ScrollOffset;
+        for (var i = 0; i < lines.Count; i++)
         {
-            var visual = lines[index];
+            var visual = lines[i];
             var line = visual.FirstDocumentLine;
-            if (!_rows.TryGetValue(line.LineNumber, out var symbols) || visual.Height < textView.DefaultLineHeight + LensHeight - 1)
+            if (!_rows.TryGetValue(line.LineNumber, out var symbols) || visual.TextLines.Count == 0)
+            {
+                continue;
+            }
+
+            var textTop = visual.GetTextLineVisualYPosition(visual.TextLines[0], VisualYPosition.TextTop);
+            var height = Math.Min(LensHeight, textTop - visual.VisualTop);
+            if (height < Typography.Caption)
+            {
+                continue;
+            }
+
+            var y = origin.Y + textTop - scroll.Y - height;
+            if (y + height <= viewport.Top || y >= viewport.Bottom)
             {
                 continue;
             }
 
             var indent = 0;
-            while (indent < line.Length && editor.Document.GetCharAt(line.Offset + indent) is ' ' or '\t')
+            while (indent < line.Length && _editor.Document.GetCharAt(line.Offset + indent) is ' ' or '\t')
             {
                 indent++;
             }
 
             var position = new TextViewPosition(line.LineNumber, indent + 1);
-            var x = textView.GetVisualPosition(position, VisualYPosition.LineTop).X - scroll.X;
-            var y = visual.VisualTop - scroll.Y;
-            for (var i = 0; i < symbols.Count; i++)
+            var x = origin.X + _view.GetVisualPosition(position, VisualYPosition.LineTop).X - scroll.X;
+            for (var index = 0; index < symbols.Count; index++)
             {
-                var symbol = symbols[i];
-                var count = symbol.References.Count;
-                var caption = UiText.Format(count == 1 ? "CodeUsageOne" : "CodeUsageMany", count);
-                if (symbols.Count > 1)
+                var symbol = symbols[index];
+                var key = (line.LineNumber, symbol.Id);
+                _visible.Add(key);
+                if (!_buttons.TryGetValue(key, out var button))
                 {
-                    caption = $"{symbol.Name} · {caption}";
+                    button = CreateButton(symbol, symbols.Count > 1);
+                    _buttons.Add(key, button);
+                    _overlay.Children.Add(button);
                 }
 
-                var formatted = new FormattedText(caption, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, typeface, 11, brush);
-                var origin = new Point(x, y + Math.Max(0, (LensHeight - formatted.Height) / 2));
-                context.DrawText(formatted, origin);
-                var bounds = new Rect(x, y, formatted.Width, LensHeight);
-                _targets.Add((bounds, symbol.Id));
-                x += formatted.Width + 10;
+                button.IsVisible = true;
+                button.Height = height;
+                var measure = new Size(double.PositiveInfinity, height);
+                button.Measure(measure);
+                var width = button.DesiredSize.Width;
+                Canvas.SetLeft(button, x);
+                Canvas.SetTop(button, y);
+                button.IsVisible = x + width > viewport.Left && x < viewport.Right;
+                x += width + 10;
             }
         }
+
+        RemoveHiddenButtons();
+        RefreshHover(origin);
+    }
+
+    private Button CreateButton(UsageSymbol symbol, bool multiple)
+    {
+        var count = symbol.References.Count;
+        var caption = UiText.Format(count == 1 ? "CodeUsageOne" : "CodeUsageMany", count);
+        var text = multiple ? $"{symbol.Name} · {caption}" : caption;
+        var button = new Button
+        {
+            Content = text,
+            FontSize = Typography.Caption,
+            FontWeight = FontWeight.Normal,
+            MinHeight = 0,
+            MinWidth = 0,
+            Padding = new Thickness(0),
+            Margin = new Thickness(0),
+            BorderThickness = new Thickness(0),
+            Background = Brushes.Transparent,
+            HorizontalContentAlignment = HorizontalAlignment.Left,
+            VerticalContentAlignment = VerticalAlignment.Center,
+            Cursor = _hand,
+        };
+        button.Classes.Add("quiet");
+        button[!Button.ForegroundProperty] = new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("ParleyMutedBrush");
+        var label = $"{symbol.Name} · {caption}";
+        LineIcon.Label(button, label);
+        button.Click += (_, _) => Clicked?.Invoke(symbol.Id);
+        return button;
+    }
+
+    private void RemoveHiddenButtons()
+    {
+        _removed.Clear();
+        foreach (var pair in _buttons)
+        {
+            if (!_visible.Contains(pair.Key))
+            {
+                _removed.Add(pair.Key);
+            }
+        }
+
+        for (var i = 0; i < _removed.Count; i++)
+        {
+            var key = _removed[i];
+            var button = _buttons[key];
+            _overlay.Children.Remove(button);
+            _buttons.Remove(key);
+        }
+    }
+
+    private void RefreshHover(Point origin)
+    {
+        ClearUnderlines();
+        if (_hover is not { } hover || hover.Offset < 0 ||
+            hover.Offset + hover.Length > _editor.Document.TextLength)
+        {
+            return;
+        }
+
+        var segment = new SimpleSegment(hover.Offset, hover.Length);
+        foreach (var rect in BackgroundGeometryBuilder.GetRectsForSegment(_view, segment))
+        {
+            var line = new Border { Width = rect.Width, Height = 1, IsHitTestVisible = false };
+            line[!Border.BackgroundProperty] = new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("ParleyInfoBrush");
+            Canvas.SetLeft(line, origin.X + rect.Left);
+            Canvas.SetTop(line, origin.Y + rect.Bottom - 1);
+            _underlines.Add(line);
+            _overlay.Children.Add(line);
+        }
+    }
+
+    private void ClearUnderlines()
+    {
+        for (var i = 0; i < _underlines.Count; i++)
+        {
+            _overlay.Children.Remove(_underlines[i]);
+        }
+
+        _underlines.Clear();
+    }
+
+    private void ClearVisuals()
+    {
+        _overlay.Children.Clear();
+        _buttons.Clear();
+        _underlines.Clear();
+        _visible.Clear();
+        _removed.Clear();
     }
 }

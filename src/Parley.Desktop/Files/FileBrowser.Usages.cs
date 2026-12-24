@@ -31,7 +31,7 @@ public sealed partial class FileBrowser
         var view = Editor.TextArea.TextView;
         _editorCursor = view.Cursor;
         view.ElementGenerators.Add(_codeLens);
-        view.BackgroundRenderers.Add(_codeLens);
+        _codeLens.Clicked += id => StartUsageSearch(Editor.CaretOffset, id, false);
         view.AddHandler(PointerPressedEvent, OnUsagePointerPressed, RoutingStrategies.Tunnel, handledEventsToo: true);
         view.PointerMoved += OnUsagePointerMoved;
         view.PointerExited += (_, _) =>
@@ -267,13 +267,7 @@ public sealed partial class FileBrowser
             return;
         }
 
-        var lens = _codeLens.Hit(point);
-        if (lens is { } id)
-        {
-            args.Handled = true;
-            StartUsageSearch(Editor.CaretOffset, id, false);
-        }
-        else if (UsageModifier(args.KeyModifiers) && CurrentUsageSource() is not null && UsageOffset(point, view) is { } offset)
+        if (UsageModifier(args.KeyModifiers) && CurrentUsageSource() is not null && UsageOffset(point, view) is { } offset)
         {
             args.Handled = true;
             StartUsageSearch(offset, null, true);
@@ -287,8 +281,7 @@ public sealed partial class FileBrowser
         var binding = UsageModifier(args.KeyModifiers) && _usageSource is { } source && UsageOffset(point, view) is { } offset
             ? _usageBoundIndex?.Binding(source.Path, offset) : null;
         _codeLens.Hover(binding?.Location);
-        var interactive = _codeLens.Hit(point) is not null || binding is not null;
-        view.Cursor = interactive ? _usageCursor : _editorCursor;
+        view.Cursor = binding is not null ? _usageCursor : _editorCursor;
     }
 
     private bool HandleUsageShortcut(KeyEventArgs args)

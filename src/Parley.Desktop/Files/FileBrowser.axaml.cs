@@ -44,7 +44,7 @@ public sealed partial class FileBrowser : UserControl, IDisposable
     public FileBrowser()
     {
         InitializeComponent();
-        _codeLens = new CodeLensRenderer(Editor);
+        _codeLens = new CodeLensRenderer(Editor, CodeLensLayer);
         BindCodeUsages();
         AutomationProperties.SetName(FileTree, UiText.Get("FileTree"));
         AutomationProperties.SetName(Editor, UiText.Get("FileEditor"));
@@ -84,6 +84,7 @@ public sealed partial class FileBrowser : UserControl, IDisposable
     public void Dispose()
     {
         _usageIndex.Dispose();
+        _codeLens.Dispose();
         _usageCursor.Dispose();
         StopWatching();
         _rootLifetime?.Cancel();

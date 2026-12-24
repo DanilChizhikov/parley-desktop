@@ -51,6 +51,7 @@
                          HorizontalScrollBarVisibility="Auto"
                          Background="{DynamicResource ParleySurfaceBrush}" Foreground="{DynamicResource ParleyTextBrush}"
                          FontFamily="{StaticResource ParleyMono}" FontSize="{StaticResource ParleyTextBody}" />
+        <Canvas x:Name="CodeLensLayer" ClipToBounds="True" ZIndex="1" />
       </Grid>
     </Border>
     <usage:UsageResultsPanel x:Name="UsageResults" Grid.Row="3" Grid.Column="2" />
