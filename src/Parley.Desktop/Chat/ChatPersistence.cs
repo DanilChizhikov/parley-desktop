@@ -10,6 +10,12 @@ internal sealed class ChatPersistence(string root, ISessionFileLocks locks, GitW
 {
     private readonly FileSessionStore _files = new(root, DesktopFileSystem.Instance);
 
+    internal ChatImageStore Images(Guid session)
+    {
+        var folder = Path.Combine(root, ".parley", "sessions", session.ToString("D"), "images");
+        return new ChatImageStore(folder);
+    }
+
     internal Task<SavedSession> CreateAsync(BackendProfile profile, CancellationToken token,
         (SkillCatalog? Skills, bool UseWorktree, bool ScopedLease) options = default) =>
         CreateCoreAsync(profile, (options, null), token);
@@ -199,9 +205,16 @@ internal sealed class ChatPersistence(string root, ISessionFileLocks locks, GitW
                 }
             }
 
-            if (records.Count != 0)
+            if (activeLocal)
+            {
+                var targetImages = Images(target.ActiveRuntime);
+                await Images(id).CopyToAsync(targetImages, token);
+            }
+            else if (records.Count != 0)
             {
                 await _files.ImportAsync(metadata, records, token);
+                var archiveImages = Images(archive);
+                await Images(id).CopyToAsync(archiveImages, token);
                 archives.Add(archive);
             }
         }
@@ -219,7 +232,7 @@ internal sealed class ChatPersistence(string root, ISessionFileLocks locks, GitW
 
         var ids = saved.PreviousRuntimes.Append(saved.ActiveRuntime).Distinct().ToArray();
         var accesses = new List<SessionAccess>(ids.Length);
-        var staged = new List<(string Original, string Removed)>();
+        var staged = new List<(string Original, string Removed, bool Directory)>();
         var project = new ProjectSessionStore(_files, locks);
         var completed = false;
         try
@@ -244,6 +257,8 @@ internal sealed class ChatPersistence(string root, ISessionFileLocks locks, GitW
                 var folder = Path.Combine(root, ".parley", "sessions", ids[index].ToString("D"));
                 StageRemoval(Path.Combine(folder, "meta.json"), staged);
                 StageRemoval(Path.Combine(folder, "messages.jsonl"), staged);
+                var images = Images(ids[index]);
+                StageRemoval(images.DirectoryPath, staged, directory: true);
             }
 
             await forget();
@@ -255,8 +270,19 @@ internal sealed class ChatPersistence(string root, ISessionFileLocks locks, GitW
             {
                 for (var index = staged.Count - 1; index >= 0; index--)
                 {
-                    var (original, removed) = staged[index];
-                    if (completed)
+                    var (original, removed, directory) = staged[index];
+                    if (directory)
+                    {
+                        if (completed)
+                        {
+                            Directory.Delete(removed, recursive: true);
+                        }
+                        else
+                        {
+                            Directory.Move(removed, original);
+                        }
+                    }
+                    else if (completed)
                     {
                         File.Delete(removed);
                     }
@@ -276,13 +302,21 @@ internal sealed class ChatPersistence(string root, ISessionFileLocks locks, GitW
         }
     }
 
-    private static void StageRemoval(string path, List<(string Original, string Removed)> staged)
+    private static void StageRemoval(string path, List<(string Original, string Removed, bool Directory)> staged, bool directory = false)
     {
-        if (File.Exists(path))
+        if (directory ? Directory.Exists(path) : File.Exists(path))
         {
+            RegularPath.Check(path, directory);
             var removed = path + ".deleting-" + Guid.NewGuid().ToString("N");
-            File.Move(path, removed);
-            staged.Add((path, removed));
+            if (directory)
+            {
+                Directory.Move(path, removed);
+            }
+            else
+            {
+                File.Move(path, removed);
+            }
+            staged.Add((path, removed, directory));
         }
     }
 

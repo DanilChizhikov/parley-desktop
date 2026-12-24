@@ -711,6 +711,7 @@
   <data name="AgentNoActivity" xml:space="preserve"><value>No activity yet.</value></data>
   <data name="PreviewSubagents" xml:space="preserve"><value>Subagents</value></data>
   <data name="PreviewToolGallery" xml:space="preserve"><value>Tool gallery</value></data>
+  <data name="PreviewImages" xml:space="preserve"><value>Images in chat</value></data>
   <data name="SendNow" xml:space="preserve"><value>Send (Enter)</value></data>
   <data name="SendQueue" xml:space="preserve"><value>Queue this message: it is sent when the current reply finishes (Enter)</value></data>
   <data name="SendWorking" xml:space="preserve"><value>Finish or stop the active delegation chain before sending another message</value></data>
@@ -728,6 +729,17 @@
   <data name="OpenUsage" xml:space="preserve"><value>Open usage</value></data>
   <data name="Later" xml:space="preserve"><value>Later</value></data>
   <data name="ImageUnavailable" xml:space="preserve"><value>Image could not be loaded.</value></data>
+  <data name="SpeakerImages" xml:space="preserve"><value>Images</value></data>
+  <data name="ChatImages" xml:space="preserve"><value>Images</value></data>
+  <data name="ChatImageNumber" xml:space="preserve"><value>Image {0}</value></data>
+  <data name="ChatImageCount" xml:space="preserve"><value>{0} images</value></data>
+  <data name="ChatSingleImage" xml:space="preserve"><value>1 image</value></data>
+  <data name="ChatImageDimensions" xml:space="preserve"><value>{0} × {1}</value></data>
+  <data name="ChatImagePreviewOnly" xml:space="preserve"><value>Preview only</value></data>
+  <data name="ChatOpenImage" xml:space="preserve"><value>Open image {0}</value></data>
+  <data name="ChatImageFit" xml:space="preserve"><value>Fit</value></data>
+  <data name="ChatImageActualSize" xml:space="preserve"><value>100%</value></data>
+  <data name="ChatImagesInGallery" xml:space="preserve"><value>Images shown in the turn gallery.</value></data>
   <data name="CostEstimated" xml:space="preserve"><value>Estimated cost</value></data>
   <data name="CostReported" xml:space="preserve"><value>Cost</value></data>
   <data name="TrustTitle" xml:space="preserve"><value>Review shared project settings</value></data>

@@ -27,4 +27,5 @@ internal enum PreviewScenario : byte
     Trust = 22,
     LeaseLost = 23,
     ReadOnly = 24,
+    Images = 25,
 }

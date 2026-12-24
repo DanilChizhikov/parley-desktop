@@ -82,12 +82,14 @@ internal sealed class MessageBlock : StackPanel, ITranscriptBlock
                 continue;
             }
 
-            var content = new StackPanel { Spacing = 4 };
-            if (attachment.CreateImage(128) is { } image)
+            if (attachment.IsImage)
             {
-                content.Children.Add(image);
+                var card = ImageStrip.CreateCard(attachment);
+                _attachments.Children.Add(card);
+                continue;
             }
 
+            var content = new StackPanel { Spacing = 4 };
             var name = new TextBlock { Text = attachment.Name, MaxWidth = 150, TextTrimming = TextTrimming.CharacterEllipsis };
             name.Classes.Add("caption");
             content.Children.Add(name);
