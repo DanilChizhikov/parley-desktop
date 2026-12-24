@@ -5,8 +5,8 @@
 <h1 align="center">Parley Desktop</h1>
 
 <p align="center">
-  Run coding agents across multiple projects in one window.<br>
-  Bring your Claude Code or Codex sign-in, or connect an OpenAI-compatible model.
+  Run coding agents across multiple projects in one workspace on Windows, macOS and Linux.<br>
+  Use your existing Claude Code or Codex sign-in, or connect an OpenAI-compatible model.
 </p>
 
 <p align="center">
@@ -24,18 +24,22 @@
 - **One workspace for your projects.** Switch between folders and chats while agents work in the background. Filter the sidebar to see which chats need input.
 - **Parallel worktrees.** Give each task a branch and working directory. Review the diff and merge changes when ready.
 - **Flexible chat panes.** Split the workspace to compare answers, follow a second task or switch providers mid-conversation.
-- **Files and edits.** Browse source files, inspect syntax-highlighted changes and save edits without leaving the project.
-- **Tools and permissions.** Choose when to approve actions, connect MCP servers and share skills across projects.
+- **Files and code navigation.** Browse and edit source files, inspect syntax-highlighted diffs, and find C# symbol usages across the active worktree.
+- **Rich chat.** Write Markdown, attach files and images, inspect tool results, and open images returned by agents in a gallery.
+- **Agent orchestration.** Follow delegated work in the agent graph and start chats with orchestrator, worker, reviewer or custom roles.
+- **Tools and permissions.** Choose when to approve actions, connect MCP servers, share skills and reuse presets across projects.
+
+The screenshots use the built-in preview with sample project data. See the [changelog](CHANGELOGS.md) for features included in each release.
 
 ### Follow delegated work
 
-Open the agent graph to see how tasks are connected. Select a child agent to inspect its activity or open its chat.
+Open the agent graph to see how tasks are connected. Select a child agent to inspect its activity or open its chat. Use the menu next to **New chat** to start an orchestrator, worker or reviewer chat. Configure custom Markdown role presets under **Preferences → MCP and skills → Role presets**.
 
 ![The agent graph showing two completed subtasks in the light theme](docs/parley-agents.png)
 
 ## Installation
 
-Choose the build for your processor from [GitHub Releases](https://github.com/DanilChizhikov/parley-desktop/releases). The installers include the .NET runtime.
+Choose the build for your processor from [GitHub Releases](https://github.com/DanilChizhikov/parley-desktop/releases). The installers include the .NET runtime. Claude Code and Codex require their respective CLIs; install and sign in to the provider you plan to use. An OpenAI-compatible API does not require a provider CLI.
 
 | Platform | x64 | ARM64 |
 | --- | --- | --- |
@@ -54,7 +58,7 @@ See [Desktop releases](docs/releases.md) for update channels and package details
 
 1. Select **Add folder** and choose a project folder.
 2. In the composer, choose a provider and permission mode. Open the model picker to choose a model and reasoning effort. Parley remembers the last selection for each profile. Supported models also offer Claude Code **Ultracode** or Codex **Persistent**. **Preferences → Providers** opens profile settings in the same window. Claude Code and Codex can use an existing CLI sign-in. For an OpenAI-compatible API, add an endpoint and model. HTTPS endpoints accept a key stored in the system keychain. Loopback HTTP endpoints can run without a key.
-3. Press **Enter** or **Ctrl/Command+Enter** to send. **Shift+Enter** adds a line. In the chat view, **Shift+Tab** cycles permissions even when focus is outside the message editor.
+3. Write a message with Markdown highlighting as you type. Press **Enter** or **Ctrl/Command+Enter** to send. **Shift+Enter** adds a line. In the chat view, **Shift+Tab** cycles permissions even when focus is outside the message editor.
 
 ## Working with chats
 
@@ -64,7 +68,7 @@ Sending while a turn is running queues your message. Choose **Send** on a queued
 
 Choose **System**, **Light**, **Dark**, or **Dracula** in **Preferences → Appearance**.
 
-The workspace rail switches between chats and the agent graph. Filter projects with **Needs attention**, use **Chat | Files** in the workspace header, and open the eight Details tabs with **Ctrl/Command+I**. **Ctrl/Command+B** toggles the sidebar and **Ctrl/Command+,** opens Preferences.
+The workspace rail switches between chats and the agent graph. Filter projects with **Needs attention**, use **Chat | Files** in the workspace header, and open the Details panel with **Ctrl/Command+I**. **Ctrl/Command+B** toggles the sidebar and **Ctrl/Command+,** opens Preferences.
 
 Open **Details → Usage** to see the current chat's token counts and a breakdown by model, agent, or turn when available. The panel also shows context window usage and provider session and weekly limits, including reset times when reported.
 
@@ -74,9 +78,15 @@ Open a second chat with **Split view**, **Ctrl/Command+\\**, or a chat tab's con
 
 Choose **New worktree chat** in the sidebar to select a base branch, name the new branch, choose a provider and role, and optionally send a first message. **Changes** shows the session's changed files and opens the merge review.
 
-**Preferences → Updates** controls the Stable or Preview channel and automatic downloads. When a downloaded update is ready, open its release notes from the sidebar to restart and install it. Update preferences apply after restarting Parley. Unpackaged builds and Linux packages managed by the system package manager do not download in-app updates.
+**Preferences → Updates** controls the Stable or Preview (beta releases) channel and automatic downloads. When a downloaded update is ready, open its release notes from the sidebar to restart and install it. Update preferences apply after restarting Parley. Unpackaged builds and Linux packages managed by the system package manager do not download in-app updates.
 
 Open **Preferences → Updates → Preview chat UI** or run `./scripts/run.sh -s -- --preview`. The preview runs in a temporary workspace. Choose a scripted case from **Scenarios**, including approvals, questions, sign-in recovery, and cancellation.
+
+### Images in chat
+
+Use the composer’s attachment button to include PNG, JPEG, WebP or GIF images (up to 4 MB each, within the eight-attachment limit). Image input requires a compatible provider and model. Attached images appear in the chat, and images returned by supported agent tools (including image reads and screenshots) appear as a gallery grouped by turn. Click any image to inspect it individually. Choose **Fit** or **100%** in the viewer; when only a preview is available, Parley labels it accordingly.
+
+![An attached reference image and two images returned by agent tools in a single turn gallery](docs/parley-images.png)
 
 ## MCP, skills and storage
 
@@ -97,6 +107,14 @@ New chats start in the main project folder by default. Select **Worktree** next 
 The **Files** tab browses the active chat's working directory, or the project folder before a chat is selected. Expand folders to load their contents and select a file to see a syntax-highlighted preview. Use **Open externally** for files outside the built-in preview, including binaries and files over 2 MiB.
 
 Edit text in **Files** and save with **Save** or **Ctrl/Command+S**. If the file changes on disk, choose whether to reload it or overwrite the changed version. Parley prompts about unsaved edits before leaving the file. Right-click a project to remove it from the workspace while keeping its folder and chat history.
+
+### Find C# usages
+
+Code Vision displays clickable usage counts above C# declarations, including classes, methods, fields, properties, parameters and local variables. Open **Find Usages** by clicking a count, choosing it in the context menu, or pressing **Option+F7** on macOS / **Alt+F7** on Windows and Linux. **Command+Click** on macOS / **Ctrl+Click** on Windows and Linux jumps directly when there is one usage or opens the results panel when there are several.
+
+Results are grouped by file with line and column positions. Select **Current worktree** or **Current file**, move between matches, and return to the starting location. The results stay open when navigating to another file. The background Roslyn index analyzes C# source without building or executing the project; it accounts for project and Unity assembly boundaries and excludes unresolved references.
+
+![C# Code Vision counts above declarations and two usage results in another file](docs/parley-usages.png)
 
 On macOS, press **Option+Backspace** to delete the previous word in the message editor or in an editable file.
 
