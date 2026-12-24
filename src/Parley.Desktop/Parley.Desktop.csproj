@@ -19,6 +19,7 @@
     <PackageReference Include="Velopack" Version="1.2.161" />
     <PackageReference Include="YamlDotNet" Version="13.1.1" />
     <InternalsVisibleTo Include="Parley.Desktop.Tests" />
+    <InternalsVisibleTo Include="Parley.Desktop.Screenshots" />
   </ItemGroup>
   <ItemGroup>
     <AvaloniaResource Include="Assets/**" />

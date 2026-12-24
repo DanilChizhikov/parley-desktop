@@ -29,7 +29,7 @@
 - **Agent orchestration.** Follow delegated work in the agent graph and start chats with orchestrator, worker, reviewer or custom roles.
 - **Tools and permissions.** Choose when to approve actions, connect MCP servers, share skills and reuse presets across projects.
 
-The screenshots use the built-in preview with sample project data. See the [changelog](CHANGELOGS.md) for features included in each release.
+The screenshots use the built-in preview with sample project data. See the [changelog](CHANGELOGS.md) for features included in each release. To regenerate the screenshots, run `./scripts/capture-readme.sh` (see [script options](scripts/README.md)).
 
 ### Follow delegated work
 
