@@ -14,6 +14,7 @@ using Parley.Desktop.Appearance;
 using Parley.Desktop.Chat;
 using Parley.Desktop.Properties;
 using Parley.Desktop.Infrastructure;
+using Parley.Desktop.Files.Usages;
 using Parley.Desktop.Settings;
 using Parley.Desktop.Workspace;
 using TextMateSharp.Grammars;
@@ -43,6 +44,8 @@ public sealed partial class FileBrowser : UserControl, IDisposable
     public FileBrowser()
     {
         InitializeComponent();
+        _codeLens = new CodeLensRenderer(Editor);
+        BindCodeUsages();
         AutomationProperties.SetName(FileTree, UiText.Get("FileTree"));
         AutomationProperties.SetName(Editor, UiText.Get("FileEditor"));
         LineIcon.Label(OpenExternalButton, UiText.Get("OpenExternal"));
@@ -80,6 +83,8 @@ public sealed partial class FileBrowser : UserControl, IDisposable
 
     public void Dispose()
     {
+        _usageIndex.Dispose();
+        _usageCursor.Dispose();
         StopWatching();
         _rootLifetime?.Cancel();
         _rootLifetime?.Dispose();
@@ -101,6 +106,7 @@ public sealed partial class FileBrowser : UserControl, IDisposable
         _files = root is null ? null : new ProjectFiles(root);
         _changes.Clear();
         _rootLifetime = root is null ? null : new CancellationTokenSource();
+        SetUsageRoot(_files, _rootLifetime?.Token ?? default);
         ClearFile();
         FileTree.Items.Clear();
         if (root is not null)
@@ -350,6 +356,12 @@ public sealed partial class FileBrowser : UserControl, IDisposable
 
     private void OnFileShortcut(object? sender, KeyEventArgs args)
     {
+        if (HandleUsageShortcut(args))
+        {
+            args.Handled = true;
+            return;
+        }
+
         if (args.Key == Key.S && args.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta && IsDirty)
         {
             RunFileActionAsync(owner => SaveAsync(owner));
@@ -475,6 +487,7 @@ public sealed partial class FileBrowser : UserControl, IDisposable
                 Editor.IsVisible = true;
                 PreviewMessage.IsVisible = false;
                 WatchFile(entry, files, token);
+                UpdateUsageDocument();
             }
             else
             {
@@ -685,6 +698,7 @@ public sealed partial class FileBrowser : UserControl, IDisposable
     private void ShowMessage(string key)
     {
         Editor.IsVisible = false;
+        ClearUsageDocument();
         Editor.Text = string.Empty;
         PreviewMessage.Text = UiText.Get(key);
         PreviewMessage.IsVisible = true;

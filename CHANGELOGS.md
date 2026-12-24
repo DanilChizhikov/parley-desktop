@@ -2,6 +2,8 @@
 
 ### Unreleased
 
+- Find C# symbol usages in Files with clickable Code Vision counts, Command/Ctrl-click navigation, and grouped worktree search results.
+
 - Images attached to chat messages and returned by agent tools appear as clickable previews. Images from multiple tool calls in one turn share a gallery with individual Fit and 100% viewing.
 
 - **Shift+Tab** cycles permissions even when focus is outside the message editor. On macOS, **Option+Backspace** deletes the previous word in message and file editors.

@@ -233,6 +233,19 @@ public sealed partial class MainWindow
                     file.SetLength(2 * 1024 * 1024 + 1);
                 }
                 break;
+            case "usages":
+                await File.WriteAllTextAsync(path, PreviewCode, token);
+                var companion = Path.Combine(root, "ComposerView.cs");
+                await File.WriteAllTextAsync(companion, """
+                    namespace Parley.Desktop;
+
+                    internal sealed class ComposerView
+                    {
+                        public string PlanLabel() => ModePicker.Label(true);
+                        public string ManualLabel() => ModePicker.Label(false);
+                    }
+                    """, token);
+                break;
             default:
                 await File.WriteAllTextAsync(path, PreviewCode, token);
                 break;

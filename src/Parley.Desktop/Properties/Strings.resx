@@ -967,4 +967,28 @@
   <data name="SettingsGlobalFolder" xml:space="preserve"><value>Global</value></data>
   <data name="SettingsProjectFolder" xml:space="preserve"><value>Project · {0}</value></data>
   <data name="ReloadMcpServers" xml:space="preserve"><value>Reload</value></data>
+  <data name="CodeFindUsages" xml:space="preserve"><value>Find Usages</value></data>
+  <data name="CodeUsageOne" xml:space="preserve"><value>{0} usage</value></data>
+  <data name="CodeUsageMany" xml:space="preserve"><value>{0} usages</value></data>
+  <data name="CodeUsageRefresh" xml:space="preserve"><value>Refresh usages</value></data>
+  <data name="CodeUsageClose" xml:space="preserve"><value>Close Find Usages</value></data>
+  <data name="CodeUsagePrevious" xml:space="preserve"><value>Previous usage</value></data>
+  <data name="CodeUsageNext" xml:space="preserve"><value>Next usage</value></data>
+  <data name="CodeUsageWorktree" xml:space="preserve"><value>Current worktree</value></data>
+  <data name="CodeUsageCurrentFile" xml:space="preserve"><value>Current file</value></data>
+  <data name="CodeUsageScope" xml:space="preserve"><value>Scope</value></data>
+  <data name="CodeUsageOneFile" xml:space="preserve"><value>{0} file</value></data>
+  <data name="CodeUsageManyFiles" xml:space="preserve"><value>{0} files</value></data>
+  <data name="CodeUsageCut" xml:space="preserve"><value>Cut</value></data>
+  <data name="CodeUsagePaste" xml:space="preserve"><value>Paste</value></data>
+  <data name="CodeUsageSourceAnalysis" xml:space="preserve"><value>C# source analysis · unresolved references excluded</value></data>
+  <data name="CodeUsageNoResults" xml:space="preserve"><value>No usages found in the selected scope.</value></data>
+  <data name="CodeUsageIndexing" xml:space="preserve"><value>Indexing current worktree…</value></data>
+  <data name="CodeUsageUnavailable" xml:space="preserve"><value>Symbol analysis unavailable. Refresh to retry.</value></data>
+  <data name="CodeUsageUnresolved" xml:space="preserve"><value>No resolved symbol at this location.</value></data>
+  <data name="CodeUsageStale" xml:space="preserve"><value>Source changed. Find usages again.</value></data>
+  <data name="CodeUsageBack" xml:space="preserve"><value>Return to source location</value></data>
+  <data name="CodeUsageShortcutMac" xml:space="preserve"><value>Find Usages (⌘+Click or ⌥F7)</value></data>
+  <data name="CodeUsageShortcutOther" xml:space="preserve"><value>Find Usages (Ctrl+Click or Alt+F7)</value></data>
+  <data name="CodeUsageDeclaration" xml:space="preserve"><value>Go to Declaration</value></data>
 </root>
