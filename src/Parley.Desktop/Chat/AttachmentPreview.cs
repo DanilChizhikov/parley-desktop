@@ -13,8 +13,22 @@ internal sealed record AttachmentPreview(string Name, byte[]? Thumbnail = null)
 
     public byte[]? ImageData { get; init; }
     public string? Origin { get; init; }
-    internal bool IsImage => ImageData is not null || Thumbnail is not null || Origin is not null;
+    public string? AssetId { get; init; }
+    public int PixelWidth { get; init; }
+    public int PixelHeight { get; init; }
+    public bool Unavailable { get; init; }
+    internal ChatImageStore? Storage { get; init; }
+    internal bool IsImage => ImageData is not null || Thumbnail is not null || Origin is not null || AssetId is not null || Unavailable;
+    internal bool HasOriginal => ImageData is not null || AssetId is not null;
     internal byte[]? ViewData => ImageData ?? Thumbnail;
+
+    internal PixelSize? DisplaySize => PixelWidth > 0 && PixelHeight > 0 ? new PixelSize(PixelWidth, PixelHeight) : Dimensions(ViewData);
+
+    internal Task<byte[]?> LoadOriginalAsync(CancellationToken token) => AssetId is { } id && Storage is { } store
+        ? store.ReadAsync(id, false, token) : Task.FromResult(ViewData);
+
+    internal Task<byte[]?> LoadThumbnailAsync(CancellationToken token) => AssetId is { } id && Storage is { } store
+        ? store.ReadAsync(id, true, token) : Task.FromResult(Thumbnail ?? ImageData);
 
     internal static AttachmentPreview FromAttachment(ChatAttachment attachment)
     {

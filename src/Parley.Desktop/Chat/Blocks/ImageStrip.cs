@@ -10,18 +10,6 @@ namespace Parley.Desktop.Chat.Blocks;
 
 internal static class ImageStrip
 {
-    internal static Control Create(IReadOnlyList<AttachmentPreview> images)
-    {
-        var panel = new WrapPanel { ItemSpacing = 8, LineSpacing = 8 };
-        for (var index = 0; index < images.Count; index++)
-        {
-            var card = CreateCard(images[index]);
-            panel.Children.Add(card);
-        }
-
-        return panel;
-    }
-
     internal static Control CreateCard(AttachmentPreview attachment)
     {
         var name = Typography.Text(attachment.Name, "caption");
@@ -37,10 +25,8 @@ internal static class ImageStrip
             details.Children.Add(origin);
         }
 
-        var data = attachment.ViewData;
-        var dimensions = AttachmentPreview.Dimensions(data);
-        var preview = attachment.CreateImage(160);
-        if (dimensions is not { } size || preview is null)
+        var dimensions = attachment.DisplaySize;
+        if (attachment.Unavailable || dimensions is not { } size)
         {
             var missing = Typography.Text(UiText.Get("ImageUnavailable"), "muted small");
             missing.TextWrapping = TextWrapping.Wrap;
@@ -51,11 +37,9 @@ internal static class ImageStrip
             return unavailable;
         }
 
-        preview.Height = 112;
-        preview.Width = 158;
-        preview.Stretch = Stretch.Uniform;
+        var preview = new ImagePreviewPresenter(attachment);
         var metadata = UiText.Format("ChatImageDimensions", size.Width, size.Height);
-        if (attachment.ImageData is null)
+        if (!attachment.HasOriginal)
         {
             metadata += " · " + UiText.Get("ChatImagePreviewOnly");
         }
@@ -76,9 +60,17 @@ internal static class ImageStrip
         ToolTip.SetTip(button, description);
         button.Click += async (_, _) =>
         {
-            if (TopLevel.GetTopLevel(button) is Window owner)
+            if (button.IsEnabled && TopLevel.GetTopLevel(button) is Window owner)
             {
-                await ImageViewerDialog.ShowAsync(owner, attachment);
+                button.IsEnabled = false;
+                try
+                {
+                    await ImageViewerDialog.ShowAsync(owner, attachment);
+                }
+                finally
+                {
+                    button.IsEnabled = true;
+                }
             }
         };
         return button;

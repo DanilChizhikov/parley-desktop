@@ -9,7 +9,7 @@ namespace Parley.Desktop.Chat.Blocks;
 internal sealed class ImageGalleryBlock : Border, ITranscriptBlock
 {
     private readonly ChatLine _line;
-    private readonly ContentControl _gallery = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch };
+    private readonly WrapPanel _gallery = new() { ItemSpacing = 8, LineSpacing = 8, HorizontalAlignment = HorizontalAlignment.Stretch };
     private readonly TextBlock _count;
     private IReadOnlyList<AttachmentPreview>? _shown;
 
@@ -40,8 +40,29 @@ internal sealed class ImageGalleryBlock : Border, ITranscriptBlock
             return;
         }
 
-        _shown = images;
         _count.Text = images.Count == 1 ? UiText.Get("ChatSingleImage") : UiText.Format("ChatImageCount", images.Count);
-        _gallery.Content = ImageStrip.Create(images);
+        for (var index = 0; index < images.Count; index++)
+        {
+            if (index < _gallery.Children.Count && _shown is not null && index < _shown.Count && Equals(_shown[index], images[index]))
+            {
+                continue;
+            }
+
+            var card = ImageStrip.CreateCard(images[index]);
+            if (index < _gallery.Children.Count)
+            {
+                _gallery.Children[index] = card;
+            }
+            else
+            {
+                _gallery.Children.Add(card);
+            }
+        }
+
+        while (_gallery.Children.Count > images.Count)
+        {
+            _gallery.Children.RemoveAt(_gallery.Children.Count - 1);
+        }
+        _shown = images;
     }
 }

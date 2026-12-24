@@ -5,6 +5,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Parley.Desktop.Appearance;
+using Parley.Desktop.Infrastructure;
 using Parley.Desktop.Properties;
 using Parley.Desktop.Shell;
 
@@ -12,6 +13,7 @@ namespace Parley.Desktop.Chat.Blocks;
 
 internal sealed class ImageViewerDialog : DialogView<bool>
 {
+    private static readonly SemaphoreSlim ViewerSlot = new(1);
     private readonly Bitmap _bitmap;
     private readonly Image _image;
     private readonly ScrollViewer _stage;
@@ -41,41 +43,74 @@ internal sealed class ImageViewerDialog : DialogView<bool>
         footer.Children.Add(_actual);
         footer.Children.Add(close);
         var description = UiText.Format("ChatImageDimensions", bitmap.PixelSize.Width, bitmap.PixelSize.Height);
-        if (attachment.ImageData is null)
+        if (!attachment.HasOriginal)
         {
             description += " · " + UiText.Get("ChatImagePreviewOnly");
         }
 
         SetLayout(_stage, footer, (IconGeometry.Image, description, "muted"));
         SetZoom(false);
-        Closed += (_, _) =>
-        {
-            _image.Source = null;
-            _bitmap.Dispose();
-        };
+        Closed += (_, _) => _image.Source = null;
     }
 
     internal static async Task ShowAsync(Window owner, AttachmentPreview attachment)
     {
-        var bytes = attachment.ViewData;
-        if (AttachmentPreview.Dimensions(bytes) is null || bytes is null)
+        if (!await ViewerSlot.WaitAsync(0))
         {
             return;
         }
 
-        Bitmap bitmap;
         try
         {
-            using var source = new MemoryStream(bytes, writable: false);
-            bitmap = new Bitmap(source);
+            await ShowOriginalAsync(owner, attachment);
         }
-        catch (Exception error) when (error is ArgumentException or IOException or InvalidOperationException or NotSupportedException)
+        finally
         {
+            ViewerSlot.Release();
+        }
+    }
+
+    private static async Task ShowOriginalAsync(Window owner, AttachmentPreview attachment)
+    {
+        Bitmap? bitmap = null;
+        try
+        {
+            bitmap = await Task.Run(async () =>
+            {
+                var bytes = await attachment.LoadOriginalAsync(CancellationToken.None).ConfigureAwait(false);
+                if (bytes is null || AttachmentPreview.Dimensions(bytes) is null)
+                {
+                    return null;
+                }
+
+                using var source = new MemoryStream(bytes, writable: false);
+                return new Bitmap(source);
+            });
+        }
+        catch (Exception error) when (error is ArgumentException or IOException or InvalidOperationException or NotSupportedException or UnauthorizedAccessException)
+        {
+        }
+
+        if (bitmap is null)
+        {
+            if (owner.IsVisible)
+            {
+                var text = (attachment.Name, UiText.Get("ImageUnavailable"));
+                var close = UiText.Get("CloseDialog");
+                await ChoiceDialog.ShowAsync(owner, text, close);
+            }
+
             return;
         }
 
-        var dialog = new ImageViewerDialog(attachment, bitmap);
-        await dialog.ShowDialog(owner);
+        using (bitmap)
+        {
+            if (owner.IsVisible)
+            {
+                var dialog = new ImageViewerDialog(attachment, bitmap);
+                await dialog.ShowDialog(owner);
+            }
+        }
     }
 
     private void SetZoom(bool actual)

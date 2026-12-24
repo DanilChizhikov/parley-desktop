@@ -148,7 +148,7 @@ internal static class ToolCardBody
 
         var failed = call.Status == ToolRunStatus.Failed;
         var content = ToolResultContent.Parse(call.Result);
-        if (content.Images.Count > 0)
+        if (call.GalleryImages || content.Images.Count > 0)
         {
             if (content.Text.Length > 0)
             {
