@@ -174,6 +174,7 @@ internal sealed class UsageIndexSession(UsageSourceReader reader, CodeUsageAnaly
             watcher.Filters.Add("*.cs");
             watcher.Filters.Add("*.csproj");
             watcher.Filters.Add("*.asmdef");
+            watcher.Filters.Add("*.asmref");
             watcher.Filters.Add("*.asmdef.meta");
             FileSystemEventHandler changed = (_, args) => OnChanged(files, args.FullPath);
             watcher.Changed += changed;

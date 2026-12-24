@@ -78,7 +78,7 @@ internal sealed class UsageSourceReader
                 }
 
                 var extension = Path.GetExtension(child);
-                if (extension.Equals(".csproj", StringComparison.OrdinalIgnoreCase) || extension.Equals(".asmdef", StringComparison.OrdinalIgnoreCase))
+                if (extension.Equals(".csproj", StringComparison.OrdinalIgnoreCase) || extension.Equals(".asmdef", StringComparison.OrdinalIgnoreCase) || extension.Equals(".asmref", StringComparison.OrdinalIgnoreCase))
                 {
                     if (descriptors.Count >= MaximumDescriptors)
                     {
