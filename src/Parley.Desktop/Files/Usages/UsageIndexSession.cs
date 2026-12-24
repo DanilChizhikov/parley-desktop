@@ -12,6 +12,8 @@ internal sealed class UsageIndexSession(UsageSourceReader reader, CodeUsageAnaly
     private UsageSource? _current;
     private CancellationToken _rootToken;
     private bool _disposed;
+    private bool _unityRoot;
+    private int _pendingInvalidation;
 
     internal UsageIndex? Index { get; private set; }
     internal UsageIndexState State { get; private set; }
@@ -30,6 +32,7 @@ internal sealed class UsageIndexSession(UsageSourceReader reader, CodeUsageAnaly
         _watcher = null;
         CancelRequest();
         _files = files;
+        _unityRoot = files is not null && UsageSourceReader.IsUnityRoot(files);
         _rootToken = token;
         _current = null;
         Index = null;
@@ -60,10 +63,15 @@ internal sealed class UsageIndexSession(UsageSourceReader reader, CodeUsageAnaly
         Start(files, current);
     }
 
-    internal void ClearCurrent()
+    internal void ClearCurrent(bool invalidate = false)
     {
         _current = null;
         CancelRequest();
+        if (invalidate)
+        {
+            Index = null;
+        }
+
         if (Index is null)
         {
             State = UsageIndexState.None;
@@ -71,7 +79,16 @@ internal sealed class UsageIndexSession(UsageSourceReader reader, CodeUsageAnaly
         }
     }
 
-    private void Start(ProjectFiles files, UsageSource source)
+    internal void Refresh()
+    {
+        if (!_disposed && _files is { } files)
+        {
+            EnsureWatcher(files);
+            Start(files, _current);
+        }
+    }
+
+    private void Start(ProjectFiles files, UsageSource? source)
     {
         CancelRequest();
         Index = null;
@@ -82,7 +99,7 @@ internal sealed class UsageIndexSession(UsageSourceReader reader, CodeUsageAnaly
         _ = BuildAsync(files, source, request);
     }
 
-    private async Task BuildAsync(ProjectFiles files, UsageSource source, CancellationTokenSource request)
+    private async Task BuildAsync(ProjectFiles files, UsageSource? source, CancellationTokenSource request)
     {
         using (request)
         {
@@ -150,11 +167,14 @@ internal sealed class UsageIndexSession(UsageSourceReader reader, CodeUsageAnaly
 
         try
         {
-            var watcher = new FileSystemWatcher(files.Root, "*.cs")
-            {
-                IncludeSubdirectories = true,
-                NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.DirectoryName,
-            };
+            var watcher = new FileSystemWatcher(files.Root);
+            _watcher = watcher;
+            watcher.IncludeSubdirectories = true;
+            watcher.NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.DirectoryName;
+            watcher.Filters.Add("*.cs");
+            watcher.Filters.Add("*.csproj");
+            watcher.Filters.Add("*.asmdef");
+            watcher.Filters.Add("*.asmdef.meta");
             FileSystemEventHandler changed = (_, args) => OnChanged(files, args.FullPath);
             watcher.Changed += changed;
             watcher.Created += changed;
@@ -165,7 +185,6 @@ internal sealed class UsageIndexSession(UsageSourceReader reader, CodeUsageAnaly
                 OnChanged(files, args.FullPath);
             };
             watcher.Error += (_, _) => OnChanged(files, null);
-            _watcher = watcher;
             watcher.EnableRaisingEvents = true;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or PlatformNotSupportedException)
@@ -180,14 +199,20 @@ internal sealed class UsageIndexSession(UsageSourceReader reader, CodeUsageAnaly
         if (path is not null)
         {
             var relative = Path.GetRelativePath(files.Root, path);
-            if (UsageSourceReader.IsIgnored(relative))
+            if (UsageSourceReader.IsIgnored(relative, _unityRoot))
             {
                 return;
             }
         }
 
+        if (Interlocked.Exchange(ref _pendingInvalidation, 1) != 0)
+        {
+            return;
+        }
+
         Dispatcher.UIThread.Post(() =>
         {
+            Interlocked.Exchange(ref _pendingInvalidation, 0);
             if (_disposed || !ReferenceEquals(files, _files))
             {
                 return;

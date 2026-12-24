@@ -22,6 +22,7 @@ public sealed class UsageResultsPanel : UserControl
     private readonly Button _previous;
     private readonly Button _next;
     private readonly HashSet<string> _collapsed = new(WorkspacePaths.Comparer);
+    private readonly Dictionary<int, ResultRow> _visibleRows = [];
     private UsageIndex? _index;
     private UsageSymbol? _result;
     private string? _scopeFile;
@@ -118,6 +119,7 @@ public sealed class UsageResultsPanel : UserControl
         _index = null;
         _result = null;
         _references = [];
+        _visibleRows.Clear();
         _updating = true;
         _list.ItemsSource = null;
         _updating = false;
@@ -167,8 +169,7 @@ public sealed class UsageResultsPanel : UserControl
         }
 
         _selected = index;
-        _collapsed.Remove(location.Path);
-        RenderRows();
+        SelectResultRow(location);
     }
 
     internal void Reset()
@@ -177,6 +178,7 @@ public sealed class UsageResultsPanel : UserControl
         _index = null;
         _result = null;
         _references = [];
+        _visibleRows.Clear();
         _list.ItemsSource = null;
         _selected = -1;
         _collapsed.Clear();
@@ -207,6 +209,7 @@ public sealed class UsageResultsPanel : UserControl
     private void RenderRows()
     {
         var rows = new List<ResultRow>();
+        _visibleRows.Clear();
         var position = 0;
         while (position < _references.Length)
         {
@@ -217,12 +220,15 @@ public sealed class UsageResultsPanel : UserControl
                 end++;
             }
 
-            rows.Add(new ResultRow(path, -1, end - position));
+            rows.Add(new ResultRow(path, -1, end - position, null, null));
             if (!_collapsed.Contains(path))
             {
                 for (var index = position; index < end; index++)
                 {
-                    rows.Add(new ResultRow(path, index, 0));
+                    var location = _references[index];
+                    var row = new ResultRow(path, index, 0, location, _index?.Document(path));
+                    rows.Add(row);
+                    _visibleRows.Add(index, row);
                 }
             }
 
@@ -231,7 +237,7 @@ public sealed class UsageResultsPanel : UserControl
 
         _updating = true;
         _list.ItemsSource = rows;
-        var selected = rows.FirstOrDefault(row => row.Index == _selected && row.Index >= 0);
+        _visibleRows.TryGetValue(_selected, out var selected);
         _list.SelectedItem = selected;
         if (selected is not null)
         {
@@ -257,12 +263,11 @@ public sealed class UsageResultsPanel : UserControl
             return header;
         }
 
-        if (_index?.Document(row.Path) is not { } document || row.Index >= _references.Length)
+        if (row.Document is not { } document || row.Location is not { } location)
         {
             return new TextBlock();
         }
 
-        var location = _references[row.Index];
         var line = Typography.Text($"{location.Line}:{location.Column}", "caption muted");
         line.FontFamily = Typography.Mono;
         var snippet = Snippet(document.Text, location);
@@ -318,8 +323,13 @@ public sealed class UsageResultsPanel : UserControl
             return;
         }
 
+        if (row.Index >= _references.Length || row.Location is not { } location || _references[row.Index] != location)
+        {
+            return;
+        }
+
         _selected = row.Index;
-        Navigate?.Invoke(_references[row.Index]);
+        Navigate?.Invoke(location);
     }
 
     private void Step(int delta)
@@ -332,10 +342,34 @@ public sealed class UsageResultsPanel : UserControl
         _selected = _selected < 0 ? delta < 0 ? _references.Length - 1 : 0
             : (_selected + delta + _references.Length) % _references.Length;
         var location = _references[_selected];
-        _collapsed.Remove(location.Path);
-        RenderRows();
+        SelectResultRow(location);
         Navigate?.Invoke(location);
     }
 
-    private sealed record ResultRow(string Path, int Index, int Count);
+    private void SelectResultRow(UsageLocation location)
+    {
+        if (_collapsed.Remove(location.Path))
+        {
+            RenderRows();
+            return;
+        }
+
+        if (!_visibleRows.TryGetValue(_selected, out var row))
+        {
+            return;
+        }
+
+        _updating = true;
+        try
+        {
+            _list.SelectedItem = row;
+            _list.ScrollIntoView(row);
+        }
+        finally
+        {
+            _updating = false;
+        }
+    }
+
+    private sealed record ResultRow(string Path, int Index, int Count, UsageLocation? Location, UsageDocument? Document);
 }

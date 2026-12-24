@@ -24,6 +24,7 @@ public sealed partial class FileBrowser
     private string? _usageBackText;
     private int? _usageContextOffset;
     private bool _usageNavigating;
+    private bool _usageUnityRoot;
 
     private void BindCodeUsages()
     {
@@ -56,7 +57,7 @@ public sealed partial class FileBrowser
         UsageBackButton.Click += (_, _) => RestoreUsageOrigin();
         UsageResults.Navigate += NavigateUsage;
         UsageResults.Closed += CloseUsageResults;
-        UsageResults.Refresh += () => UpdateUsageDocument(force: true);
+        UsageResults.Refresh += RefreshUsageResults;
         var find = new MenuItem { Header = UiText.Get("CodeFindUsages") };
         var declaration = new MenuItem { Header = UiText.Get("CodeUsageDeclaration") };
         var copy = new MenuItem { Header = UiText.Get("Copy") };
@@ -84,16 +85,18 @@ public sealed partial class FileBrowser
         CloseUsageResults();
         _usageSource = null;
         _usageBoundIndex = null;
+        _usageUnityRoot = files is not null && UsageSourceReader.IsUnityRoot(files);
         _usageIndex.SetRoot(files, token);
         _codeLens.Set(null, null);
     }
 
     private void ClearUsageDocument()
     {
+        var discarded = _usageSource is not null && Editor.IsModified;
         _usageSource = null;
         _usageBoundIndex = null;
         _codeLens.Set(null, null);
-        _usageIndex.ClearCurrent();
+        _usageIndex.ClearCurrent(discarded);
         FindUsagesButton.IsVisible = false;
     }
 
@@ -102,7 +105,7 @@ public sealed partial class FileBrowser
     private void UpdateUsageDocument(bool force = false)
     {
         if (_preview is not { State: FilePreviewState.Text } || _selected is not { } entry ||
-            !UsageSourceReader.IsCSharp(entry.RelativePath) || UsageSourceReader.IsIgnored(entry.RelativePath))
+            !UsageSourceReader.IsCSharp(entry.RelativePath) || UsageSourceReader.IsIgnored(entry.RelativePath, _usageUnityRoot))
         {
             ClearUsageDocument();
             return;
@@ -113,6 +116,18 @@ public sealed partial class FileBrowser
         FindUsagesButton.IsVisible = true;
         _usageIndex.Update(source, force);
         ApplyUsageState();
+    }
+
+    private void RefreshUsageResults()
+    {
+        if (CurrentUsageSource() is not null)
+        {
+            UpdateUsageDocument(force: true);
+        }
+        else
+        {
+            _usageIndex.Refresh();
+        }
     }
 
     private UsageSymbol? CurrentUsageSymbol(int offset)

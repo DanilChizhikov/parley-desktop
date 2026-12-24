@@ -16,26 +16,49 @@ internal sealed class CodeUsageAnalysis
     {
         var trees = new SyntaxTree[sources.Count];
         var texts = new SourceText[sources.Count];
-        var options = new CSharpParseOptions(LanguageVersion.Preview);
+        var groups = new Dictionary<string, List<SyntaxTree>>(WorkspacePaths.Comparer);
+        var definitions = new Dictionary<string, UsageAssembly>(WorkspacePaths.Comparer);
         for (var i = 0; i < sources.Count; i++)
         {
             token.ThrowIfCancellationRequested();
             var source = sources[i];
             texts[i] = SourceText.From(source.Text);
+            var definition = source.Assembly ?? new UsageAssembly(string.Empty, []);
+            var options = new CSharpParseOptions(LanguageVersion.Preview, preprocessorSymbols: definition.Defines);
             trees[i] = CSharpSyntaxTree.ParseText(texts[i], options, source.Path, cancellationToken: token);
+            if (source.AmbiguousAssembly)
+            {
+                continue;
+            }
+
+            if (!groups.TryGetValue(definition.Id, out var group))
+            {
+                group = [];
+                groups.Add(definition.Id, group);
+                definitions.Add(definition.Id, definition);
+            }
+
+            group.Add(trees[i]);
         }
 
-        var compilationOptions = new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, concurrentBuild: false, allowUnsafe: true);
-        var compilation = CSharpCompilation.Create("ParleyUsageAnalysis", trees, References.Value, compilationOptions);
+        var graph = new UsageCompilationGraph(groups, definitions, References.Value);
         var symbols = new Dictionary<ISymbol, SymbolEntry>(SymbolEqualityComparer.Default);
+        var sourceSymbols = new Dictionary<SourceSymbolKey, SymbolEntry>();
         var entries = new List<SymbolEntry>();
         var documents = new Dictionary<string, UsageDocument>(WorkspacePaths.Comparer);
         var occurrences = 0;
         for (var i = 0; i < trees.Length; i++)
         {
             token.ThrowIfCancellationRequested();
+            if (sources[i].AmbiguousAssembly)
+            {
+                documents.Add(sources[i].Path, new UsageDocument(sources[i].Text, [], []));
+                continue;
+            }
+
             var tree = trees[i];
             var text = texts[i];
+            var compilation = graph.Get(sources[i].Assembly?.Id ?? string.Empty, token);
             var model = compilation.GetSemanticModel(tree, ignoreAccessibility: false);
             var root = tree.GetRoot(token);
             var bindings = new Dictionary<int, UsageBinding>();
@@ -50,7 +73,7 @@ internal sealed class CodeUsageAnalysis
                     if (Usable(symbol))
                     {
                         var location = Location(declaration, text);
-                        var entry = Entry(symbol!, symbols, entries);
+                        var entry = Entry(symbol!, (symbols, sourceSymbols), entries);
                         entry.Declaration ??= location;
                         var binding = new UsageBinding(entry.Id, location);
                         declarations.Add(binding);
@@ -65,7 +88,7 @@ internal sealed class CodeUsageAnalysis
                     if (Usable(symbol) && (name.Identifier.ValueText != "var" || symbol!.Name == "var"))
                     {
                         var location = Location(name.Identifier, text);
-                        var entry = Entry(symbol!, symbols, entries);
+                        var entry = Entry(symbol!, (symbols, sourceSymbols), entries);
                         entry.References.Add(location);
                         bindings.TryAdd(location.Offset, new UsageBinding(entry.Id, location));
                         CheckLimit(++occurrences);
@@ -83,7 +106,7 @@ internal sealed class CodeUsageAnalysis
                         }
 
                         var location = Location(syntaxToken, text);
-                        var entry = Entry(symbol!, symbols, entries);
+                        var entry = Entry(symbol!, (symbols, sourceSymbols), entries);
                         entry.References.Add(location);
                         if (node is not ObjectCreationExpressionSyntax)
                         {
@@ -168,21 +191,62 @@ internal sealed class CodeUsageAnalysis
         symbol is not null && symbol.Kind is not (SymbolKind.Namespace or SymbolKind.ErrorType) &&
         symbol is not ITypeSymbol { TypeKind: TypeKind.Error };
 
-    private static SymbolEntry Entry(ISymbol symbol, Dictionary<ISymbol, SymbolEntry> symbols, List<SymbolEntry> entries)
+    private static SymbolEntry Entry(ISymbol symbol,
+        (Dictionary<ISymbol, SymbolEntry> Metadata, Dictionary<SourceSymbolKey, SymbolEntry> Source) maps,
+        List<SymbolEntry> entries)
     {
-        var normalized = symbol is IMethodSymbol { ReducedFrom: { } method } ? method.OriginalDefinition : symbol.OriginalDefinition;
-        if (symbols.TryGetValue(normalized, out var entry))
+        var method = symbol as IMethodSymbol;
+        var normalized = method?.ReducedFrom?.OriginalDefinition ?? method?.PartialDefinitionPart?.OriginalDefinition ?? symbol.OriginalDefinition;
+        var key = SourceKey(normalized);
+        if (key is { } sourceKey && maps.Source.TryGetValue(sourceKey, out var sourceEntry))
         {
-            return entry;
+            return sourceEntry;
+        }
+
+        if (key is null && maps.Metadata.TryGetValue(normalized, out var metadataEntry))
+        {
+            return metadataEntry;
         }
 
         var name = normalized is IMethodSymbol { MethodKind: MethodKind.Constructor } constructor
             ? constructor.ContainingType.Name : normalized.Name;
         var kind = normalized is IMethodSymbol { MethodKind: MethodKind.Constructor } ? "Constructor" : normalized.Kind.ToString();
-        entry = new SymbolEntry(entries.Count, name, kind);
-        symbols.Add(normalized, entry);
+        var entry = new SymbolEntry(entries.Count, name, kind);
+        if (key is { } defined)
+        {
+            maps.Source.Add(defined, entry);
+        }
+        else
+        {
+            maps.Metadata.Add(normalized, entry);
+        }
+
         entries.Add(entry);
         return entry;
+    }
+
+    private static SourceSymbolKey? SourceKey(ISymbol symbol)
+    {
+        SourceSymbolKey? selected = null;
+        var locations = symbol.Locations;
+        for (var i = 0; i < locations.Length; i++)
+        {
+            var location = locations[i];
+            if (!location.IsInSource || location.SourceTree is not { } tree)
+            {
+                continue;
+            }
+
+            var span = location.SourceSpan;
+            var candidate = new SourceSymbolKey(tree.FilePath, span.Start, span.Length, symbol.Kind);
+            if (selected is null || string.CompareOrdinal(candidate.Path, selected.Value.Path) < 0 ||
+                candidate.Path == selected.Value.Path && candidate.Offset < selected.Value.Offset)
+            {
+                selected = candidate;
+            }
+        }
+
+        return selected;
     }
 
     private static UsageLocation Location(SyntaxToken token, SourceText text)
@@ -218,6 +282,8 @@ internal sealed class CodeUsageAnalysis
 
         return references.ToArray();
     }
+
+    private readonly record struct SourceSymbolKey(string Path, int Offset, int Length, SymbolKind Kind);
 
     private sealed class SymbolEntry(int id, string name, string kind)
     {
