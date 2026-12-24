@@ -100,7 +100,7 @@ internal sealed class ChatImagePreparation(ChatImageStore storage, Func<ChatImag
 
         if (legacy is not null)
         {
-            var existing = storage.BindExisting(attachment);
+            var existing = await storage.BindExistingAsync(attachment, token).ConfigureAwait(false);
             return existing ?? await legacy().SaveAsync(attachment, token).ConfigureAwait(false);
         }
 

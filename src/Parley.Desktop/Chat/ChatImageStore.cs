@@ -17,13 +17,13 @@ internal sealed class ChatImageStore(string directory)
     {
         if (attachment.ImageData is null)
         {
-            return Save(attachment, token);
+            return await SaveCoreAsync(attachment, token).ConfigureAwait(false);
         }
 
         await DecodeSlots.WaitAsync(token).ConfigureAwait(false);
         try
         {
-            return await Task.Run(() => Save(attachment, token), token).ConfigureAwait(false);
+            return await Task.Run(() => SaveCoreAsync(attachment, token), token).ConfigureAwait(false);
         }
         finally
         {
@@ -83,11 +83,11 @@ internal sealed class ChatImageStore(string directory)
 
             target.EnsureDirectory();
             var destination = target.AssetPath(name, thumbnail);
-            Write(destination, bytes);
+            await WriteAsync(destination, bytes, token).ConfigureAwait(false);
         }
     }, token);
 
-    internal AttachmentPreview? BindExisting(AttachmentPreview attachment)
+    internal async Task<AttachmentPreview?> BindExistingAsync(AttachmentPreview attachment, CancellationToken token)
     {
         if (attachment.ImageData is not { Length: > 0 and <= AttachmentPreview.MaximumImageBytes } bytes)
         {
@@ -95,24 +95,28 @@ internal sealed class ChatImageStore(string directory)
         }
 
         var id = Id(bytes);
-        try
-        {
-            if (!File.Exists(AssetPath(id, false)) || !File.Exists(AssetPath(id, true)))
-            {
-                return null;
-            }
-            RegularPath.Check(AssetPath(id, false), directory: false);
-            RegularPath.Check(AssetPath(id, true), directory: false);
-            var size = AttachmentPreview.Dimensions(bytes);
-            return size is { } dimensions ? Reference(attachment, id, dimensions) : null;
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
+        if (!await IsCompleteAsync(id, token).ConfigureAwait(false))
         {
             return null;
         }
+
+        var size = AttachmentPreview.Dimensions(bytes);
+        return size is { } dimensions ? Reference(attachment, id, dimensions) : null;
     }
 
-    private AttachmentPreview Save(AttachmentPreview attachment, CancellationToken token)
+    internal async Task<bool> IsCompleteAsync(string id, CancellationToken token)
+    {
+        var original = await ReadAsync(id, false, token).ConfigureAwait(false);
+        if (original is null)
+        {
+            return false;
+        }
+
+        var thumbnail = await ReadAsync(id, true, token).ConfigureAwait(false);
+        return thumbnail is not null && ValidThumbnail(thumbnail);
+    }
+
+    private async Task<AttachmentPreview> SaveCoreAsync(AttachmentPreview attachment, CancellationToken token)
     {
         if (attachment.AssetId is not null)
         {
@@ -127,7 +131,7 @@ internal sealed class ChatImageStore(string directory)
         token.ThrowIfCancellationRequested();
         try
         {
-            var existing = BindExisting(attachment);
+            var existing = await BindExistingAsync(attachment, token).ConfigureAwait(false);
             if (existing is not null)
             {
                 return existing;
@@ -142,8 +146,10 @@ internal sealed class ChatImageStore(string directory)
             var id = Id(bytes);
             EnsureDirectory();
             token.ThrowIfCancellationRequested();
-            Write(AssetPath(id, false), bytes);
-            Write(AssetPath(id, true), preview.Bytes);
+            var originalPath = AssetPath(id, false);
+            var thumbnailPath = AssetPath(id, true);
+            await WriteAsync(originalPath, bytes, token).ConfigureAwait(false);
+            await WriteAsync(thumbnailPath, preview.Bytes, token).ConfigureAwait(false);
             return Reference(attachment, id, preview.Size);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or NotSupportedException)
@@ -180,15 +186,38 @@ internal sealed class ChatImageStore(string directory)
 
     private static string Id(byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
 
-    private static void Write(string path, byte[] bytes)
+    private static async Task WriteAsync(string path, byte[] bytes, CancellationToken token)
     {
-        if (File.Exists(path))
+        try
         {
             RegularPath.Check(path, directory: false);
-            return;
+            var existing = await RegularFileRead.ReadAsync(path, bytes.Length, token).ConfigureAwait(false);
+            if (existing is not null && existing.AsSpan().SequenceEqual(bytes))
+            {
+                return;
+            }
+        }
+        catch (FileNotFoundException)
+        {
         }
 
+        token.ThrowIfCancellationRequested();
         DesktopFileSystem.Instance.ReplaceFileAtomically(path, bytes);
+    }
+
+    private static bool ValidThumbnail(byte[] source)
+    {
+        using var data = SKData.CreateCopy(source);
+        using var codec = SKCodec.Create(data);
+        if (codec is null || codec.EncodedFormat != SKEncodedImageFormat.Jpeg ||
+            codec.Info.Width is <= 0 or > ThumbnailSide || codec.Info.Height is <= 0 or > ThumbnailSide)
+        {
+            return false;
+        }
+
+        var info = new SKImageInfo(codec.Info.Width, codec.Info.Height, SKColorType.Bgra8888, SKAlphaType.Premul);
+        using var bitmap = new SKBitmap(info);
+        return codec.GetPixels(info, bitmap.GetPixels()) == SKCodecResult.Success;
     }
 
     private static (byte[] Bytes, Avalonia.PixelSize Size)? CreateThumbnail(byte[] source)

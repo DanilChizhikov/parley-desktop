@@ -159,7 +159,7 @@ internal sealed class ChatTranscript
                         if (_tools.TryGetValue((record.TurnId, imageCall), out var tool) && tool.Tool is { } call && restored.Count > 0)
                         {
                             call.GalleryImages = true;
-                            SetToolImages(record.TurnId, imageCall, restored);
+                            RestoreToolImages(record.TurnId, imageCall, restored);
                         }
                     }
                     else if (record.Code == "desktop_captured_image")
@@ -1051,6 +1051,36 @@ internal sealed class ChatTranscript
         }
 
         SetToolImages(turn, call.Id, images);
+    }
+
+    private void RestoreToolImages(Guid turn, string call, IReadOnlyList<AttachmentPreview> restored)
+    {
+        if (!_turnImages.TryGetValue(turn, out var results) || !results.TryGetValue(call, out var previous))
+        {
+            SetToolImages(turn, call, restored);
+            return;
+        }
+
+        var available = new Dictionary<string, AttachmentPreview>(StringComparer.Ordinal);
+        for (var index = 0; index < previous.Count; index++)
+        {
+            var image = previous[index];
+            if (image.AssetId is { } id && image.Storage is not null && !image.Unavailable)
+            {
+                available.TryAdd(id, image);
+            }
+        }
+
+        var images = new AttachmentPreview[restored.Count];
+        for (var index = 0; index < restored.Count; index++)
+        {
+            var image = restored[index];
+            images[index] = image.AssetId is { } id && available.TryGetValue(id, out var recovered)
+                ? recovered with { Name = image.Name, Origin = image.Origin }
+                : image;
+        }
+
+        SetToolImages(turn, call, images);
     }
 
     private void SetToolImages(Guid turn, string call, IReadOnlyList<AttachmentPreview> images)
