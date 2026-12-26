@@ -11,6 +11,34 @@ public sealed class LeadAgentTests
     private static readonly BackendProfile Profile = new(BackendKind.Claude) { Model = "worker-model", Effort = "high" };
 
     [TestMethod]
+    public async Task RetryingRequestUsesCurrentProfileAndModeAndRejectedPlanIsNotDirect()
+    {
+        var selected = new BackendProfile(BackendKind.Codex);
+        var attempts = new List<LeadRequestEntry>();
+        var services = (
+            (Func<(LeadRequestEntry Request, IReadOnlyList<LeadTaskEntry> Existing), CancellationToken, Task<LeadSupervisorReport>>)((turn, _) =>
+            {
+                attempts.Add(turn.Request);
+                return Task.FromResult(new LeadSupervisorReport(TurnStatus.Completed, null, "No plan")
+                { Error = "No valid lead plan was accepted." });
+            }),
+            (Func<LeadWorkerCall, Action<Guid>, CancellationToken, Task<LeadWorkerReport>>)((_, _, _) => throw new InvalidOperationException()),
+            (Func<LeadSnapshot, Task>)(_ => Task.CompletedTask),
+            (Func<CancellationToken, Task<IDisposable>>)(_ => Task.FromResult<IDisposable>(new EmptyLease())));
+        var run = new LeadCoordinator(new LeadSnapshot(new LeadSettings(Profile, Profile)), services, CancellationToken.None);
+        run.Submit("request", PermissionMode.BypassPermissions, Profile);
+        await run.WaitAsync();
+        var entry = run.Snapshot.Requests.Single();
+        Assert.IsFalse(entry.Direct);
+        Assert.IsNotNull(entry.Error);
+        run.Retry(entry.Id, string.Empty, PermissionMode.Manual, selected);
+        await run.WaitAsync();
+        Assert.HasCount(2, attempts);
+        Assert.AreEqual(PermissionMode.Manual, attempts[1].Mode);
+        Assert.AreEqual(selected, attempts[1].Supervisor);
+    }
+
+    [TestMethod]
     public void PlanValidatesGraphAndRejectsCyclesOrTraversal()
     {
         var request = Guid.NewGuid();

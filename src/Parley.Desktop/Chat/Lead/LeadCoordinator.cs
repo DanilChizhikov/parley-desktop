@@ -25,8 +25,10 @@ internal sealed class LeadCoordinator
     private bool _persistenceFailed;
 
     internal LeadSnapshot Snapshot { get; private set; }
+    internal void UpdateGeneration(Guid generation) => Snapshot = Snapshot with { Generation = generation };
     internal bool IsExecuting(Guid task) => _running.Contains(task);
     internal bool HasActiveTasks => _running.Count > 0;
+    internal CancellationToken DispatchToken => _dispatch?.Token ?? new CancellationToken(canceled: true);
     internal bool CanDetach => !Snapshot.Enabled && (_persistenceFailed || Snapshot.PausedCleanly) &&
         _operations.All(operation => operation.IsCompleted) && (_pauseTail is null || _pauseTail.IsCompleted);
 
@@ -99,7 +101,7 @@ internal sealed class LeadCoordinator
         EnqueuePlan(request);
     }
 
-    internal void Retry(Guid id, string feedback)
+    internal void Retry(Guid id, string feedback, PermissionMode? mode = null, BackendProfile? supervisor = null)
     {
         if (!Snapshot.Enabled || _token.IsCancellationRequested)
         {
@@ -113,9 +115,9 @@ internal sealed class LeadCoordinator
             return;
         }
         var request = Snapshot.Requests.FirstOrDefault(item => item.Id == id && !item.Planning && item.Error is not null);
-        if (request is not null)
+        if (request is not null && mode.HasValue && supervisor is not null)
         {
-            request = request with { Planning = true, Error = null, NativeTurn = true, Supervisor = Snapshot.Settings.Supervisor };
+            request = request with { Planning = true, Error = null, NativeTurn = true, Supervisor = supervisor, Mode = mode.Value };
             ChangeRequest(request);
             EnqueuePlan(request);
         }
@@ -182,6 +184,11 @@ internal sealed class LeadCoordinator
             if (_token.IsCancellationRequested)
             {
                 ChangeRequest(request with { Planning = false, Error = "Planning was interrupted. Retry from the ledger." });
+                return;
+            }
+            if (response.Error is { } error)
+            {
+                ChangeRequest(request with { Planning = false, Error = error });
                 return;
             }
             if (response.Status != TurnStatus.Completed)

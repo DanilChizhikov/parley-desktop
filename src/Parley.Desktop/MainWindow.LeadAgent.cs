@@ -69,6 +69,7 @@ public sealed partial class MainWindow
             _leadRuns.Remove(id);
             if (_chats.Find(id) is { } owner)
             {
+                owner.LeadGenerationChanged = null;
                 owner.LeadPinned = false;
             }
         }
@@ -299,8 +300,18 @@ public sealed partial class MainWindow
             }
             chat.SetMcpConsent(choice == 0);
         }
+        // Persist the safe selection before rotating the provider runtime: a crash between writes must not revive bypass.
+        if (!ComposerModes(profile.Kind, chat.WorktreeAvailable).Contains(mode) ||
+            mode == PermissionMode.BypassPermissions && (!chat.Session.Profile.SameAccount(profile) || !chat.WorktreeAvailable))
+        {
+            mode = PermissionMode.Manual;
+        }
         await SaveComposerSelectionAsync(profile, mode);
-        await chat.PrepareLeadParentAsync(profile, mode, _lifetime.Token);
+        var effective = await chat.PrepareLeadParentAsync(profile, mode, _lifetime.Token);
+        if (effective != mode)
+        {
+            await SaveComposerSelectionAsync(profile, effective);
+        }
         return true;
     }
 
@@ -314,12 +325,14 @@ public sealed partial class MainWindow
         var root = chat.Root;
         var previous = LeadState(chat);
         var generation = chat.LeadGeneration ?? throw new InvalidOperationException("Lead ownership is no longer current.");
+        Guid? publishedGeneration = previous?.Generation;
         var start = (previous ?? new LeadSnapshot(settings)) with { Generation = generation };
         chat.LeadPinned = true;
         SessionWorktree? shared = chat.HasWorktree ? chat.Worktree : null;
         var persistence = new ChatPersistence(root, _locks, _worktrees);
         var lease = new LeadExecutionLease((root, chat.WorkingDirectory), token => persistence.LockLeadAsync(shared, token));
         var language = LeadLanguage.Read(root);
+        LeadCoordinator? coordinator = null;
         var services = (
             (Func<(LeadRequestEntry Request, IReadOnlyList<LeadTaskEntry> Existing), CancellationToken, Task<LeadSupervisorReport>>)(async (turn, token) =>
             {
@@ -332,17 +345,35 @@ public sealed partial class MainWindow
                 {
                     LeadRequestId = item.Id, PresentationPrompt = item.Prompt, Options = chat.Session.Options
                 };
-                return await chat.ExecuteLeadSupervisorAsync(submission, capture, token);
+                return await chat.ExecuteLeadSupervisorAsync(submission, capture, token, coordinator!.DispatchToken);
             }),
             (Func<LeadWorkerCall, Action<Guid>, CancellationToken, Task<LeadWorkerReport>>)((call, started, token) =>
                 ExecuteOwnedLeadWorkerAsync(chat, (generation, shared), (call, started), token)),
-            (Func<LeadSnapshot, Task>)(snapshot => PublishLeadAsync(chat, previous?.Generation, snapshot)),
+            (Func<LeadSnapshot, Task>)(async snapshot =>
+            {
+                await chat.LeadOwnershipGate.WaitAsync(CancellationToken.None);
+                try
+                {
+                    // A verified native catalog transition carries the ledger to the newly acquired runtime.
+                    await PublishLeadAsync(chat, publishedGeneration, snapshot with { Generation = generation });
+                    publishedGeneration = generation;
+                }
+                finally
+                {
+                    chat.LeadOwnershipGate.Release();
+                }
+            }),
             (Func<CancellationToken, Task<IDisposable>>)(async token =>
             {
                 await VerifyLeadOwnerAsync(chat, generation, token);
                 return await lease.EnterAsync(token);
             }));
-        var coordinator = new LeadCoordinator(start, services, _lifetime.Token, chat.WorkingDirectory);
+        coordinator = new LeadCoordinator(start, services, _lifetime.Token, chat.WorkingDirectory);
+        chat.LeadGenerationChanged = next =>
+        {
+            generation = next;
+            coordinator.UpdateGeneration(next);
+        };
         _leadRuns.Add(id, (root, coordinator));
         return coordinator;
     }
@@ -729,7 +760,7 @@ public sealed partial class MainWindow
             requestPanel.Children.Add(LeadText(request.Planning ? "Lead request queued or processing…" : request.Error ?? (request.Direct ? "Handled directly in chat" : "Tasks added to ledger"), request.Error is null ? "small muted" : "small danger"));
             if (request.Error is not null && enabled && _leadRuns.TryGetValue(id, out var requestRun))
             {
-                requestPanel.Children.Add(LeadButton("Retry request", () => requestRun.Run.Retry(request.Id, string.Empty)));
+                requestPanel.Children.Add(LeadButton("Retry request", () => requestRun.Run.Retry(request.Id, string.Empty, ComposerMode, ComposerProfile)));
             }
             panel.Children.Add(LeadCard(requestPanel));
         }

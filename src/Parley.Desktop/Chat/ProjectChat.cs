@@ -66,6 +66,9 @@ internal sealed class ProjectChat : IAsyncDisposable
     private bool _delegatedExecution;
     private bool _leadExecution;
     private Lead.LeadPlanCapture? _leadSupervisor;
+    private CancellationTokenSource? _leadSupervisorCancellation;
+    internal SemaphoreSlim LeadOwnershipGate { get; } = new(1, 1);
+    internal Action<Guid>? LeadGenerationChanged { get; set; }
     private TaskCompletionSource? _leadCompletion;
     private bool _awaitingDelegationReview;
     private TurnStatus _lastTurnStatus;
@@ -401,7 +404,7 @@ internal sealed class ProjectChat : IAsyncDisposable
         }
     }
 
-    internal async Task PrepareLeadParentAsync(BackendProfile profile, PermissionMode mode, CancellationToken token)
+    internal async Task<PermissionMode> PrepareLeadParentAsync(BackendProfile profile, PermissionMode mode, CancellationToken token)
     {
         if (IsRunning || IsDraft || !CanCompose || Outbox.Items.Count != 0 || LeadPinned || HasBackgroundWork || Session.ForkBackendSessionId is not null)
         {
@@ -414,37 +417,104 @@ internal sealed class ProjectChat : IAsyncDisposable
         await Access.EnsureWritableAsync(token);
         var configuration = (Configuration, _allowMcp == true);
         await ApplySelectionAsync(submission, configuration, token);
-        var saved = Session with { NextProfile = profile, NextMode = mode };
+        var saved = Session with { NextProfile = profile, NextMode = Session.Mode };
         if (Persist is { } persist)
         {
             await persist(saved, token);
         }
         Session = saved;
         Changed?.Invoke(this);
+        return Session.Mode;
     }
 
     internal async Task<Lead.LeadSupervisorReport> ExecuteLeadSupervisorAsync(ChatSubmission submission,
-        Lead.LeadPlanCapture capture, CancellationToken token)
+        Lead.LeadPlanCapture capture, CancellationToken token, CancellationToken dispatch = default)
     {
         if (!LeadPinned || IsRunning || !CanCompose || Outbox.Items.Count != 0 || _leadSupervisor is not null ||
             submission.LeadRequestId is null || !Session.Profile.SameAccount(submission.Profile))
         {
             return new Lead.LeadSupervisorReport(TurnStatus.Failed, null, string.Empty);
         }
+        // The same exclusive scope covers every native follow-up, background continuation and provider teardown.
+        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(token);
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _leadCompletion = completion;
+        _leadSupervisorCancellation = lifetime;
         _leadSupervisor = capture;
         try
         {
-            if (!StartCore(submission, token, null) || _run is not { } completion)
+            using var admission = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token, dispatch);
+            using var lease = await _persistence.LockLeadAsync(HasWorktree ? Worktree : null, admission.Token);
+            await Access.EnsureWritableAsync(admission.Token);
+            admission.Token.ThrowIfCancellationRequested();
+            if (submission.Mode != (Session.NextMode ?? Session.Mode) ||
+                !submission.Profile.SameAccount(Session.NextProfile ?? Session.Profile))
             {
-                return new Lead.LeadSupervisorReport(TurnStatus.Failed, null, string.Empty);
+                return new Lead.LeadSupervisorReport(TurnStatus.Failed, null, string.Empty)
+                { Error = "The selected provider or permissions changed. Retry with the current selection." };
             }
-            await completion;
-            return new Lead.LeadSupervisorReport(_lastTurnStatus, _lastTurnStatus == TurnStatus.Completed ? capture.Plan : null,
-                Transcript.LatestReply);
+            try
+            {
+                if (!StartCore(submission, lifetime.Token, null) || _run is not { } run)
+                {
+                    return new Lead.LeadSupervisorReport(TurnStatus.Failed, null, string.Empty);
+                }
+                await run;
+                var status = _lastTurnStatus;
+                var hadBackground = false;
+                while (!_disposing && !lifetime.IsCancellationRequested)
+                {
+                    if (_agent is { HasPendingTurn: true })
+                    {
+                        if (!StartCore(ContinuationSubmission(), lifetime.Token, null) || _run is not { } continuation)
+                        {
+                            break;
+                        }
+                        await continuation;
+                        if (status == TurnStatus.Completed)
+                        {
+                            status = _lastTurnStatus;
+                        }
+                    }
+                    else if (_agent is { BackgroundTasks.Count: > 0 })
+                    {
+                        hadBackground = true;
+                        await Task.Delay(100, lifetime.Token);
+                    }
+                    else if (hadBackground)
+                    {
+                        // The CLI can send its notification turn just after removing the last live task.
+                        hadBackground = false;
+                        await Task.Delay(250, lifetime.Token);
+                    }
+                    else
+                    {
+                        break;
+                    }
+                }
+                status = lifetime.IsCancellationRequested ? TurnStatus.Cancelled : status;
+                capture.Close();
+                return new Lead.LeadSupervisorReport(status, status == TurnStatus.Completed ? capture.Plan : null, Transcript.LatestReply)
+                { Error = status == TurnStatus.Completed && capture.Attempted && capture.Plan is null
+                    ? "No valid lead plan was accepted. Inspect the chat and retry." : null };
+            }
+            finally
+            {
+                capture.Close();
+                await DisposeAgentAsync();
+            }
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested || dispatch.IsCancellationRequested)
+        {
+            capture.Close();
+            return new Lead.LeadSupervisorReport(TurnStatus.Cancelled, null, string.Empty);
         }
         finally
         {
             _leadSupervisor = null;
+            _leadSupervisorCancellation = null;
+            _leadCompletion = null;
+            completion.TrySetResult();
             Changed?.Invoke(this);
         }
     }
@@ -543,6 +613,7 @@ internal sealed class ProjectChat : IAsyncDisposable
 
     internal void Cancel(bool force)
     {
+        _leadSupervisorCancellation?.Cancel();
         var requested = force ? _agent?.ForceStopTurn() : _agent?.CancelTurn();
         if (requested != true)
         {
@@ -555,7 +626,7 @@ internal sealed class ProjectChat : IAsyncDisposable
 
     internal async Task StopBackgroundWorkAsync()
     {
-        if (!IsRunning && !_leadExecution && HasBackgroundWork)
+        if (!IsRunning && !_leadExecution && _leadSupervisor is null && HasBackgroundWork)
         {
             await DisposeAgentAsync();
             Changed?.Invoke(this);
@@ -715,6 +786,7 @@ internal sealed class ProjectChat : IAsyncDisposable
             {
                 await _access.DisposeAsync();
             }
+            LeadOwnershipGate.Dispose();
             if (_previewOwner is { } owner)
             {
                 await owner.DisposeAsync();
@@ -769,7 +841,7 @@ internal sealed class ProjectChat : IAsyncDisposable
     }
 
     private ChatSubmission ContinuationSubmission() =>
-        new(string.Empty, Session.Profile, Session.Mode) { Options = Session.Options, Continuation = true };
+        new(string.Empty, Session.Profile, Session.Mode) { Options = Session.Options, Continuation = true, LeadRequestId = _leadSupervisor?.Request };
 
     private void StartContinuation()
     {
@@ -940,12 +1012,12 @@ internal sealed class ProjectChat : IAsyncDisposable
     private async Task<TurnStatus> RunProviderTurnAsync(ChatSubmission submission, WorktreeAutoMerge? autoMerge, CancellationToken token)
     {
         var sharedWorktree = Session.LeadWorktreeOwner;
-        using var project = HasWorktree || sharedWorktree.HasValue || _leadExecution
+        using var project = HasWorktree || sharedWorktree.HasValue || _leadExecution || _leadSupervisor is not null
             ? null : await _persistence.LockProjectTurnAsync(token);
         var session = Worktree;
         WorktreeReview? before;
         TurnStatus status;
-        using (!_leadExecution && (HasWorktree || sharedWorktree.HasValue)
+        using (!_leadExecution && _leadSupervisor is null && (HasWorktree || sharedWorktree.HasValue)
             ? _persistence.LockWorktree(Access.Metadata, sharedWorktree ?? Session.Id) : null)
         {
             await Access.EnsureWritableAsync(token);
@@ -958,18 +1030,7 @@ internal sealed class ProjectChat : IAsyncDisposable
             before = autoMerge is null ? null : await autoMerge.CaptureAsync(Root, session, token);
             _approvedMode = null;
             _review = new PlanFollowUp();
-            try
-            {
-                status = await RunTurnAsync(submission, configuration, token);
-            }
-            finally
-            {
-                if (submission.LeadRequestId.HasValue)
-                {
-                    _leadSupervisor?.Close();
-                    await DisposeAgentAsync();
-                }
-            }
+            status = await RunTurnAsync(submission, configuration, token);
         }
 
         if (autoMerge is not null)
@@ -1007,7 +1068,7 @@ internal sealed class ProjectChat : IAsyncDisposable
         var catalogChanged = Session.LeadToolCatalog != leadCatalog && profile.Kind == BackendKind.Codex &&
             Transcript.BackendSessionId is not null;
         var toolChange = !switching && (updatedSkills || updatedServers || catalogChanged);
-        if (LeadPinned && (switching || toolChange))
+        if (LeadPinned && (switching || toolChange && _leadSupervisor is null))
         {
             throw new AgentBackendException("lead_parent_pinned", "Use a separate chat while the Lead Agent ledger owns this session.");
         }
@@ -1028,43 +1089,55 @@ internal sealed class ProjectChat : IAsyncDisposable
             return;
         }
 
-        var carriedContext = Transcript.Context();
-        if (leadCatalog && Session.PendingContext is { Length: > 0 } pendingContext)
-        {
-            carriedContext = carriedContext is null ? pendingContext : ChatContext.AppendContext(carriedContext, pendingContext);
-        }
-        var target = (profile, previous, skills, carriedContext);
-        var next = await _persistence.CreateRuntimeAsync(Session, target, token);
-        next = next with
-        {
-            Mode = mode, NextProfile = Session.NextProfile, NextMode = Session.NextMode,
-            ToolsChanged = toolChange, AppliedDisabledServers = servers, AppliedMcpRevision = mcpRevision, LeadToolCatalog = leadCatalog
-        };
-        var access = await _persistence.AcquireAsync(next, token);
+        await LeadOwnershipGate.WaitAsync(token);
         try
         {
-            await access.EnsureWritableAsync(token);
-            await Access.EnsureWritableAsync(token);
-            if (Persist is { } save)
+            var carriedContext = Transcript.Context();
+            if (leadCatalog && Session.PendingContext is { Length: > 0 } pendingContext)
             {
-                await save(next, token);
+                carriedContext = carriedContext is null ? pendingContext : ChatContext.AppendContext(carriedContext, pendingContext);
             }
-        }
-        catch
-        {
-            await access.DisposeAsync();
-            throw;
-        }
+            var target = (profile, previous, skills, carriedContext);
+            var next = await _persistence.CreateRuntimeAsync(Session, target, token);
+            next = next with
+            {
+                Mode = mode, NextProfile = Session.NextProfile, NextMode = Session.NextMode,
+                ToolsChanged = toolChange, AppliedDisabledServers = servers, AppliedMcpRevision = mcpRevision, LeadToolCatalog = leadCatalog
+            };
+            var access = await _persistence.AcquireAsync(next, token);
+            try
+            {
+                await access.EnsureWritableAsync(token);
+                await Access.EnsureWritableAsync(token);
+                if (Persist is { } save)
+                {
+                    await save(next, token);
+                }
+            }
+            catch
+            {
+                await access.DisposeAsync();
+                throw;
+            }
 
-        var previousAccess = Access;
-        _access = access;
-        Session = next with { Options = Session.Options, PendingAutoSkills = Session.PendingAutoSkills };
-        await previousAccess.DisposeAsync();
-        _loadedRuntimes = next.PreviousRuntimes.Count;
-        Transcript.BeginRuntime();
-        Transcript.Add("SpeakerNotice", toolChange
-            ? UiText.Get("ToolsUpdated") : UiText.Format("ProviderSwitched", profile.DisplayName));
-        _mcpStatuses.Clear();
+            var previousAccess = Access;
+            _access = access;
+            if (LeadPinned && LeadGeneration is { } generation)
+            {
+                LeadGenerationChanged?.Invoke(generation);
+            }
+            Session = next with { Options = Session.Options, PendingAutoSkills = Session.PendingAutoSkills };
+            await previousAccess.DisposeAsync();
+            _loadedRuntimes = next.PreviousRuntimes.Count;
+            Transcript.BeginRuntime();
+            Transcript.Add("SpeakerNotice", toolChange
+                ? UiText.Get("ToolsUpdated") : UiText.Format("ProviderSwitched", profile.DisplayName));
+            _mcpStatuses.Clear();
+        }
+        finally
+        {
+            LeadOwnershipGate.Release();
+        }
     }
 
     private async Task<TurnStatus> RunTurnAsync(ChatSubmission submission, (ProjectConfiguration Configuration, bool McpAllowed) turn,
@@ -1396,6 +1469,10 @@ internal sealed class ProjectChat : IAsyncDisposable
 
     private async ValueTask PublishAsync(SessionEvent message)
     {
+        if (message is BackendEventReceived { Event: ToolStarted { Call.Name: DesktopSessionTools.SubmitLeadPlan } })
+        {
+            _leadSupervisor?.RecordAttempt();
+        }
         ToolImagePresentation? prepared = null;
         IReadOnlyList<AttachmentPreview>? sentFiles = null;
         if (message is BackendEventReceived { Event: ToolCompleted completed })

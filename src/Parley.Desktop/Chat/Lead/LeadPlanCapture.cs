@@ -9,12 +9,26 @@ internal sealed class LeadPlanCapture(Guid request, IReadOnlyList<LeadTaskEntry>
     private readonly object _gate = new();
     private IReadOnlyList<LeadTaskEntry>? _plan;
     private bool _closed;
+    private int _attempted;
+    internal Guid Request => request;
+    internal bool Attempted => Volatile.Read(ref _attempted) != 0;
+    internal void RecordAttempt()
+    {
+        lock (_gate)
+        {
+            if (!_closed)
+            {
+                Volatile.Write(ref _attempted, 1);
+            }
+        }
+    }
 
     internal bool Allowed { get; } = allowed;
     internal IReadOnlyList<LeadTaskEntry>? Plan => Volatile.Read(ref _plan);
 
     internal bool Validate(ToolCall call)
     {
+        RecordAttempt();
         lock (_gate)
         {
             return Allowed && !_closed && _plan is null && Parse(call) is not null;
@@ -31,6 +45,7 @@ internal sealed class LeadPlanCapture(Guid request, IReadOnlyList<LeadTaskEntry>
 
     internal ToolCompleted Submit(ToolCall call)
     {
+        RecordAttempt();
         var parsed = Allowed ? Parse(call) : null;
         bool accepted;
         lock (_gate)
