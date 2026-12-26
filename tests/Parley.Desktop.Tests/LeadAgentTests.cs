@@ -129,7 +129,8 @@ public sealed class LeadAgentTests
         var leased = false;
         var dispatches = 0;
         var snapshot = new LeadSnapshot(new LeadSettings(Profile, Profile));
-        var services = ((Func<string, CancellationToken, Task<string>>)((_, _) => Task.FromResult(Plan("task", "x.txt"))),
+        var services = ((Func<(LeadRequestEntry Request, IReadOnlyList<LeadTaskEntry> Existing), CancellationToken, Task<LeadSupervisorReport>>)((turn, _) =>
+            Task.FromResult(new LeadSupervisorReport(TurnStatus.Completed, LeadPlan.Parse(Plan("task", "x.txt"), (turn.Request.Id, turn.Existing)), "Delegated"))),
             (Func<LeadWorkerCall, Action<Guid>, CancellationToken, Task<LeadWorkerReport>>)((call, started, _) =>
             {
                 dispatches++;
@@ -213,6 +214,58 @@ public sealed class LeadAgentTests
         Assert.IsTrue(LeadPlan.Conflicts(first, other, folder.Path));
         Assert.IsTrue(LeadPlan.Conflicts(first, other with { Files = ["missing"] }, folder.Path));
         Assert.IsFalse(LeadPlan.Conflicts(first, other with { Files = ["tests"] }, folder.Path));
+    }
+
+    [TestMethod]
+    public async Task DirectParentTurnWaitsForWorkerAndIndependentReviewWithoutDispatchingAnotherWorker()
+    {
+        var workerEntered = new TaskCompletionSource();
+        var workerRelease = new TaskCompletionSource();
+        var reviewerEntered = new TaskCompletionSource();
+        var reviewerRelease = new TaskCompletionSource();
+        var directEntered = new TaskCompletionSource();
+        var workerCalls = 0;
+        var supervisorCalls = 0;
+        var snapshot = new LeadSnapshot(new LeadSettings(Profile, Profile));
+        var supervise = (Func<(LeadRequestEntry Request, IReadOnlyList<LeadTaskEntry> Existing), CancellationToken, Task<LeadSupervisorReport>>)((turn, _) =>
+        {
+            supervisorCalls++;
+            if (turn.Request.Prompt == "direct")
+            {
+                directEntered.TrySetResult();
+                Assert.AreEqual(PermissionMode.AcceptEdits, turn.Request.Mode);
+                return Task.FromResult(new LeadSupervisorReport(TurnStatus.Completed, null, "Direct result"));
+            }
+            var tasks = LeadPlan.Parse(Plan("first", "a.txt"), (turn.Request.Id, turn.Existing));
+            return Task.FromResult(new LeadSupervisorReport(TurnStatus.Completed, tasks, "Delegated"));
+        });
+        var execute = (Func<LeadWorkerCall, Action<Guid>, CancellationToken, Task<LeadWorkerReport>>)(async (call, started, _) =>
+        {
+            workerCalls++;
+            var id = Guid.NewGuid();
+            started(id);
+            (call.Reviewer ? reviewerEntered : workerEntered).TrySetResult();
+            await (call.Reviewer ? reviewerRelease : workerRelease).Task;
+            return new LeadWorkerReport(id, TurnStatus.Completed,
+                call.Reviewer ? """{"decision":"accepted","feedback":"Verified"}""" : "Result: done", 20);
+        });
+        var services = (supervise, execute, (Func<LeadSnapshot, Task>)(_ => Task.CompletedTask),
+            (Func<CancellationToken, Task<IDisposable>>)(_ => Task.FromResult<IDisposable>(new EmptyLease())));
+        var run = new LeadCoordinator(snapshot, services, CancellationToken.None);
+        run.Submit("delegate");
+        await workerEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        run.Submit("direct", PermissionMode.AcceptEdits, Profile);
+        Assert.IsFalse(directEntered.Task.IsCompleted);
+        workerRelease.TrySetResult();
+        await reviewerEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.IsFalse(directEntered.Task.IsCompleted);
+        reviewerRelease.TrySetResult();
+        await run.WaitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.IsTrue(directEntered.Task.IsCompleted);
+        Assert.AreEqual(2, supervisorCalls);
+        Assert.AreEqual(2, workerCalls);
+        Assert.HasCount(1, run.Snapshot.Tasks);
+        Assert.IsTrue(run.Snapshot.Requests.Last().Direct);
     }
 
     [TestMethod]
@@ -373,7 +426,13 @@ public sealed class LeadAgentTests
         Func<LeadWorkerCall, Action<Guid>, CancellationToken, Task<LeadWorkerReport>> execute, LeadSnapshot? snapshot = null)
     {
         snapshot ??= new LeadSnapshot(new LeadSettings(Profile, Profile));
-        var services = (plan, execute, (Func<LeadSnapshot, Task>)(_ => Task.CompletedTask),
+        var supervise = (Func<(LeadRequestEntry Request, IReadOnlyList<LeadTaskEntry> Existing), CancellationToken, Task<LeadSupervisorReport>>)(async (turn, token) =>
+        {
+            var text = await plan(LeadPrompts.Supervisor(turn.Request.Prompt, turn.Existing), token);
+            var tasks = LeadPlan.Parse(text, (turn.Request.Id, turn.Existing));
+            return new LeadSupervisorReport(TurnStatus.Completed, tasks, "Delegated");
+        });
+        var services = (supervise, execute, (Func<LeadSnapshot, Task>)(_ => Task.CompletedTask),
             (Func<CancellationToken, Task<IDisposable>>)(_ => Task.FromResult<IDisposable>(new EmptyLease())));
         return new LeadCoordinator(snapshot, services, CancellationToken.None);
     }

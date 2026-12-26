@@ -83,8 +83,8 @@ public sealed partial class MainWindow
             WorkspaceError.IsVisible = true;
             return;
         }
-        if (Project is not { } project || Chat is { CanCompose: false } or { IsRunning: true } or { HasWorktree: true, WorktreeAvailable: false } ||
-            Chat?.Session.ParentChat is not null || ComposerMode == PermissionMode.Plan)
+        if (Project is not { } project || Chat is { CanCompose: false } or { IsRunning: true } or { HasBackgroundWork: true } or { HasWorktree: true, WorktreeAvailable: false } ||
+            Chat?.Session.ParentChat is not null)
         {
             await LeadUnavailableAsync("Lead Agent requires an editable, idle project chat with a verified working directory, outside another agent run.");
             return;
@@ -95,7 +95,7 @@ public sealed partial class MainWindow
         var supervisors = _workspace.ProfilesFor(project).Where(SupervisorAvailable).ToList();
         if (supervisors.Count == 0)
         {
-            await LeadUnavailableAsync("This provider cannot run the tool-free supervisor. Select a configured Claude or OpenAI-compatible provider for the lead. Codex remains available as a worker.");
+            await LeadUnavailableAsync("Configure an available Claude, Codex or OpenAI-compatible profile to coordinate work.");
             return;
         }
 
@@ -116,7 +116,7 @@ public sealed partial class MainWindow
         var custom = new TextBox { PlaceholderText = "Enter an explicit model ID", IsVisible = false };
         var effort = new ComboBox { MinWidth = 160 };
         var body = new StackPanel { Spacing = 10 };
-        body.Children.Add(LeadText("The lead only coordinates and reviews. Workers execute every task in separate sessions.", "muted"));
+        body.Children.Add(LeadText("The lead delegates by default. Ask it to make a change itself and it uses the parent chat’s normal permissions, without an extra worker.", "muted"));
         body.Children.Add(LeadText("Supervisor", "label"));
         body.Children.Add(supervisorPicker);
         body.Children.Add(LeadText("Subagent settings", "heading"));
@@ -127,7 +127,7 @@ public sealed partial class MainWindow
         var customLabel = AddLeadField(fields, 2, "Custom model", custom);
         AddLeadField(fields, 3, "Effort", effort);
         body.Children.Add(fields);
-        body.Children.Add(LeadText("Workers use normal manual permissions; read-only checks use Plan. MCP is not enabled automatically. Context over 70%, or unknown after a report, retires a worker before revision. Three revisions maximum.", "muted small"));
+        body.Children.Add(LeadText("The lead uses the parent chat’s permissions. Direct requests wait for active workers in the same scope. Workers use manual permissions; read-only checks use Plan. Three revisions maximum; workers retire over 70% context or when context is unknown.", "muted small"));
 
         BackendProfile Profile() => account.SelectedItem is BackendProfile selected && selected.SameAccount(current) ? current
             : account.SelectedItem as BackendProfile ?? supervisor;
@@ -215,9 +215,19 @@ public sealed partial class MainWindow
                     (pending?.RolePreset, null, pending));
             }
             await chat.EnsureWritableAsync(_lifetime.Token);
+            if (_leadRuns.ContainsKey(chat.Session.Id) && !chat.Session.Profile.SameAccount(supervisor))
+            {
+                WorkspaceError.Text = "Stop Lead Agent before changing its provider.";
+                WorkspaceError.IsVisible = true;
+                return;
+            }
             var settings = new LeadSettings(supervisor, worker);
             if (!_leadRuns.ContainsKey(chat.Session.Id))
             {
+                if (!await PrepareLeadParentAsync(chat, supervisor, ComposerMode))
+                {
+                    return;
+                }
                 var refreshed = await _store.ReadAsync(_lifetime.Token);
                 _workspace = refreshed with { SelectedProject = _workspace.SelectedProject };
             }
@@ -233,7 +243,7 @@ public sealed partial class MainWindow
         ChoiceDialog.ShowAsync(this, ("Subagents are unavailable", message), "OK");
 
     private bool SupervisorAvailable(BackendProfile profile) => BackendFactory.SupportsLead(profile) &&
-        (profile.Kind != BackendKind.Claude || WorkerAvailable(profile)) &&
+        (profile.Kind is not (BackendKind.Claude or BackendKind.Codex) || WorkerAvailable(profile)) &&
         (profile.Kind != BackendKind.OpenAi || _previewDirectory is not null ||
             _workspace.BackendProfiles.Any(item => item.SameAccount(profile)));
 
@@ -245,7 +255,7 @@ public sealed partial class MainWindow
         }
         if (_previewDirectory is not null)
         {
-            return true;
+            return StartScenario is PreviewScenario.Lead or PreviewScenario.LeadSetup ? profile.Kind == BackendKind.Codex : true;
         }
         try
         {
@@ -257,6 +267,41 @@ public sealed partial class MainWindow
         {
             return false;
         }
+    }
+
+    private async Task<bool> PrepareLeadParentAsync(ProjectChat chat, BackendProfile profile, PermissionMode mode)
+    {
+        if (chat.Session.ForkBackendSessionId is not null)
+        {
+            WorkspaceError.Text = "Open the pending native fork with a normal chat turn before enabling Lead Agent.";
+            WorkspaceError.IsVisible = true;
+            return false;
+        }
+        if (chat.Outbox.Items.Count != 0 || chat.HasBackgroundWork)
+        {
+            WorkspaceError.Text = "Finish the parent chat’s pending or background work before enabling Lead Agent.";
+            WorkspaceError.IsVisible = true;
+            return false;
+        }
+        if (_previewDirectory is not null)
+        {
+            chat.SetMcpConsent(false);
+        }
+        else if (chat.NeedsMcpConsent(PermissionMode.Manual))
+        {
+            var names = string.Join(", ", chat.Configuration.Servers.Where(name => !chat.Session.Options.DisabledServers.Contains(name, StringComparer.Ordinal)));
+            var message = Properties.UiText.Format("AllowMcpMessage", names);
+            var title = Properties.UiText.Get("McpServers");
+            var choice = await ChoiceDialog.ShowAsync(this, (title, message), Properties.UiText.Get("Approve"), Properties.UiText.Get("SkipMcp"));
+            if (choice < 0)
+            {
+                return false;
+            }
+            chat.SetMcpConsent(choice == 0);
+        }
+        await SaveComposerSelectionAsync(profile, mode);
+        await chat.PrepareLeadParentAsync(profile, mode, _lifetime.Token);
+        return true;
     }
 
     private LeadCoordinator GetLeadRun(ProjectChat chat, LeadSettings settings)
@@ -274,13 +319,20 @@ public sealed partial class MainWindow
         SessionWorktree? shared = chat.HasWorktree ? chat.Worktree : null;
         var persistence = new ChatPersistence(root, _locks, _worktrees);
         var lease = new LeadExecutionLease((root, chat.WorkingDirectory), token => persistence.LockLeadAsync(shared, token));
-        LeadCoordinator? coordinator = null;
         var language = LeadLanguage.Read(root);
         var services = (
-            (Func<string, CancellationToken, Task<string>>)(async (prompt, token) =>
+            (Func<(LeadRequestEntry Request, IReadOnlyList<LeadTaskEntry> Existing), CancellationToken, Task<LeadSupervisorReport>>)(async (turn, token) =>
             {
                 await VerifyLeadOwnerAsync(chat, generation, token);
-                return await _backend.LeadPlanAsync(coordinator!.Snapshot.Settings.Supervisor, LeadLanguage.Apply(prompt, language), token);
+                var item = turn.Request;
+                var allowed = item.Mode is not (PermissionMode.Plan or PermissionMode.DontAsk);
+                var capture = new LeadPlanCapture(item.Id, turn.Existing, allowed);
+                var prompt = LeadLanguage.Apply(LeadPrompts.Supervisor(item.Prompt, turn.Existing, allowed), language);
+                var submission = new ChatSubmission(prompt, item.Supervisor ?? chat.Session.Profile, item.Mode)
+                {
+                    LeadRequestId = item.Id, PresentationPrompt = item.Prompt, Options = chat.Session.Options
+                };
+                return await chat.ExecuteLeadSupervisorAsync(submission, capture, token);
             }),
             (Func<LeadWorkerCall, Action<Guid>, CancellationToken, Task<LeadWorkerReport>>)((call, started, token) =>
                 ExecuteOwnedLeadWorkerAsync(chat, (generation, shared), (call, started), token)),
@@ -290,7 +342,7 @@ public sealed partial class MainWindow
                 await VerifyLeadOwnerAsync(chat, generation, token);
                 return await lease.EnterAsync(token);
             }));
-        coordinator = new LeadCoordinator(start, services, _lifetime.Token, chat.WorkingDirectory);
+        var coordinator = new LeadCoordinator(start, services, _lifetime.Token, chat.WorkingDirectory);
         _leadRuns.Add(id, (root, coordinator));
         return coordinator;
     }
@@ -309,8 +361,18 @@ public sealed partial class MainWindow
                 return true;
             }
         }
-        if (Chat is not { } chat || !_leadRuns.TryGetValue(chat.Session.Id, out var live) || !live.Run.Snapshot.Enabled)
+        if (Chat is not { } chat || !_leadRuns.TryGetValue(chat.Session.Id, out var live))
         {
+            return requested;
+        }
+        if (!live.Run.Snapshot.Enabled)
+        {
+            if (!live.Run.CanDetach && trimmed != "/clear")
+            {
+                WorkspaceError.Text = "Lead Agent is finishing its active work. Wait until the pause is complete to send an ordinary request.";
+                WorkspaceError.IsVisible = true;
+                return true;
+            }
             return requested;
         }
         if (trimmed.Equals("stop orchestrating", StringComparison.OrdinalIgnoreCase) ||
@@ -324,9 +386,10 @@ public sealed partial class MainWindow
         {
             return false;
         }
-        if (ComposerMode == PermissionMode.Plan)
+        var supervisor = ComposerProfile;
+        if (!chat.Session.Profile.SameAccount(supervisor))
         {
-            WorkspaceError.Text = "Choose a non-Plan permission mode or stop Lead Agent before sending.";
+            WorkspaceError.Text = "Stop Lead Agent before changing its provider.";
             WorkspaceError.IsVisible = true;
             return true;
         }
@@ -336,17 +399,11 @@ public sealed partial class MainWindow
             WorkspaceError.IsVisible = true;
             return true;
         }
-        if (chat.Session.PendingContext is { Length: > 0 })
-        {
-            WorkspaceError.Text = "Prepared context cannot be sent to Lead Agent. Remove it or stop Lead Agent to use the prepared context in standard chat.";
-            WorkspaceError.IsVisible = true;
-            return true;
-        }
         await chat.EnsureWritableAsync(_lifetime.Token);
         var request = requested ? trimmed[command.Length..].Trim() : text;
         if (!string.IsNullOrWhiteSpace(request))
         {
-            live.Run.Submit(request);
+            live.Run.Submit(request, ComposerMode, supervisor);
         }
         ClearLeadDraft(chat);
         return true;
@@ -627,7 +684,7 @@ public sealed partial class MainWindow
         Grid.SetColumn(modeTag, 1);
         heading.Children.Add(modeTag);
         panel.Children.Add(heading);
-        panel.Children.Add(LeadText("Lead only · delegation, reports and independent checks", "muted small"));
+        panel.Children.Add(LeadText("Delegate by default · direct work when requested", "muted small"));
         panel.Children.Add(LeadText($"Subagents: {ProfileLabel(snapshot.Settings.Worker)}  ·  Context window: reported by provider  ·  Language: project or user", "small muted"));
         var overview = new StackPanel { Spacing = 8 };
         var overviewTitle = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8 };
@@ -646,7 +703,7 @@ public sealed partial class MainWindow
         counts.Children.Add(LeadTag($"{snapshot.Tasks.Count(row => row.Status == LeadTaskStatus.Queued)} queued", "muted"));
         counts.Children.Add(LeadTag($"{blocked} blocked", "warning"));
         overview.Children.Add(counts);
-        overview.Children.Add(LeadText(snapshot.Requests.Any(request => request.Planning) ? "Planning the next request…"
+        overview.Children.Add(LeadText(snapshot.Requests.Any(request => request.Planning) ? "Lead requests queued or processing…"
             : running + activeReviews > 0 ? "Independent workers are processing their assigned tasks."
             : !enabled && completed < snapshot.Tasks.Count ? "Lead Agent is paused. Enable it to dispatch queued work."
             : blocked > 0 ? "A decision is needed. Other independent tasks can continue."
@@ -669,10 +726,10 @@ public sealed partial class MainWindow
             }
             var requestPanel = new StackPanel { Spacing = 4 };
             requestPanel.Children.Add(LeadText(request.Prompt, "label"));
-            requestPanel.Children.Add(LeadText(request.Planning ? "Planning worker tasks…" : request.Error ?? "Tasks added to ledger", request.Error is null ? "small muted" : "small danger"));
+            requestPanel.Children.Add(LeadText(request.Planning ? "Lead request queued or processing…" : request.Error ?? (request.Direct ? "Handled directly in chat" : "Tasks added to ledger"), request.Error is null ? "small muted" : "small danger"));
             if (request.Error is not null && enabled && _leadRuns.TryGetValue(id, out var requestRun))
             {
-                requestPanel.Children.Add(LeadButton("Retry planning", () => requestRun.Run.Retry(request.Id, string.Empty)));
+                requestPanel.Children.Add(LeadButton("Retry request", () => requestRun.Run.Retry(request.Id, string.Empty)));
             }
             panel.Children.Add(LeadCard(requestPanel));
         }
@@ -804,38 +861,62 @@ public sealed partial class MainWindow
         host.Tag = (chat.Session.Id, snapshot);
         host.Children.Clear();
         var context = new Parley.Desktop.Chat.Blocks.TranscriptContext(chat.WorkingDirectory);
-        host.Children.Add(LeadText("Lead Agent · local conversation", "caption muted"));
+        host.Children.Add(LeadText("Lead Agent · task ledger", "caption muted"));
         for (var i = 0; i < snapshot.Requests.Count; i++)
         {
             var request = snapshot.Requests[i];
-            var user = new ChatLine("SpeakerUser") { TurnId = request.Id };
-            user.Content.Append(request.Prompt);
-            host.Children.Add(new ChatMessageView(user, context));
             var rows = snapshot.Tasks.Where(task => task.RequestId == request.Id).ToArray();
             var accepted = rows.Count(task => task.Status == LeadTaskStatus.Accepted);
-            var reply = new ChatLine("SpeakerParley") { TurnId = request.Id };
-            if (request.Planning)
+            if (request.NativeTurn)
             {
-                reply.Content.Append("I'm preparing worker tasks.");
-            }
-            else if (request.Error is not null)
-            {
-                reply.Content.Append(request.Error);
-            }
-            else
-            {
-                reply.Content.Append($"Delegated {rows.Length} task(s). {accepted} accepted.");
+                if (request.Direct && !request.Planning && request.Error is null)
+                {
+                    continue;
+                }
+                var summary = new StackPanel { Spacing = 4 };
+                summary.Children.Add(LeadText(request.Prompt, "label"));
+                summary.Children.Add(LeadText(request.Planning ? "Lead request queued or processing" :
+                    request.Error ?? $"{accepted}/{rows.Length} delegated tasks accepted", request.Error is null ? "small muted" : "small danger"));
                 for (var j = 0; j < rows.Length; j++)
                 {
                     var row = rows[j];
-                    reply.Content.AppendLine().Append("• ").Append(row.Title).Append(" — ").Append(row.Status);
+                    summary.Children.Add(LeadText($"{row.Title} · {row.Status}", "small"));
                     if (row.Status == LeadTaskStatus.Accepted && !string.IsNullOrWhiteSpace(row.Result))
                     {
-                        reply.Content.AppendLine().Append(row.Result);
+                        summary.Children.Add(LeadText(row.Result, "small muted"));
                     }
                 }
+                host.Children.Add(LeadCard(summary));
             }
-            host.Children.Add(new ChatMessageView(reply, context));
+            else
+            {
+                var user = new ChatLine("SpeakerUser") { TurnId = request.Id };
+                user.Content.Append(request.Prompt);
+                host.Children.Add(new ChatMessageView(user, context));
+                var reply = new ChatLine("SpeakerParley") { TurnId = request.Id };
+                if (request.Planning)
+                {
+                    reply.Content.Append("I'm preparing worker tasks.");
+                }
+                else if (request.Error is not null)
+                {
+                    reply.Content.Append(request.Error);
+                }
+                else
+                {
+                    reply.Content.Append($"Delegated {rows.Length} task(s). {accepted} accepted.");
+                    for (var j = 0; j < rows.Length; j++)
+                    {
+                        var row = rows[j];
+                        reply.Content.AppendLine().Append("• ").Append(row.Title).Append(" — ").Append(row.Status);
+                        if (row.Status == LeadTaskStatus.Accepted && !string.IsNullOrWhiteSpace(row.Result))
+                        {
+                            reply.Content.AppendLine().Append(row.Result);
+                        }
+                    }
+                }
+                host.Children.Add(new ChatMessageView(reply, context));
+            }
             for (var j = 0; j < rows.Length; j++)
             {
                 if (rows[j].Status == LeadTaskStatus.Blocked)

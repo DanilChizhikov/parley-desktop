@@ -3,6 +3,7 @@ using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Parley.Desktop.Chat;
+using Parley.Desktop.Chat.Lead;
 using Parley.Desktop.Infrastructure;
 using Parley.Desktop.Workspace;
 
@@ -109,7 +110,7 @@ public sealed class LeadAgentPreviewTests
             other = window.GetVisualDescendants().OfType<SplitChatPane>().Single().Pane;
             Assert.IsFalse(other.ChatLanding.IsVisible);
             Assert.IsTrue(other.LeadStatusHost.IsVisible);
-            await WaitAsync(() => other.LeadConversationHost.GetVisualDescendants().OfType<SelectableTextBlock>()
+            await WaitAsync(() => other.Messages.GetVisualDescendants().OfType<SelectableTextBlock>()
                 .Any(block => block.Text?.Contains("Improve composer layout", StringComparison.Ordinal) == true), token);
             return true;
         }
@@ -141,6 +142,36 @@ public sealed class LeadAgentPreviewTests
             await WaitAsync(() => pane.PromptInput.IsEnabled && HasSelectableText(window, "Improve composer layout") &&
                 pane.LeadConversationHost.Children.Count > 2, token);
             Assert.IsFalse(pane.ChatLanding.IsVisible);
+            var store = new WorkspaceStore(directory.FullName, new OperatingSystemSessionFileLocks());
+            WorkspaceProject initial;
+            do
+            {
+                await Task.Delay(50, token);
+                initial = (await store.ReadAsync(token)).Projects.Single();
+            }
+            while (!initial.LeadRuns.Values.Single().Tasks.Any(row => row.Status == LeadTaskStatus.Blocked) ||
+                initial.LeadRuns.Values.Single().Tasks.Any(row => row.Status is LeadTaskStatus.Running or LeadTaskStatus.Review));
+            var parentId = initial.LeadRuns.Keys.Single();
+            var parent = initial.Sessions.Single(session => session.Id == parentId);
+            Assert.AreEqual(BackendKind.Codex, parent.Profile.Kind);
+            Assert.AreEqual(BackendKind.Codex, initial.LeadRuns[parentId].Settings.Worker.Kind);
+            var childCount = initial.Sessions.Count(session => session.ParentChat == parentId);
+            pane.PromptInput.Text = "Please do this yourself directly.";
+            pane.SendButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            WorkspaceProject afterDirect;
+            var attempt = 0;
+            do
+            {
+                await Task.Delay(50, token);
+                afterDirect = (await store.ReadAsync(token)).Projects.Single();
+                var recorded = afterDirect.LeadRuns[parentId].Requests.FirstOrDefault(item => item.Prompt == "Please do this yourself directly.");
+                Assert.IsTrue(recorded?.Error is null, recorded?.Error);
+                Assert.IsTrue(++attempt < 200, "Direct request did not complete: " + window.FindControl<TextBlock>("WorkspaceError")!.Text);
+            }
+            while (!afterDirect.LeadRuns[parentId].Requests.Any(item => item.Direct));
+            await WaitAsync(() => HasSelectableText(window, "Handled directly by Codex"), token);
+            Assert.AreEqual(childCount, afterDirect.Sessions.Count(session => session.ParentChat == parentId));
+            Assert.HasCount(3, afterDirect.LeadRuns[parentId].Tasks);
             pane.PromptInput.Text = "Inspect README separately.";
             var click = new RoutedEventArgs(Button.ClickEvent);
             pane.SendButton.RaiseEvent(click);
@@ -170,7 +201,9 @@ public sealed class LeadAgentPreviewTests
     }
 
     private static bool HasSelectableText(MainWindow window, string text) =>
-        window.GetVisualDescendants().OfType<SelectableTextBlock>().Any(block => block.IsEffectivelyVisible && block.Text?.Contains(text, StringComparison.Ordinal) == true);
+        window.GetVisualDescendants().OfType<SelectableTextBlock>().Any(block => block.IsEffectivelyVisible &&
+            (block.Text?.Contains(text, StringComparison.Ordinal) == true ||
+                block.Inlines?.OfType<Avalonia.Controls.Documents.Run>().Any(run => run.Text?.Contains(text, StringComparison.Ordinal) == true) == true));
 
     private static bool HasText(MainWindow window, string text) =>
         window.GetVisualDescendants().OfType<TextBlock>().Any(block => block.IsEffectivelyVisible && block.Text?.Contains(text,

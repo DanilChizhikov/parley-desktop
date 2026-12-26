@@ -1,15 +1,22 @@
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using Parley.Core;
+using Parley.Desktop.Chat.Lead;
 
 namespace Parley.Desktop.Chat;
 
 internal sealed class DesktopSessionTools(
-    (Action<ChatDelegation> Submit, IReadOnlyList<string> Targets)? delegation = null) : IToolProvider, IBoundedToolExecutor
+    (Action<ChatDelegation> Submit, IReadOnlyList<string> Targets)? delegation = null, LeadPlanCapture? lead = null) : IToolProvider, IBoundedToolExecutor
 {
     internal const string DescribeSession = "describe_session";
     internal const string AskUser = "ask_user";
     internal const string DelegateTask = "delegate_task";
+    internal const string SubmitLeadPlan = "submit_lead_plan";
+
+    private static readonly ToolDefinition LeadPlanTool = new(SubmitLeadPlan,
+        "Submit one dependency-aware plan for Parley to dispatch after the lead turn finishes.",
+        """{"type":"object","properties":{"tasks":{"type":"array","minItems":1,"maxItems":12,"items":{"type":"object","properties":{"key":{"type":"string"},"title":{"type":"string"},"brief":{"type":"string"},"role":{"type":"string"},"readOnly":{"type":"boolean"},"files":{"type":"array","items":{"type":"string"}},"dependsOn":{"type":"array","items":{"type":"string"}}},"required":["key","title","brief","role","readOnly","files","dependsOn"],"additionalProperties":false}}},"required":["tasks"],"additionalProperties":false}""")
+        { Effect = ToolEffect.UserInput };
 
     private static readonly ToolDefinition[] BaseTools =
     [
@@ -20,7 +27,8 @@ internal sealed class DesktopSessionTools(
             { Effect = ToolEffect.UserInput }
     ];
 
-    public IReadOnlyList<ToolDefinition> Tools { get; } = delegation is { } route
+    public IReadOnlyList<ToolDefinition> Tools { get; } = lead is not null ? [.. BaseTools, LeadPlanTool]
+        : delegation is { } route
         ? [.. BaseTools, DescribeDelegation(route.Targets)] : BaseTools;
 
     public bool ValidateArguments(ToolCall call)
@@ -30,6 +38,7 @@ internal sealed class DesktopSessionTools(
         {
             DescribeSession => arguments.Count == 0,
             AskUser => arguments.Count == 1 && arguments["question"] is JValue { Value: string { Length: > 0 and <= 4096 } },
+            SubmitLeadPlan => lead?.Validate(call) == true,
             DelegateTask => delegation is { } route && ChatDelegation.Parse(arguments, route.Targets) is not null,
             _ => false
         };
@@ -38,6 +47,12 @@ internal sealed class DesktopSessionTools(
     public ValueTask<ToolCompleted> ExecuteAsync(BoundedToolInvocation invocation, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        if (invocation.Call.Name == SubmitLeadPlan)
+        {
+            var planResult = invocation.Mode is not (PermissionMode.Plan or PermissionMode.DontAsk) && lead is not null
+                ? lead.Submit(invocation.Call) : new ToolCompleted(invocation.Call.Id, "Lead delegation is unavailable in this permission mode.", true);
+            return ValueTask.FromResult(planResult);
+        }
         if (invocation.Call.Name == DelegateTask)
         {
             if (invocation.Mode == PermissionMode.Plan || delegation is not { } route)

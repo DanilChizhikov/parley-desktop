@@ -79,8 +79,9 @@ public sealed partial class MainWindow
 
         var preset = scenario == PreviewScenario.Delegation ? RolePresetCatalog.BuiltIn("orchestrator") : null;
         var role = preset is null ? null : preset with { HandoffMode = RoleHandoffMode.AskApproval };
-        var defaultProfile = scenario is PreviewScenario.Showcase or PreviewScenario.Lead or PreviewScenario.LeadSetup
-            ? new BackendProfile(BackendKind.Claude) { Model = "opus-5.5", Effort = "high" } : project.Profile;
+        var defaultProfile = scenario is PreviewScenario.Lead or PreviewScenario.LeadSetup
+            ? new BackendProfile(BackendKind.Codex) { Model = "gpt-5.5", Effort = "high" }
+            : scenario == PreviewScenario.Showcase ? new BackendProfile(BackendKind.Claude) { Model = "opus-5.5", Effort = "high" } : project.Profile;
         var profile = role is null ? defaultProfile : ResolveRoleProfile(role, defaultProfile, project) ?? defaultProfile;
         var label = scenario == PreviewScenario.Showcase ? "composer-redesign" : scenario.ToString().ToLowerInvariant();
         var matches = project.Sessions.Any(session => session.WorktreeBranch == $"parley/{label}");
@@ -103,9 +104,10 @@ public sealed partial class MainWindow
                 return;
             }
             var settings = new LeadSettings(profile, profile);
+            await PrepareLeadParentAsync(target, profile, target.Session.Mode);
             var coordinator = GetLeadRun(target, settings);
             coordinator.Configure(settings);
-            coordinator.Submit("Improve composer layout and determine minimum supported window width.");
+            coordinator.Submit("Improve composer layout and determine minimum supported window width.", target.Session.Mode, profile);
             if (StartScreen == "lead")
             {
                 ProjectPane.SelectedItem = LeadTab;

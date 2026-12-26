@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Parley.Core;
+using Parley.Desktop.Workspace;
 
 namespace Parley.Desktop.Chat.Lead;
 
@@ -7,7 +8,7 @@ internal sealed class LeadCoordinator
 {
     private const int MaxRevisions = 3;
     private const int ParallelLimit = 4;
-    private readonly Func<string, CancellationToken, Task<string>> _plan;
+    private readonly Func<(LeadRequestEntry Request, IReadOnlyList<LeadTaskEntry> Existing), CancellationToken, Task<LeadSupervisorReport>> _supervise;
     private readonly Func<LeadWorkerCall, Action<Guid>, CancellationToken, Task<LeadWorkerReport>> _execute;
     private readonly Func<LeadSnapshot, Task> _publish;
     private readonly Func<CancellationToken, Task<IDisposable>> _acquire;
@@ -17,6 +18,8 @@ internal sealed class LeadCoordinator
     private Task _publishTail = Task.CompletedTask;
     private Task _planTail = Task.CompletedTask;
     private Task? _pauseTail;
+    private TaskCompletionSource? _workersDrained;
+    private int _pendingSupervisors;
     private CancellationTokenSource? _dispatch;
     private readonly string? _workingDirectory;
     private bool _persistenceFailed;
@@ -28,12 +31,12 @@ internal sealed class LeadCoordinator
         _operations.All(operation => operation.IsCompleted) && (_pauseTail is null || _pauseTail.IsCompleted);
 
     internal LeadCoordinator(LeadSnapshot snapshot,
-        (Func<string, CancellationToken, Task<string>> Plan,
+        (Func<(LeadRequestEntry Request, IReadOnlyList<LeadTaskEntry> Existing), CancellationToken, Task<LeadSupervisorReport>> Supervise,
         Func<LeadWorkerCall, Action<Guid>, CancellationToken, Task<LeadWorkerReport>> Execute,
         Func<LeadSnapshot, Task> Publish, Func<CancellationToken, Task<IDisposable>> Acquire) services, CancellationToken token, string? workingDirectory = null)
     {
         Snapshot = snapshot;
-        _plan = services.Plan;
+        _supervise = services.Supervise;
         _execute = services.Execute;
         _publish = services.Publish;
         _acquire = services.Acquire;
@@ -81,13 +84,16 @@ internal sealed class LeadCoordinator
         }
     }
 
-    internal void Submit(string prompt)
+    internal void Submit(string prompt, PermissionMode mode = PermissionMode.Manual, BackendProfile? supervisor = null)
     {
         if (!Snapshot.Enabled || _token.IsCancellationRequested)
         {
             return;
         }
-        var request = new LeadRequestEntry(Guid.NewGuid(), prompt);
+        var request = new LeadRequestEntry(Guid.NewGuid(), prompt)
+        {
+            NativeTurn = true, Mode = mode, Supervisor = supervisor ?? Snapshot.Settings.Supervisor
+        };
         Snapshot = Snapshot with { Requests = [.. Snapshot.Requests, request] };
         Publish();
         EnqueuePlan(request);
@@ -109,7 +115,8 @@ internal sealed class LeadCoordinator
         var request = Snapshot.Requests.FirstOrDefault(item => item.Id == id && !item.Planning && item.Error is not null);
         if (request is not null)
         {
-            ChangeRequest(request with { Planning = true, Error = null });
+            request = request with { Planning = true, Error = null, NativeTurn = true, Supervisor = Snapshot.Settings.Supervisor };
+            ChangeRequest(request);
             EnqueuePlan(request);
         }
     }
@@ -135,6 +142,7 @@ internal sealed class LeadCoordinator
 
     private void EnqueuePlan(LeadRequestEntry request)
     {
+        _pendingSupervisors++;
         _planTail = PlanAsync(request, _planTail);
         Track(_planTail);
     }
@@ -158,18 +166,34 @@ internal sealed class LeadCoordinator
                 ChangeRequest(request with { Planning = false, Error = "Lead was stopped before planning began." });
                 return;
             }
+            if (_running.Count > 0)
+            {
+                _workersDrained ??= new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                await _workersDrained.Task;
+            }
+            await _publishTail;
+            if (_persistenceFailed || !Snapshot.Enabled)
+            {
+                ChangeRequest(request with { Planning = false, Error = "Lead was stopped before the parent turn began." });
+                return;
+            }
             var existing = Snapshot.Tasks;
-            var prompt = LeadPrompts.Plan(request.Prompt, existing);
-            var response = await _plan(prompt, _token);
-            var plan = LeadPlan.Parse(response, (request.Id, existing));
+            var response = await _supervise((request, existing), _token);
             if (_token.IsCancellationRequested)
             {
                 ChangeRequest(request with { Planning = false, Error = "Planning was interrupted. Retry from the ledger." });
                 return;
             }
-            Snapshot = Snapshot with { Tasks = [.. Snapshot.Tasks, .. plan] };
-            ChangeRequest(request with { Planning = false });
-            Pump();
+            if (response.Status != TurnStatus.Completed)
+            {
+                ChangeRequest(request with { Planning = false, Error = $"Lead turn ended: {response.Status}. Inspect the chat and retry." });
+                return;
+            }
+            if (response.Plan is { Count: > 0 } plan)
+            {
+                Snapshot = Snapshot with { Tasks = [.. Snapshot.Tasks, .. plan] };
+            }
+            ChangeRequest(request with { Planning = false, Direct = response.Plan is null });
         }
         catch (OperationCanceledException) when (_token.IsCancellationRequested)
         {
@@ -179,11 +203,16 @@ internal sealed class LeadCoordinator
         {
             ChangeRequest(request with { Planning = false, Error = ErrorText(error) });
         }
+        finally
+        {
+            _pendingSupervisors--;
+            Pump();
+        }
     }
 
     private void Pump()
     {
-        if (!Snapshot.Enabled || _token.IsCancellationRequested)
+        if (!Snapshot.Enabled || _token.IsCancellationRequested || _pendingSupervisors > 0)
         {
             return;
         }
@@ -295,6 +324,11 @@ internal sealed class LeadCoordinator
         finally
         {
             _running.Remove(row.Id);
+            if (_running.Count == 0 && _workersDrained is { } drained)
+            {
+                _workersDrained = null;
+                drained.TrySetResult();
+            }
             Pump();
         }
     }
