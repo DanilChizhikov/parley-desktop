@@ -23,6 +23,7 @@
   </ItemGroup>
   <ItemGroup>
     <AvaloniaResource Include="Assets/**" />
+    <EmbeddedResource Include="Chat/Lead/Prompts/*.md" />
   </ItemGroup>
   <Target Name="ValidateParleyCoreProject" BeforeTargets="CollectPackageReferences;PrepareForBuild">
     <Error Condition="'$(ParleyCoreProject)' != '' and !Exists('$(ParleyCoreProject)')" Text="ParleyCoreProject does not exist at '$(ParleyCoreProject)'." />
