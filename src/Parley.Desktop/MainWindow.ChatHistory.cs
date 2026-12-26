@@ -78,7 +78,7 @@ public sealed partial class MainWindow
         }
 
         var open = _chats.Find(id);
-        if (open is { IsRunning: true } or { IsWritable: false })
+        if (open is { IsRunning: true } or { PreventRetirement: true } or { IsWritable: false })
         {
             ReportHistoryInUse();
             return false;

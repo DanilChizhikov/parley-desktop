@@ -2,6 +2,7 @@ namespace Parley.Desktop.Chat.Lead;
 
 internal sealed record LeadSnapshot(LeadSettings Settings)
 {
+    public Guid? Generation { get; init; }
     public bool Enabled { get; init; } = true;
     public IReadOnlyList<LeadRequestEntry> Requests { get; init; } = [];
     public IReadOnlyList<LeadTaskEntry> Tasks { get; init; } = [];

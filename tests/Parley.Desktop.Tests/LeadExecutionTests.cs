@@ -36,7 +36,7 @@ public sealed class LeadExecutionTests
         var configuration = await configurations.LoadAsync(folder.Path, token);
         var first = await persistence.CreateLeadWorkerAsync(profile, (configuration.Skills, null), token);
         var second = await persistence.CreateLeadWorkerAsync(profile, (configuration.Skills, null), token);
-        var firstBackend = new GateBackend();
+        var firstBackend = new GateBackend { HoldDisposal = true };
         var secondBackend = new GateBackend();
         await using var firstChat = new ProjectChat((folder.Path, first, persistence),
             await persistence.AcquireAsync(first, token), (_ => firstBackend, configurations, configuration));
@@ -54,7 +54,16 @@ public sealed class LeadExecutionTests
         await otherPersistence.CreateAsync(profile, token);
         using var independent = await otherPersistence.LockProjectTurnAsync(token);
         firstBackend.Release.TrySetResult();
+        await firstBackend.Disposing.Task.WaitAsync(token);
+        Assert.IsFalse(firstChat.CanCompose);
+        Assert.IsFalse(firstChat.Start("ordinary while lead tears down", token));
+        Assert.IsTrue(firstChat.PreventRetirement);
+        var retiring = firstChat.DisposeAsync().AsTask();
+        Assert.IsFalse(retiring.IsCompleted);
+        Assert.IsFalse(ordinary.IsCompleted);
+        firstBackend.DisposalRelease.TrySetResult();
         Assert.AreEqual(TurnStatus.Completed, (await firstTurn).Status);
+        await retiring;
         firstLease.Dispose();
         Assert.IsFalse(ordinary.IsCompleted);
         secondChat.Cancel(false);
@@ -76,6 +85,17 @@ public sealed class LeadExecutionTests
             await sink.PublishAsync(new TextDelta("Complete"), cancellationToken);
         }
 
-        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        internal bool HoldDisposal { get; init; }
+        internal TaskCompletionSource Disposing { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal TaskCompletionSource DisposalRelease { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async ValueTask DisposeAsync()
+        {
+            Disposing.TrySetResult();
+            if (HoldDisposal)
+            {
+                await DisposalRelease.Task;
+            }
+        }
     }
 }

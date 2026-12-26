@@ -15,16 +15,22 @@ internal sealed class LeadCoordinator
     private readonly HashSet<Guid> _running = [];
     private readonly HashSet<Task> _operations = [];
     private Task _publishTail = Task.CompletedTask;
+    private Task _planTail = Task.CompletedTask;
+    private CancellationTokenSource? _dispatch;
+    private readonly string? _workingDirectory;
     private bool _persistenceFailed;
 
     internal LeadSnapshot Snapshot { get; private set; }
     internal bool IsExecuting(Guid task) => _running.Contains(task);
     internal bool HasActiveTasks => _running.Count > 0;
+    internal bool CanDetach => !Snapshot.Enabled && _operations.All(operation => operation.IsCompleted) &&
+        (_persistenceFailed || (Snapshot.Tasks.All(row => row.Status == LeadTaskStatus.Accepted) &&
+            Snapshot.Requests.All(request => !request.Planning && request.Error is null)));
 
     internal LeadCoordinator(LeadSnapshot snapshot,
         (Func<string, CancellationToken, Task<string>> Plan,
         Func<LeadWorkerCall, Action<Guid>, CancellationToken, Task<LeadWorkerReport>> Execute,
-        Func<LeadSnapshot, Task> Publish, Func<CancellationToken, Task<IDisposable>> Acquire) services, CancellationToken token)
+        Func<LeadSnapshot, Task> Publish, Func<CancellationToken, Task<IDisposable>> Acquire) services, CancellationToken token, string? workingDirectory = null)
     {
         Snapshot = snapshot;
         _plan = services.Plan;
@@ -32,10 +38,16 @@ internal sealed class LeadCoordinator
         _publish = services.Publish;
         _acquire = services.Acquire;
         _token = token;
+        _workingDirectory = workingDirectory;
+        _dispatch = snapshot.Enabled ? CancellationTokenSource.CreateLinkedTokenSource(token) : null;
     }
 
     internal void Configure(LeadSettings settings)
     {
+        if (_dispatch is null)
+        {
+            _dispatch = CancellationTokenSource.CreateLinkedTokenSource(_token);
+        }
         _persistenceFailed = false;
         Snapshot = Snapshot with { Settings = settings, Enabled = true };
         Publish();
@@ -49,6 +61,7 @@ internal sealed class LeadCoordinator
             return;
         }
         Snapshot = Snapshot with { Enabled = false };
+        CancelDispatch();
         Publish();
     }
 
@@ -61,7 +74,7 @@ internal sealed class LeadCoordinator
         var request = new LeadRequestEntry(Guid.NewGuid(), prompt);
         Snapshot = Snapshot with { Requests = [.. Snapshot.Requests, request] };
         Publish();
-        Track(PlanAsync(request, Snapshot.Tasks));
+        EnqueuePlan(request);
     }
 
     internal void Retry(Guid id, string feedback)
@@ -81,7 +94,7 @@ internal sealed class LeadCoordinator
         if (request is not null)
         {
             ChangeRequest(request with { Planning = true, Error = null });
-            Track(PlanAsync(request, Snapshot.Tasks));
+            EnqueuePlan(request);
         }
     }
 
@@ -95,16 +108,32 @@ internal sealed class LeadCoordinator
         }
     }
 
-    private async Task PlanAsync(LeadRequestEntry request, IReadOnlyList<LeadTaskEntry> existing)
+    private void EnqueuePlan(LeadRequestEntry request)
+    {
+        _planTail = PlanAsync(request, _planTail);
+        Track(_planTail);
+    }
+
+    private void CancelDispatch()
+    {
+        var dispatch = _dispatch;
+        _dispatch = null;
+        dispatch?.Cancel();
+        dispatch?.Dispose();
+    }
+
+    private async Task PlanAsync(LeadRequestEntry request, Task previous)
     {
         try
         {
+            await previous;
             await _publishTail;
             if (_persistenceFailed || !Snapshot.Enabled)
             {
                 ChangeRequest(request with { Planning = false, Error = "Lead was stopped before planning began." });
                 return;
             }
+            var existing = Snapshot.Tasks;
             var prompt = LeadPrompts.Plan(request.Prompt, existing);
             var response = await _plan(prompt, _token);
             var plan = LeadPlan.Parse(response, (request.Id, existing));
@@ -133,38 +162,40 @@ internal sealed class LeadCoordinator
         }
 
         var rows = Snapshot.Tasks.ToArray();
-        for (var i = 0; i < rows.Length && _running.Count < ParallelLimit; i++)
+        for (var i = 0; i < rows.Length && _running.Count < ParallelLimit && Snapshot.Enabled && _dispatch is not null; i++)
         {
             var row = Current(rows[i].Id);
             if (row.Status is not (LeadTaskStatus.Queued or LeadTaskStatus.Review) || _running.Contains(row.Id) ||
                 !row.Dependencies.All(id => Snapshot.Tasks.Any(dependency => dependency.Id == id &&
                     dependency.Status == LeadTaskStatus.Accepted)) ||
-                Snapshot.Tasks.Any(other => _running.Contains(other.Id) && LeadPlan.Conflicts(row, other)))
+                Snapshot.Tasks.Any(other => _running.Contains(other.Id) && LeadPlan.Conflicts(row, other, _workingDirectory)))
             {
                 continue;
             }
             var profile = row.Worker ?? Snapshot.Settings.Worker;
             var reviewOnly = row.Status == LeadTaskStatus.Review;
             row = row with { Status = reviewOnly ? LeadTaskStatus.Review : LeadTaskStatus.Running, Worker = profile };
+            var dispatch = _dispatch.Token;
             _running.Add(row.Id);
             ChangeTask(row);
-            Track(ExecuteAsync(row, profile, reviewOnly));
+            Track(ExecuteAsync(row, profile, reviewOnly, dispatch));
         }
     }
 
-    private async Task ExecuteAsync(LeadTaskEntry row, Parley.Desktop.Workspace.BackendProfile profile, bool reviewOnly)
+    private async Task ExecuteAsync(LeadTaskEntry row, Parley.Desktop.Workspace.BackendProfile profile, bool reviewOnly, CancellationToken dispatch)
     {
+        var dispatched = false;
         try
         {
             await _publishTail;
-            if (!Snapshot.Enabled || _persistenceFailed)
+            if (!Snapshot.Enabled || _persistenceFailed || dispatch.IsCancellationRequested)
             {
                 ChangeTask(row with { Status = reviewOnly ? LeadTaskStatus.Review : LeadTaskStatus.Queued });
                 return;
             }
 
-            using var lease = await _acquire(_token);
-            if (!Snapshot.Enabled || _persistenceFailed)
+            using var lease = await _acquire(dispatch);
+            if (!Snapshot.Enabled || _persistenceFailed || dispatch.IsCancellationRequested)
             {
                 ChangeTask(row with { Status = reviewOnly ? LeadTaskStatus.Review : LeadTaskStatus.Queued });
                 return;
@@ -172,6 +203,7 @@ internal sealed class LeadCoordinator
 
             if (!reviewOnly)
             {
+                dispatched = true;
                 var dependencies = Snapshot.Tasks.Where(item => row.Dependencies.Contains(item.Id)).ToArray();
                 var prompt = LeadPrompts.Worker(row, dependencies);
                 var call = new LeadWorkerCall(row, profile, prompt, false, row.AgentId, lease);
@@ -197,6 +229,7 @@ internal sealed class LeadCoordinator
             {
                 return;
             }
+            dispatched = true;
             var reviewPrompt = LeadPrompts.Review(row);
             var reviewCall = new LeadWorkerCall(row, profile, reviewPrompt, true, null, lease);
             var review = await _execute(reviewCall, id => ChangeTask(Current(row.Id) with { ReviewerId = id }), _token);
@@ -211,7 +244,7 @@ internal sealed class LeadCoordinator
             {
                 ChangeTask(row with { Status = LeadTaskStatus.Accepted, Feedback = decision.Feedback });
             }
-            else if (decision.Decision == "revise" && row.Revisions < MaxRevisions && Snapshot.Enabled)
+            else if (decision.Decision == "revise" && row.Revisions < MaxRevisions)
             {
                 QueueRevision(row, decision.Feedback);
             }
@@ -219,6 +252,10 @@ internal sealed class LeadCoordinator
             {
                 ChangeTask(row with { Status = LeadTaskStatus.Blocked, Feedback = decision.Feedback });
             }
+        }
+        catch (OperationCanceledException) when (!dispatched && dispatch.IsCancellationRequested && !_token.IsCancellationRequested)
+        {
+            ChangeTask(Current(row.Id) with { Status = reviewOnly ? LeadTaskStatus.Review : LeadTaskStatus.Queued });
         }
         catch (OperationCanceledException) when (_token.IsCancellationRequested)
         {
@@ -280,6 +317,7 @@ internal sealed class LeadCoordinator
         catch (Exception)
         {
             _persistenceFailed = true;
+            CancelDispatch();
             Snapshot = Snapshot with { Enabled = false };
         }
     }

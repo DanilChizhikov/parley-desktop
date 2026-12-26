@@ -18,6 +18,44 @@ public sealed class LeadAgentPreviewTests
         await DialogTests.RunAsync(() => VerifyAsync(timeout.Token), timeout.Token);
     }
 
+    [TestMethod]
+    public async Task LeadConversationAndStatusRemainVisibleWhenOtherSplitPaneFocused()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+        await DialogTests.RunAsync(() => VerifySplitAsync(timeout.Token), timeout.Token);
+    }
+
+    private static async Task<bool> VerifySplitAsync(CancellationToken token)
+    {
+        var directory = Directory.CreateTempSubdirectory("parley-lead-split-");
+        var window = new MainWindow(directory.FullName, preview: true)
+        {
+            StartScenario = PreviewScenario.Lead, StartSplit = true, Width = 1440, Height = 900
+        };
+        window.Show();
+        try
+        {
+            var active = window.FindControl<ChatPaneView>("ActiveChatPane")!;
+            await WaitAsync(() => active.LeadConversationHost.Children.Count > 2 &&
+                window.GetVisualDescendants().OfType<SplitChatPane>().Any(), token);
+            var other = window.GetVisualDescendants().OfType<SplitChatPane>().Single().Pane;
+            await WaitAsync(() => active.PromptInput.IsEnabled && other.PromptInput.IsEnabled, token);
+            Assert.IsTrue(other.PromptInput.Focus());
+            await WaitAsync(() => !active.LeadConversationHost.IsVisible &&
+                window.GetVisualDescendants().OfType<SplitChatPane>().Single().Pane.LeadConversationHost.IsVisible, token);
+            other = window.GetVisualDescendants().OfType<SplitChatPane>().Single().Pane;
+            Assert.IsFalse(other.ChatLanding.IsVisible);
+            Assert.IsTrue(other.LeadStatusHost.IsVisible);
+            await WaitAsync(() => other.LeadConversationHost.GetVisualDescendants().OfType<SelectableTextBlock>()
+                .Any(block => block.Text?.Contains("Improve composer layout", StringComparison.Ordinal) == true), token);
+            return true;
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     private static async Task<bool> VerifyAsync(CancellationToken token)
     {
         var directory = Directory.CreateTempSubdirectory("parley-lead-preview-");

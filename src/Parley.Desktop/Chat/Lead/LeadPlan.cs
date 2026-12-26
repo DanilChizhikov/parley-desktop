@@ -79,7 +79,7 @@ internal static class LeadPlan
         return result;
     }
 
-    internal static bool Conflicts(LeadTaskEntry first, LeadTaskEntry second)
+    internal static bool Conflicts(LeadTaskEntry first, LeadTaskEntry second, string? workingDirectory = null)
     {
         if (first.ReadOnly && second.ReadOnly)
         {
@@ -89,7 +89,32 @@ internal static class LeadPlan
         {
             return true;
         }
-        return first.Files.Any(path => second.Files.Any(other => Overlaps(path, other)));
+        return first.Files.Any(path => second.Files.Any(other => Overlaps(Scope(path, workingDirectory), Scope(other, workingDirectory))));
+    }
+
+    private static string Scope(string path, string? workingDirectory)
+    {
+        if (workingDirectory is null || path == "*")
+        {
+            return path;
+        }
+        try
+        {
+            var current = workingDirectory;
+            foreach (var part in path.Split('/'))
+            {
+                current = Path.Combine(current, part);
+                if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
+                {
+                    return "*";
+                }
+            }
+            return path;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return "*";
+        }
     }
 
     internal static string Unwrap(string text)

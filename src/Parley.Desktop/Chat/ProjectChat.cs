@@ -65,6 +65,7 @@ internal sealed class ProjectChat : IAsyncDisposable
     private bool _interruptionShown;
     private bool _delegatedExecution;
     private bool _leadExecution;
+    private TaskCompletionSource? _leadCompletion;
     private bool _awaitingDelegationReview;
     private TurnStatus _lastTurnStatus;
     private IReadOnlyList<BackgroundTask> _backgroundTasks = [];
@@ -82,7 +83,10 @@ internal sealed class ProjectChat : IAsyncDisposable
     internal TurnStatus LastTurnStatus => _lastTurnStatus;
     internal bool WorktreeAvailable { get; private set; }
     internal bool CanSend => IsWritable && (!HasWorktree || WorktreeAvailable);
-    internal bool CanCompose => CanSend && !_delegatedExecution;
+    internal bool CanCompose => CanSend && !_delegatedExecution && !_leadExecution && !_disposing;
+    internal bool LeadPinned { get; set; }
+    internal Guid? LeadGeneration => IsDraft ? null : Access.ActiveLease?.Generation;
+    internal bool PreventRetirement => LeadPinned || _leadExecution;
     internal SavedSession Session { get; private set; }
     internal RolePreset? Role => Session.RolePreset ?? RolePresetCatalog.BuiltIn(Session.Role);
     internal string? Draft { get; set; }
@@ -342,6 +346,11 @@ internal sealed class ProjectChat : IAsyncDisposable
             return new DelegationResult(TurnStatus.Failed, string.Empty);
         }
 
+        return await ExecuteDelegatedCoreAsync(prompt, token);
+    }
+
+    private async Task<DelegationResult> ExecuteDelegatedCoreAsync(string prompt, CancellationToken token)
+    {
         _delegatedExecution = true;
         try
         {
@@ -363,15 +372,17 @@ internal sealed class ProjectChat : IAsyncDisposable
 
     internal async Task<DelegationResult> ExecuteLeadAsync(string prompt, IDisposable lease, CancellationToken token)
     {
-        if (!Session.LeadWorker || IsRunning || !CanCompose ||
+        if (!Session.LeadWorker || IsRunning || !CanCompose || Outbox.Items.Count != 0 ||
             lease is not Lead.LeadExecutionLease.Reservation reservation || !reservation.Matches(Root, WorkingDirectory))
         {
             return new DelegationResult(TurnStatus.Failed, string.Empty);
         }
         _leadExecution = true;
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _leadCompletion = completion;
         try
         {
-            return await ExecuteDelegatedAsync(prompt, token);
+            return await ExecuteDelegatedCoreAsync(prompt, token);
         }
         finally
         {
@@ -382,6 +393,9 @@ internal sealed class ProjectChat : IAsyncDisposable
             finally
             {
                 _leadExecution = false;
+                _leadCompletion = null;
+                completion.TrySetResult();
+                Changed?.Invoke(this);
             }
         }
     }
@@ -412,7 +426,7 @@ internal sealed class ProjectChat : IAsyncDisposable
 
     internal async Task TakeoverAsync(CancellationToken token)
     {
-        if (IsRunning || !CanTakeOver || Access.ActiveLease is not { } expected)
+        if (IsRunning || PreventRetirement || !CanTakeOver || Access.ActiveLease is not { } expected)
         {
             return;
         }
@@ -429,7 +443,7 @@ internal sealed class ProjectChat : IAsyncDisposable
 
     internal async Task ReconnectAsync(CancellationToken token)
     {
-        if (IsRunning)
+        if (IsRunning || PreventRetirement)
         {
             return;
         }
@@ -492,7 +506,7 @@ internal sealed class ProjectChat : IAsyncDisposable
 
     internal async Task StopBackgroundWorkAsync()
     {
-        if (!IsRunning && HasBackgroundWork)
+        if (!IsRunning && !_leadExecution && HasBackgroundWork)
         {
             await DisposeAgentAsync();
             Changed?.Invoke(this);
@@ -639,6 +653,10 @@ internal sealed class ProjectChat : IAsyncDisposable
         try
         {
             await StopSendingAsync();
+            if (_leadCompletion is { } pendingLead)
+            {
+                await pendingLead.Task;
+            }
             Outbox.Items.Clear();
             await DisposeAgentAsync();
         }
@@ -926,6 +944,10 @@ internal sealed class ProjectChat : IAsyncDisposable
         var updatedServers = profile.Kind == BackendKind.Codex && Transcript.BackendSessionId is not null &&
             (Session.AppliedMcpRevision != mcpRevision || mcpRevision is not null && !Session.AppliedDisabledServers.SequenceEqual(servers));
         var toolChange = !switching && (updatedSkills || updatedServers);
+        if (LeadPinned && (switching || toolChange))
+        {
+            throw new AgentBackendException("lead_parent_pinned", "Use a separate chat while the Lead Agent ledger owns this session.");
+        }
         if (_agent is not null && (Session.Profile != profile || switching || toolChange))
         {
             await DisposeAgentAsync();

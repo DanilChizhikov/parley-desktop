@@ -22,7 +22,7 @@ public sealed partial class MainWindow
     private readonly Dictionary<Guid, Guid> _leadSelected = [];
     private readonly Dictionary<Guid, string> _leadFilters = [];
     private (Guid Id, LeadSnapshot Snapshot, bool Wide, Guid? Selection, string Filter)? _leadRendered;
-    private (Guid Id, LeadSnapshot Snapshot)? _leadConversationRendered;
+
 
     private void BindLeadAgent()
     {
@@ -56,9 +56,23 @@ public sealed partial class MainWindow
         return prior?.AsInterrupted();
     }
 
-    private bool LeadActive(Guid id) => _leadRuns.TryGetValue(id, out var current) &&
-        (current.Run.Snapshot.Enabled || current.Run.Snapshot.Requests.Any(request => request.Planning) ||
-            current.Run.HasActiveTasks);
+    private bool LeadActive(Guid id)
+    {
+        ReleaseFinishedLeadOwners();
+        return _chats.Find(id)?.PreventRetirement == true;
+    }
+
+    private void ReleaseFinishedLeadOwners()
+    {
+        foreach (var id in _leadRuns.Where(item => item.Value.Run.CanDetach).Select(item => item.Key).ToArray())
+        {
+            _leadRuns.Remove(id);
+            if (_chats.Find(id) is { } owner)
+            {
+                owner.LeadPinned = false;
+            }
+        }
+    }
 
     private async Task ConfigureLeadAsync()
     {
@@ -71,12 +85,8 @@ public sealed partial class MainWindow
 
         var supervisor = ComposerProfile;
         var previous = LeadState(Chat);
-        if (previous is not null)
-        {
-            supervisor = previous.Settings.Supervisor;
-        }
-
-        if (!BackendFactory.SupportsLead(supervisor) || _previewDirectory is null && supervisor.Kind == BackendKind.Claude && !WorkerAvailable(supervisor))
+        var supervisors = _workspace.ProfilesFor(project).Where(SupervisorAvailable).ToList();
+        if (supervisors.Count == 0)
         {
             await LeadUnavailableAsync("This provider cannot run the tool-free supervisor. Select a configured Claude or OpenAI-compatible provider for the lead. Codex remains available as a worker.");
             return;
@@ -89,6 +99,9 @@ public sealed partial class MainWindow
             return;
         }
 
+        var priorSupervisor = previous?.Settings.Supervisor ?? supervisor;
+        var supervisorPicker = new ComboBox { ItemsSource = supervisors, ItemTemplate = ChatPaneView.ProviderTemplate,
+            SelectedIndex = Math.Max(0, supervisors.FindIndex(item => item.SameAccount(priorSupervisor))) };
         var current = previous?.Settings.Worker ?? (WorkerAvailable(supervisor) ? supervisor : profiles[0]);
         var account = new ComboBox { ItemsSource = profiles, ItemTemplate = ChatPaneView.ProviderTemplate,
             SelectedIndex = Math.Max(0, profiles.FindIndex(item => item.SameAccount(current))) };
@@ -97,7 +110,8 @@ public sealed partial class MainWindow
         var effort = new ComboBox { MinWidth = 160 };
         var body = new StackPanel { Spacing = 10 };
         body.Children.Add(LeadText("The lead only coordinates and reviews. Workers execute every task in separate sessions.", "muted"));
-        body.Children.Add(LeadText("Supervisor: " + ProfileLabel(supervisor), "label"));
+        body.Children.Add(LeadText("Supervisor", "label"));
+        body.Children.Add(supervisorPicker);
         body.Children.Add(LeadText("Subagent settings", "heading"));
         var fields = new Grid { ColumnDefinitions = new ColumnDefinitions("118,*"), RowDefinitions = new RowDefinitions("Auto,Auto,Auto,Auto"),
             ColumnSpacing = 10, RowSpacing = 8 };
@@ -154,6 +168,21 @@ public sealed partial class MainWindow
             {
                 return;
             }
+            supervisor = supervisorPicker.SelectedItem as BackendProfile ?? supervisor;
+            if (!SupervisorAvailable(supervisor))
+            {
+                WorkspaceError.Text = "Choose a currently configured supervisor provider.";
+                WorkspaceError.IsVisible = true;
+                return;
+            }
+            if (supervisor.SameAccount(ComposerProfile))
+            {
+                supervisor = supervisor with { Model = ComposerProfile.Model, Effort = ComposerProfile.Effort };
+            }
+            else if (supervisor.SameAccount(priorSupervisor))
+            {
+                supervisor = supervisor with { Model = priorSupervisor.Model, Effort = priorSupervisor.Effort };
+            }
             var worker = Profile();
             var selectedModel = model.SelectedItem as string;
             var selectedEffort = effort.SelectedItem as string;
@@ -180,6 +209,11 @@ public sealed partial class MainWindow
             }
             await chat.EnsureWritableAsync(_lifetime.Token);
             var settings = new LeadSettings(supervisor, worker);
+            if (!_leadRuns.ContainsKey(chat.Session.Id))
+            {
+                var refreshed = await _store.ReadAsync(_lifetime.Token);
+                _workspace = refreshed with { SelectedProject = _workspace.SelectedProject };
+            }
             var coordinator = GetLeadRun(chat, settings);
             coordinator.Configure(settings);
             ProjectPane.SelectedItem = ChatTab;
@@ -190,6 +224,11 @@ public sealed partial class MainWindow
 
     private Task<int> LeadUnavailableAsync(string message) =>
         ChoiceDialog.ShowAsync(this, ("Subagents are unavailable", message), "OK");
+
+    private bool SupervisorAvailable(BackendProfile profile) => BackendFactory.SupportsLead(profile) &&
+        (profile.Kind != BackendKind.Claude || WorkerAvailable(profile)) &&
+        (profile.Kind != BackendKind.OpenAi || _previewDirectory is not null ||
+            _workspace.BackendProfiles.Any(item => item.SameAccount(profile)));
 
     private bool WorkerAvailable(BackendProfile profile)
     {
@@ -221,20 +260,30 @@ public sealed partial class MainWindow
             return current.Run;
         }
         var root = chat.Root;
-        var start = LeadState(chat) ?? new LeadSnapshot(settings);
+        var previous = LeadState(chat);
+        var generation = chat.LeadGeneration ?? throw new InvalidOperationException("Lead ownership is no longer current.");
+        var start = (previous ?? new LeadSnapshot(settings)) with { Generation = generation };
+        chat.LeadPinned = true;
         SessionWorktree? shared = chat.HasWorktree ? chat.Worktree : null;
         var persistence = new ChatPersistence(root, _locks, _worktrees);
         var lease = new LeadExecutionLease((root, chat.WorkingDirectory), token => persistence.LockLeadAsync(shared, token));
         LeadCoordinator? coordinator = null;
         var language = LeadLanguage.Read(root);
         var services = (
-            (Func<string, CancellationToken, Task<string>>)((prompt, token) =>
-                _backend.LeadPlanAsync(coordinator!.Snapshot.Settings.Supervisor, LeadLanguage.Apply(prompt, language), token)),
+            (Func<string, CancellationToken, Task<string>>)(async (prompt, token) =>
+            {
+                await VerifyLeadOwnerAsync(chat, generation, token);
+                return await _backend.LeadPlanAsync(coordinator!.Snapshot.Settings.Supervisor, LeadLanguage.Apply(prompt, language), token);
+            }),
             (Func<LeadWorkerCall, Action<Guid>, CancellationToken, Task<LeadWorkerReport>>)((call, started, token) =>
-                ExecuteLeadWorkerAsync((root, id, shared), (call, started), token)),
-            (Func<LeadSnapshot, Task>)(snapshot => PublishLeadAsync((root, id), snapshot)),
-            (Func<CancellationToken, Task<IDisposable>>)lease.EnterAsync);
-        coordinator = new LeadCoordinator(start, services, _lifetime.Token);
+                ExecuteOwnedLeadWorkerAsync(chat, (generation, shared), (call, started), token)),
+            (Func<LeadSnapshot, Task>)(snapshot => PublishLeadAsync(chat, previous?.Generation, snapshot)),
+            (Func<CancellationToken, Task<IDisposable>>)(async token =>
+            {
+                await VerifyLeadOwnerAsync(chat, generation, token);
+                return await lease.EnterAsync(token);
+            }));
+        coordinator = new LeadCoordinator(start, services, _lifetime.Token, chat.WorkingDirectory);
         _leadRuns.Add(id, (root, coordinator));
         return coordinator;
     }
@@ -280,6 +329,12 @@ public sealed partial class MainWindow
             WorkspaceError.IsVisible = true;
             return true;
         }
+        if (chat.Session.PendingContext is { Length: > 0 })
+        {
+            WorkspaceError.Text = "Prepared context cannot be sent to Lead Agent. Remove it or stop Lead Agent to use the prepared context in standard chat.";
+            WorkspaceError.IsVisible = true;
+            return true;
+        }
         await chat.EnsureWritableAsync(_lifetime.Token);
         var request = requested ? trimmed[command.Length..].Trim() : text;
         if (!string.IsNullOrWhiteSpace(request))
@@ -299,15 +354,22 @@ public sealed partial class MainWindow
         ScheduleDraftSave();
     }
 
-    private async Task PublishLeadAsync((string Root, Guid Parent) scope, LeadSnapshot snapshot)
+    private async Task PublishLeadAsync(ProjectChat owner, Guid? previousGeneration, LeadSnapshot snapshot)
     {
         try
         {
-            await UpdateProjectAsync(scope.Root, project =>
+            var updated = await _store.UpdateCheckedAsync(state =>
             {
-                var states = new Dictionary<Guid, LeadSnapshot>(project.LeadRuns) { [scope.Parent] = snapshot };
-                return project with { LeadRuns = states };
-            }, CancellationToken.None);
+                var project = state.Find(owner.Root) ?? throw new InvalidOperationException("Lead ownership is no longer current.");
+                var prior = project.LeadRuns.GetValueOrDefault(owner.Session.Id);
+                if (prior?.Generation != previousGeneration && prior?.Generation != snapshot.Generation)
+                {
+                    throw new InvalidOperationException("Lead ownership is no longer current.");
+                }
+                var states = new Dictionary<Guid, LeadSnapshot>(project.LeadRuns) { [owner.Session.Id] = snapshot };
+                return state.Put(project with { LeadRuns = states });
+            }, token => VerifyLeadOwnerAsync(owner, snapshot.Generation!.Value, token), CancellationToken.None);
+            _workspace = updated with { SelectedProject = _workspace.SelectedProject };
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
@@ -322,14 +384,62 @@ public sealed partial class MainWindow
         if (!_closing)
         {
             RenderLeadAgent(Chat);
+            RefreshSplit(owner);
             RefreshAgentGraph(Chat);
         }
     }
 
-    private async Task<LeadWorkerReport> ExecuteLeadWorkerAsync((string Root, Guid Parent, SessionWorktree? Worktree) scope,
+    private async ValueTask VerifyLeadOwnerAsync(ProjectChat owner, Guid generation, CancellationToken token)
+    {
+        if (!owner.LeadPinned || !ReferenceEquals(_chats.Find(owner.Session.Id), owner) || owner.LeadGeneration != generation)
+        {
+            throw new InvalidOperationException("Lead ownership is no longer current.");
+        }
+        await owner.EnsureWritableAsync(token);
+    }
+
+    private async Task<LeadWorkerReport> ExecuteOwnedLeadWorkerAsync(ProjectChat owner,
+        (Guid Generation, SessionWorktree? Worktree) scope, (LeadWorkerCall Call, Action<Guid> Started) invocation,
+        CancellationToken token)
+    {
+        await VerifyLeadOwnerAsync(owner, scope.Generation, token);
+        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(token);
+        var watcher = WatchLeadOwnerAsync(owner, scope.Generation, lifetime);
+        try
+        {
+            return await ExecuteLeadWorkerAsync((owner, scope.Generation, scope.Worktree), invocation, lifetime.Token);
+        }
+        finally
+        {
+            lifetime.Cancel();
+            await watcher;
+        }
+    }
+
+    private async Task WatchLeadOwnerAsync(ProjectChat owner, Guid generation, CancellationTokenSource lifetime)
+    {
+        try
+        {
+            while (!lifetime.IsCancellationRequested)
+            {
+                await Task.Delay(500, lifetime.Token);
+                await VerifyLeadOwnerAsync(owner, generation, lifetime.Token);
+            }
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested)
+        {
+        }
+        catch (Exception error) when (error is InvalidOperationException or IOException or UnauthorizedAccessException)
+        {
+            lifetime.Cancel();
+        }
+    }
+
+    private async Task<LeadWorkerReport> ExecuteLeadWorkerAsync((ProjectChat Owner, Guid Generation, SessionWorktree? Worktree) ownership,
         (LeadWorkerCall Call, Action<Guid> Started) invocation, CancellationToken token)
     {
         var (call, started) = invocation;
+        var scope = (ownership.Owner.Root, Parent: ownership.Owner.Session.Id, ownership.Worktree);
         if (_workspace.Find(scope.Root) is not { } project ||
             project.Sessions.FirstOrDefault(item => item.Id == scope.Parent) is not { } parent)
         {
@@ -376,6 +486,7 @@ public sealed partial class MainWindow
 
         var selection = (scope.Root, saved, (ProjectConfiguration?)null);
         await OpenSelectedChatAsync(selection, token);
+        await VerifyLeadOwnerAsync(ownership.Owner, ownership.Generation, token);
         var worker = _chats.Find(saved.Id) ?? throw new InvalidOperationException("The assigned worker could not be opened.");
         worker.SetMcpConsent(false);
         worker.Transcript.Usage.ClearContext();
@@ -428,7 +539,7 @@ public sealed partial class MainWindow
         {
             ActiveChatPane.LeadConversationHost.IsVisible = false;
             ActiveChatPane.LeadConversationHost.Children.Clear();
-            _leadConversationRendered = null;
+            ActiveChatPane.LeadConversationHost.Tag = null;
             ActiveChatPane.LeadStatusHost.Content = null;
             LeadHost.Content = null;
             _leadRendered = null;
@@ -440,22 +551,14 @@ public sealed partial class MainWindow
         }
 
         var id = chat.Session.Id;
-        RenderLeadConversation(chat, snapshot);
+        RenderLeadConversation(chat, snapshot, ActiveChatPane);
         var completed = snapshot.Tasks.Count(row => row.Status == LeadTaskStatus.Accepted);
         var running = snapshot.Tasks.Count(row => row.Status == LeadTaskStatus.Running);
         var blocked = snapshot.Tasks.Count(row => row.Status == LeadTaskStatus.Blocked);
         var reviewing = snapshot.Tasks.Count(row => row.Status == LeadTaskStatus.Review);
         var activeReviews = snapshot.Tasks.Count(row => row.Status == LeadTaskStatus.Review &&
             _leadRuns.TryGetValue(id, out var current) && current.Run.IsExecuting(row.Id));
-        var summary = LeadText($"Lead Agent · {(enabled ? "On" : "Off")} · {completed}/{snapshot.Tasks.Count} accepted · {running + activeReviews} active · {blocked} blocked", "small");
-        var open = LeadButton("Open run", () => ProjectPane.SelectedItem = LeadTab);
-        var strip = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8 };
-        Grid.SetColumn(open, 1);
-        strip.Children.Add(summary);
-        strip.Children.Add(open);
-        var banner = new Border { Padding = new Thickness(8), Child = strip };
-        banner.Classes.Add("strip-bar");
-        ActiveChatPane.LeadStatusHost.Content = banner;
+        RenderLeadStrip(chat, snapshot, ActiveChatPane);
         if (!ReferenceEquals(ProjectPane.SelectedItem, LeadTab))
         {
             return;
@@ -620,16 +723,44 @@ public sealed partial class MainWindow
         LeadHost.Content = frame;
     }
 
-    private void RenderLeadConversation(ProjectChat chat, LeadSnapshot snapshot)
+    private void RenderLeadStrip(ProjectChat chat, LeadSnapshot snapshot, ChatPaneView pane)
     {
-        var host = ActiveChatPane.LeadConversationHost;
+        var accepted = snapshot.Tasks.Count(row => row.Status == LeadTaskStatus.Accepted);
+        var blocked = snapshot.Tasks.Count(row => row.Status == LeadTaskStatus.Blocked);
+        var active = snapshot.Tasks.Count(row => _leadRuns.TryGetValue(chat.Session.Id, out var current) && current.Run.IsExecuting(row.Id));
+        var summary = LeadText($"Lead Agent · {(snapshot.Enabled ? "On" : "Off")} · {accepted}/{snapshot.Tasks.Count} accepted · {active} active · {blocked} blocked", "small");
+        var open = LeadButton("Open run", () => RunAsync(async () =>
+        {
+            if (!ReferenceEquals(chat, Chat))
+            {
+                await FocusSplitPaneAsync(chat, send: false);
+            }
+            ProjectPane.SelectedItem = LeadTab;
+        }));
+        var strip = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8 };
+        Grid.SetColumn(open, 1);
+        strip.Children.Add(summary);
+        strip.Children.Add(open);
+        var banner = new Border { Padding = new Thickness(8), Child = strip };
+        banner.Classes.Add("strip-bar");
+        pane.LeadStatusHost.IsVisible = true;
+        pane.LeadStatusHost.Content = banner;
+    }
+
+    private void RenderLeadConversation(ProjectChat chat, LeadSnapshot snapshot, ChatPaneView pane)
+    {
+        var host = pane.LeadConversationHost;
         host.IsVisible = snapshot.Requests.Count > 0;
-        if (!host.IsVisible || _leadConversationRendered == (chat.Session.Id, snapshot))
+        if (!host.IsVisible)
         {
             return;
         }
-        _leadConversationRendered = (chat.Session.Id, snapshot);
-        ActiveChatPane.ChatLanding.IsVisible = false;
+        pane.ChatLanding.IsVisible = false;
+        if (host.Tag is ValueTuple<Guid, LeadSnapshot> displayed && displayed == (chat.Session.Id, snapshot))
+        {
+            return;
+        }
+        host.Tag = (chat.Session.Id, snapshot);
         host.Children.Clear();
         var context = new Parley.Desktop.Chat.Blocks.TranscriptContext(chat.WorkingDirectory);
         host.Children.Add(LeadText("Lead Agent · local conversation", "caption muted"));
@@ -672,7 +803,14 @@ public sealed partial class MainWindow
                 }
             }
         }
-        host.Children.Add(LeadButton("Open run", () => ProjectPane.SelectedItem = LeadTab));
+        host.Children.Add(LeadButton("Open run", () => RunAsync(async () =>
+        {
+            if (!ReferenceEquals(chat, Chat))
+            {
+                await FocusSplitPaneAsync(chat, send: false);
+            }
+            ProjectPane.SelectedItem = LeadTab;
+        })));
     }
 
     private Border BuildLeadBlocked(ProjectChat chat, LeadTaskEntry row)
@@ -680,7 +818,8 @@ public sealed partial class MainWindow
         var body = new StackPanel { Spacing = 5 };
         body.Children.Add(LeadText(row.Title, "label"));
         body.Children.Add(LeadText(row.Feedback ?? "A decision is required.", "small"));
-        body.Children.Add(LeadText("Other independent agents can continue.", "small muted"));
+        body.Children.Add(LeadText(LeadState(chat)?.Enabled == true ? "Other independent agents can continue." :
+            "Enable Lead Agent to continue queued work.", "small muted"));
         var actions = new WrapPanel { Orientation = Orientation.Horizontal };
         if (row.Revisions < 3 && _leadRuns.TryGetValue(chat.Session.Id, out var live) && live.Run.Snapshot.Enabled)
         {
@@ -690,13 +829,17 @@ public sealed partial class MainWindow
         {
             body.Children.Add(LeadText("Revision limit reached. Send a new scoped request to reconsider the approach.", "warning small"));
         }
-        actions.Children.Add(LeadButton("View task", () =>
+        actions.Children.Add(LeadButton("View task", () => RunAsync(async () =>
         {
+            if (!ReferenceEquals(chat, Chat))
+            {
+                await FocusSplitPaneAsync(chat, send: false);
+            }
             _leadSelected[chat.Session.Id] = row.Id;
             _leadFilters[chat.Session.Id] = "All";
             ProjectPane.SelectedItem = LeadTab;
             RenderLeadAgent(chat);
-        }));
+        })));
         body.Children.Add(actions);
         var card = LeadCard(body);
         card.Classes.Add("lead-blocked");

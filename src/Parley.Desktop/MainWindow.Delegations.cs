@@ -268,7 +268,8 @@ public sealed partial class MainWindow
         send.Classes.Add("small");
         var parentChat = _chats.Find(parentId);
         send.IsEnabled = !_busyVisible && parent is not null && !chat.IsRunning && parentChat?.IsRunning != true &&
-            chat.Transcript.Context() is not null && !_delegationRuns.ContainsKey(parentId);
+            chat.Transcript.Context() is not null && !_delegationRuns.ContainsKey(parentId) &&
+            _workspace.Find(chat.Root)?.LeadRuns.ContainsKey(parentId) != true;
         ToolTip.SetTip(send, UiText.Get(chat.IsRunning || parentChat?.IsRunning == true ? "SendResultBusy" : "SendResultBackHint"));
         send.Click += (_, _) => RunAsync(() => ShowContextHandoffAsync(chat, parent: parentId));
         Grid.SetColumn(send, 1);

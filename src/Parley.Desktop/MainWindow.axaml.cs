@@ -357,8 +357,9 @@ public sealed partial class MainWindow : Window
 
     private async Task RemoveProjectAsync(string root)
     {
-        if (_leadRuns.Any(run => WorkspacePaths.Equal(run.Value.Root, root) && LeadActive(run.Key)) ||
-            _chats.Values.Any(chat => WorkspacePaths.Equal(chat.Root, root) && chat.IsRunning) ||
+        ReleaseFinishedLeadOwners();
+        if (_leadRuns.Any(run => WorkspacePaths.Equal(run.Value.Root, root)) ||
+            _chats.Values.Any(chat => WorkspacePaths.Equal(chat.Root, root) && (chat.IsRunning || chat.PreventRetirement)) ||
             WorkspacePaths.Equal(_workspace.SelectedProject, root) && !await FilePane.CloseForWorkspaceChangeAsync(this))
         {
             return;
@@ -374,7 +375,7 @@ public sealed partial class MainWindow : Window
         var message = UiText.Format("RemoveWorkspaceProject", removedProject.Name);
         var cancel = UiText.Get("CancelAction");
         if (await ChoiceDialog.ShowDangerAsync(this, (title, message), title, cancel) != 0 ||
-            _chats.Values.Any(chat => WorkspacePaths.Equal(chat.Root, root) && chat.IsRunning))
+            _chats.Values.Any(chat => WorkspacePaths.Equal(chat.Root, root) && (chat.IsRunning || chat.PreventRetirement)))
         {
             return;
         }
@@ -586,6 +587,7 @@ public sealed partial class MainWindow : Window
 
     private async Task TrimChatsAsync()
     {
+        ReleaseFinishedLeadOwners();
         var selected = Project?.SelectedSession;
         var other = _leftPane == selected ? _rightPane : _leftPane;
         var evicted = _chats.TakeEvictions((selected, other));
@@ -1723,9 +1725,9 @@ public sealed partial class MainWindow : Window
             await SaveDraftsAsync();
             _lifetime.Cancel();
             await _updateCheck;
+            await FinishLeadRunsAsync();
             var disposals = _chats.Values.ToArray().Select(chat => chat.DisposeAsync().AsTask());
             await Task.WhenAll(disposals);
-            await FinishLeadRunsAsync();
             if (_updates is not null && _preparedUpdate is { } update)
             {
                 await _updates.ApplyAsync(update, _restartAfterUpdate);

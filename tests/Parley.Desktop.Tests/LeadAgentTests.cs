@@ -83,6 +83,135 @@ public sealed class LeadAgentTests
     }
 
     [TestMethod]
+    public async Task PlanningIsFifoAndLaterPlanSeesEarlierTaskForDependencies()
+    {
+        var first = new TaskCompletionSource<string>();
+        var firstEntered = new TaskCompletionSource();
+        var secondEntered = new TaskCompletionSource();
+        LeadCoordinator? run = null;
+        run = Run((prompt, _) =>
+        {
+            if (prompt.EndsWith("first", StringComparison.Ordinal))
+            {
+                firstEntered.TrySetResult();
+                return first.Task;
+            }
+            secondEntered.TrySetResult();
+            var id = run!.Snapshot.Tasks.Single().Id;
+            StringAssert.Contains(prompt, id.ToString("D"));
+            return Task.FromResult(System.Text.Json.JsonSerializer.Serialize(new[]
+            {
+                new { key = "second", title = "second", brief = "follow-up", role = "Worker", readOnly = false,
+                    files = new[] { "b.txt" }, dependsOn = new[] { id.ToString("D") } }
+            }));
+        }, (call, started, _) =>
+        {
+            var agent = Guid.NewGuid();
+            started(agent);
+            return Task.FromResult(new LeadWorkerReport(agent, TurnStatus.Completed,
+                call.Reviewer ? """{"decision":"accepted","feedback":"Verified"}""" : "Result: complete", 10));
+        });
+        run.Submit("first");
+        await firstEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        run.Submit("second");
+        Assert.IsFalse(secondEntered.Task.IsCompleted);
+        first.TrySetResult(Plan("first", "a.txt"));
+        await run.WaitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.IsTrue(secondEntered.Task.IsCompleted);
+        Assert.AreEqual(run.Snapshot.Tasks[0].Id, run.Snapshot.Tasks[1].Dependencies.Single());
+        Assert.IsTrue(run.Snapshot.Tasks.All(row => row.Status == LeadTaskStatus.Accepted));
+    }
+
+    [TestMethod]
+    public async Task StopWhileWaitingForLeaseRequeuesWithoutDispatchAndResumeRetries()
+    {
+        var entered = new TaskCompletionSource();
+        var leased = false;
+        var dispatches = 0;
+        var snapshot = new LeadSnapshot(new LeadSettings(Profile, Profile));
+        var services = ((Func<string, CancellationToken, Task<string>>)((_, _) => Task.FromResult(Plan("task", "x.txt"))),
+            (Func<LeadWorkerCall, Action<Guid>, CancellationToken, Task<LeadWorkerReport>>)((call, started, _) =>
+            {
+                dispatches++;
+                var agent = Guid.NewGuid();
+                started(agent);
+                return Task.FromResult(new LeadWorkerReport(agent, TurnStatus.Completed,
+                    call.Reviewer ? """{"decision":"accepted","feedback":"Verified"}""" : "Result: done", 10));
+            }), (Func<LeadSnapshot, Task>)(_ => Task.CompletedTask),
+            (Func<CancellationToken, Task<IDisposable>>)(async token =>
+            {
+                entered.TrySetResult();
+                if (!leased)
+                {
+                    await Task.Delay(Timeout.Infinite, token);
+                }
+                return new EmptyLease();
+            }));
+        var run = new LeadCoordinator(snapshot, services, CancellationToken.None);
+        run.Submit("task");
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        run.Stop();
+        await run.WaitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.AreEqual(0, dispatches);
+        Assert.AreEqual(LeadTaskStatus.Queued, run.Snapshot.Tasks.Single().Status);
+        leased = true;
+        run.Configure(snapshot.Settings);
+        await run.WaitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.AreEqual(2, dispatches);
+        Assert.AreEqual(LeadTaskStatus.Accepted, run.Snapshot.Tasks.Single().Status);
+    }
+
+    [TestMethod]
+    public async Task StopDuringReviewQueuesRevisionForResume()
+    {
+        var entered = new TaskCompletionSource();
+        var answer = new TaskCompletionSource<LeadWorkerReport>();
+        var reviews = 0;
+        var run = Run((_, _) => Task.FromResult(Plan("repair", "a.txt")),
+            (call, started, _) =>
+            {
+                var agent = Guid.NewGuid();
+                started(agent);
+                if (call.Reviewer && ++reviews == 1)
+                {
+                    entered.TrySetResult();
+                    return answer.Task;
+                }
+                return Task.FromResult(new LeadWorkerReport(agent, TurnStatus.Completed,
+                    call.Reviewer ? """{"decision":"accepted","feedback":"Verified"}""" : "Result: done", 10));
+            });
+        run.Submit("repair");
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        run.Stop();
+        answer.TrySetResult(new LeadWorkerReport(Guid.NewGuid(), TurnStatus.Completed,
+            """{"decision":"revise","feedback":"Repair"}""", 10));
+        await run.WaitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.AreEqual(LeadTaskStatus.Queued, run.Snapshot.Tasks.Single().Status);
+        Assert.AreEqual(1, run.Snapshot.Tasks.Single().Revisions);
+        run.Configure(run.Snapshot.Settings);
+        await run.WaitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.AreEqual(LeadTaskStatus.Accepted, run.Snapshot.Tasks.Single().Status);
+    }
+
+    [TestMethod]
+    public void AliasedAndUnresolvedScopesConflictConservatively()
+    {
+        using var folder = new TemporaryDirectory();
+        Directory.CreateDirectory(Path.Combine(folder.Path, "src"));
+        Directory.CreateDirectory(Path.Combine(folder.Path, "tests"));
+        File.WriteAllText(Path.Combine(folder.Path, "src", "a.txt"), "data");
+        if (!OperatingSystem.IsWindows())
+        {
+            Directory.CreateSymbolicLink(Path.Combine(folder.Path, "alias"), Path.Combine(folder.Path, "src"));
+        }
+        var first = new LeadTaskEntry(Guid.NewGuid(), "A", "A") { Files = ["src/a.txt"] };
+        var other = new LeadTaskEntry(Guid.NewGuid(), "B", "B") { Files = ["alias/a.txt"] };
+        Assert.IsTrue(LeadPlan.Conflicts(first, other, folder.Path));
+        Assert.IsTrue(LeadPlan.Conflicts(first, other with { Files = ["missing"] }, folder.Path));
+        Assert.IsFalse(LeadPlan.Conflicts(first, other with { Files = ["tests"] }, folder.Path));
+    }
+
+    [TestMethod]
     public async Task IndependentRequestWorksWhenAnotherTaskBlocked()
     {
         var calls = new List<LeadWorkerCall>();
