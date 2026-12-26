@@ -16,6 +16,7 @@ internal sealed class LeadCoordinator
     private readonly HashSet<Task> _operations = [];
     private Task _publishTail = Task.CompletedTask;
     private Task _planTail = Task.CompletedTask;
+    private Task? _pauseTail;
     private CancellationTokenSource? _dispatch;
     private readonly string? _workingDirectory;
     private bool _persistenceFailed;
@@ -23,9 +24,8 @@ internal sealed class LeadCoordinator
     internal LeadSnapshot Snapshot { get; private set; }
     internal bool IsExecuting(Guid task) => _running.Contains(task);
     internal bool HasActiveTasks => _running.Count > 0;
-    internal bool CanDetach => !Snapshot.Enabled && _operations.All(operation => operation.IsCompleted) &&
-        (_persistenceFailed || (Snapshot.Tasks.All(row => row.Status == LeadTaskStatus.Accepted) &&
-            Snapshot.Requests.All(request => !request.Planning && request.Error is null)));
+    internal bool CanDetach => !Snapshot.Enabled && (_persistenceFailed || Snapshot.PausedCleanly) &&
+        _operations.All(operation => operation.IsCompleted) && (_pauseTail is null || _pauseTail.IsCompleted);
 
     internal LeadCoordinator(LeadSnapshot snapshot,
         (Func<string, CancellationToken, Task<string>> Plan,
@@ -44,25 +44,41 @@ internal sealed class LeadCoordinator
 
     internal void Configure(LeadSettings settings)
     {
+        if (_pauseTail is { IsCompleted: false })
+        {
+            return;
+        }
+        _pauseTail = null;
         if (_dispatch is null)
         {
             _dispatch = CancellationTokenSource.CreateLinkedTokenSource(_token);
         }
         _persistenceFailed = false;
-        Snapshot = Snapshot with { Settings = settings, Enabled = true };
+        Snapshot = Snapshot with { Settings = settings, Enabled = true, PausedCleanly = false };
         Publish();
         Pump();
     }
 
-    internal void Stop()
+    internal Task StopAsync()
     {
-        if (!Snapshot.Enabled)
+        if (Snapshot.Enabled)
         {
-            return;
+            Snapshot = Snapshot with { Enabled = false, PausedCleanly = false };
+            CancelDispatch();
+            Publish();
         }
-        Snapshot = Snapshot with { Enabled = false };
-        CancelDispatch();
-        Publish();
+        return _pauseTail ??= FinishPauseAsync();
+    }
+
+    private async Task FinishPauseAsync()
+    {
+        await WaitOperationsAsync();
+        if (!_persistenceFailed && !Snapshot.Enabled)
+        {
+            Snapshot = Snapshot with { PausedCleanly = true };
+            Publish();
+            await WaitOperationsAsync();
+        }
     }
 
     internal void Submit(string prompt)
@@ -99,6 +115,15 @@ internal sealed class LeadCoordinator
     }
 
     internal async Task WaitAsync()
+    {
+        await WaitOperationsAsync();
+        if (_pauseTail is { } pause)
+        {
+            await pause;
+        }
+    }
+
+    private async Task WaitOperationsAsync()
     {
         while (_operations.Count > 0)
         {
@@ -139,6 +164,7 @@ internal sealed class LeadCoordinator
             var plan = LeadPlan.Parse(response, (request.Id, existing));
             if (_token.IsCancellationRequested)
             {
+                ChangeRequest(request with { Planning = false, Error = "Planning was interrupted. Retry from the ledger." });
                 return;
             }
             Snapshot = Snapshot with { Tasks = [.. Snapshot.Tasks, .. plan] };
@@ -147,6 +173,7 @@ internal sealed class LeadCoordinator
         }
         catch (OperationCanceledException) when (_token.IsCancellationRequested)
         {
+            ChangeRequest(request with { Planning = false, Error = "Planning was interrupted. Retry from the ledger." });
         }
         catch (Exception error)
         {

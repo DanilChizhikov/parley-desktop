@@ -3,6 +3,7 @@ using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Parley.Desktop.Chat;
+using Parley.Desktop.Infrastructure;
 using Parley.Desktop.Workspace;
 
 namespace Parley.Desktop.Tests;
@@ -23,6 +24,68 @@ public sealed class LeadAgentPreviewTests
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
         await DialogTests.RunAsync(() => VerifySplitAsync(timeout.Token), timeout.Token);
+    }
+
+    [TestMethod]
+    public async Task StoppedIncompleteLedgerAllowsOrdinaryProviderSwitchAndRetainsItsTasks()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+        await DialogTests.RunAsync(() => VerifyStoppedAsync(timeout.Token), timeout.Token);
+    }
+
+    private static async Task<bool> VerifyStoppedAsync(CancellationToken token)
+    {
+        var directory = Directory.CreateTempSubdirectory("parley-lead-stop-");
+        var window = new MainWindow(directory.FullName, preview: true)
+        {
+            StartScenario = PreviewScenario.Lead, StartScreen = "lead", Width = 1440, Height = 900
+        };
+        window.Show();
+        try
+        {
+            await WaitAsync(() => HasText(window, "1 / 3 tasks accepted") && HasText(window, "Blocked"), token);
+            var store = new WorkspaceStore(directory.FullName, new OperatingSystemSessionFileLocks());
+            var initial = await store.ReadAsync(token);
+            var project = initial.Projects.Single();
+            var id = project.LeadRuns.Keys.Single();
+            var parent = project.Sessions.Single(session => session.Id == id);
+            var stop = window.GetVisualDescendants().OfType<Button>().Single(button =>
+                button.IsEffectivelyVisible && Equals(button.Content, "Stop orchestrating"));
+            stop.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            while (!(await store.ReadAsync(token)).Projects.Single().LeadRuns[id].PausedCleanly)
+            {
+                await Task.Delay(50, token);
+            }
+            var tabs = window.FindControl<TabControl>("ProjectPane")!;
+            tabs.SelectedItem = window.FindControl<TabItem>("ChatTab")!;
+            var pane = window.FindControl<ChatPaneView>("ActiveChatPane")!;
+            await WaitAsync(() => pane.ProviderPicker.IsEnabled && pane.PromptInput.IsEnabled, token);
+            var alternative = pane.ProviderPicker.ItemsSource!.OfType<BackendProfile>().First(item =>
+                item.Kind != parent.Profile.Kind && item.Kind is BackendKind.Claude or BackendKind.Codex);
+            pane.ProviderPicker.SelectedItem = alternative;
+            while ((await store.ReadAsync(token)).Projects.Single().Sessions.Single(session => session.Id == id).NextProfile?.Kind != alternative.Kind)
+            {
+                await Task.Delay(50, token);
+            }
+            await WaitAsync(() => pane.PromptInput.IsEnabled, token);
+            pane.PromptInput.Text = "Ordinary chat after stopping the lead.";
+            pane.SendButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            WorkspaceProject current;
+            do
+            {
+                await Task.Delay(50, token);
+                current = (await store.ReadAsync(token)).Projects.Single();
+            }
+            while (current.Sessions.Single(session => session.Id == id).ActiveRuntime == parent.ActiveRuntime);
+            Assert.AreEqual(alternative.Kind, current.Sessions.Single(session => session.Id == id).Profile.Kind);
+            Assert.IsTrue(current.LeadRuns[id].PausedCleanly);
+            Assert.HasCount(3, current.LeadRuns[id].Tasks);
+            return true;
+        }
+        finally
+        {
+            window.Close();
+        }
     }
 
     private static async Task<bool> VerifySplitAsync(CancellationToken token)

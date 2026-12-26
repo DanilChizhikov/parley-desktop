@@ -76,6 +76,13 @@ public sealed partial class MainWindow
 
     private async Task ConfigureLeadAsync()
     {
+        ReleaseFinishedLeadOwners();
+        if (Chat is { } currentChat && _leadRuns.TryGetValue(currentChat.Session.Id, out var draining) && !draining.Run.Snapshot.Enabled)
+        {
+            WorkspaceError.Text = "Lead Agent is still finishing its previous workers. Enable it once the pause has completed.";
+            WorkspaceError.IsVisible = true;
+            return;
+        }
         if (Project is not { } project || Chat is { CanCompose: false } or { IsRunning: true } or { HasWorktree: true, WorktreeAvailable: false } ||
             Chat?.Session.ParentChat is not null || ComposerMode == PermissionMode.Plan)
         {
@@ -309,7 +316,7 @@ public sealed partial class MainWindow
         if (trimmed.Equals("stop orchestrating", StringComparison.OrdinalIgnoreCase) ||
             trimmed.Equals("stop lead-agent", StringComparison.OrdinalIgnoreCase))
         {
-            live.Run.Stop();
+            _ = StopLeadRunAsync(chat, live.Run);
             ClearLeadDraft(chat);
             return true;
         }
@@ -378,6 +385,16 @@ public sealed partial class MainWindow
             {
                 WorkspaceError.Text = "Could not save the Lead Agent ledger. Work was stopped.";
                 WorkspaceError.IsVisible = true;
+                if (_leadRuns.TryGetValue(owner.Session.Id, out var failed))
+                {
+                    Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                    {
+                        if (_leadRuns.TryGetValue(owner.Session.Id, out var current) && ReferenceEquals(current.Run, failed.Run))
+                        {
+                            _ = StopLeadRunAsync(owner, failed.Run);
+                        }
+                    });
+                }
             }
             throw;
         }
@@ -507,12 +524,36 @@ public sealed partial class MainWindow
         return new LeadWorkerReport(saved.Id, result.Status, result.Text, context);
     }
 
+    private async Task StopLeadRunAsync(ProjectChat owner, LeadCoordinator coordinator)
+    {
+        try
+        {
+            await coordinator.StopAsync();
+            ReleaseFinishedLeadOwners();
+            if (!_closing)
+            {
+                RenderLeadAgent(Chat);
+                RefreshSplit(owner);
+                RefreshAgentGraph(Chat);
+            }
+        }
+        catch (Exception error)
+        {
+            Trace.TraceWarning($"Could not finish Lead Agent pause: {error.GetType().Name}");
+            if (!_closing)
+            {
+                WorkspaceError.Text = "Could not finish pausing Lead Agent. Inspect the ledger before continuing.";
+                WorkspaceError.IsVisible = true;
+            }
+        }
+    }
+
     private void StopLeadRuns()
     {
         var runs = _leadRuns.Values.ToArray();
         for (var i = 0; i < runs.Length; i++)
         {
-            runs[i].Run.Stop();
+            _ = runs[i].Run.StopAsync();
         }
     }
 
@@ -707,7 +748,7 @@ public sealed partial class MainWindow
         })));
         if (enabled && _leadRuns.TryGetValue(id, out var coordinator))
         {
-            footer.Children.Add(LeadButton("Stop orchestrating", coordinator.Run.Stop));
+            footer.Children.Add(LeadButton("Stop orchestrating", () => _ = StopLeadRunAsync(chat, coordinator.Run)));
         }
         else
         {

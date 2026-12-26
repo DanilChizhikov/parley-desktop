@@ -150,8 +150,10 @@ public sealed class LeadAgentTests
         var run = new LeadCoordinator(snapshot, services, CancellationToken.None);
         run.Submit("task");
         await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        run.Stop();
-        await run.WaitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        var paused = run.StopAsync();
+        await paused.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.IsTrue(run.CanDetach);
+        Assert.IsTrue(run.Snapshot.PausedCleanly);
         Assert.AreEqual(0, dispatches);
         Assert.AreEqual(LeadTaskStatus.Queued, run.Snapshot.Tasks.Single().Status);
         leased = true;
@@ -182,10 +184,12 @@ public sealed class LeadAgentTests
             });
         run.Submit("repair");
         await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        run.Stop();
+        var paused = run.StopAsync();
         answer.TrySetResult(new LeadWorkerReport(Guid.NewGuid(), TurnStatus.Completed,
             """{"decision":"revise","feedback":"Repair"}""", 10));
-        await run.WaitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        await paused.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.IsTrue(run.CanDetach);
+        Assert.IsTrue(run.Snapshot.PausedCleanly);
         Assert.AreEqual(LeadTaskStatus.Queued, run.Snapshot.Tasks.Single().Status);
         Assert.AreEqual(1, run.Snapshot.Tasks.Single().Revisions);
         run.Configure(run.Snapshot.Settings);
@@ -261,6 +265,10 @@ public sealed class LeadAgentTests
         Assert.HasCount(8, calls);
         Assert.IsTrue(calls.Where(call => !call.Reviewer).All(call => call.Resume is null));
         Assert.IsTrue(calls.All(call => call.Profile == Profile));
+        await run.StopAsync();
+        Assert.IsTrue(run.CanDetach);
+        Assert.IsTrue(run.Snapshot.PausedCleanly);
+        Assert.AreEqual(LeadTaskStatus.Blocked, run.Snapshot.AsInterrupted().Tasks.Single().Status);
     }
 
     [TestMethod]
@@ -308,15 +316,44 @@ public sealed class LeadAgentTests
                 return completion.Task;
             });
         run.Submit("repair");
-        run.Stop();
+        var paused = run.StopAsync();
+        Assert.IsFalse(paused.IsCompleted);
+        Assert.IsFalse(run.CanDetach);
         completion.SetResult(new LeadWorkerReport(worker, TurnStatus.Completed, "Result: done", 10));
-        await run.WaitAsync();
+        await paused;
+        Assert.IsTrue(run.CanDetach);
+        Assert.IsTrue(run.Snapshot.PausedCleanly);
         Assert.AreEqual(0, reviews);
         Assert.AreEqual(LeadTaskStatus.Review, run.Snapshot.Tasks.Single().Status);
-        run.Configure(run.Snapshot.Settings);
-        await run.WaitAsync();
+        var serialized = System.Text.Json.JsonSerializer.Serialize(run.Snapshot);
+        var recovered = System.Text.Json.JsonSerializer.Deserialize<LeadSnapshot>(serialized)!.AsInterrupted();
+        Assert.AreEqual(LeadTaskStatus.Review, recovered.Tasks.Single().Status);
+        var resumed = Run((_, _) => throw new InvalidOperationException("Planning must not repeat"), (call, started, _) =>
+        {
+            Assert.IsTrue(call.Reviewer);
+            reviews++;
+            var agent = Guid.NewGuid();
+            started(agent);
+            return Task.FromResult(new LeadWorkerReport(agent, TurnStatus.Completed,
+                """{"decision":"accepted","feedback":"Verified"}""", 10));
+        }, recovered);
+        resumed.Configure(recovered.Settings);
+        await resumed.WaitAsync();
         Assert.AreEqual(1, reviews);
-        Assert.AreEqual(LeadTaskStatus.Accepted, run.Snapshot.Tasks.Single().Status);
+        Assert.AreEqual(LeadTaskStatus.Accepted, resumed.Snapshot.Tasks.Single().Status);
+    }
+
+    [TestMethod]
+    public async Task FailedPlanningCanPauseAndDetachWithoutLosingTheError()
+    {
+        var run = Run((_, _) => Task.FromResult("not a plan"), (_, _, _) => throw new InvalidOperationException("Never dispatch"));
+        run.Submit("bad request");
+        await run.WaitAsync();
+        Assert.IsNotNull(run.Snapshot.Requests.Single().Error);
+        await run.StopAsync();
+        Assert.IsTrue(run.CanDetach);
+        Assert.IsTrue(run.Snapshot.PausedCleanly);
+        Assert.AreEqual(run.Snapshot.Requests.Single().Error, run.Snapshot.AsInterrupted().Requests.Single().Error);
     }
 
     [TestMethod]
@@ -325,7 +362,7 @@ public sealed class LeadAgentTests
         var task = new LeadTaskEntry(Guid.NewGuid(), "A", "A") { Status = LeadTaskStatus.Running };
         var request = new LeadRequestEntry(Guid.NewGuid(), "A");
         var snapshot = new LeadSnapshot(new LeadSettings(Profile, Profile)) { Tasks = [task], Requests = [request] };
-        var interrupted = snapshot.AsInterrupted();
+        var interrupted = (snapshot with { Enabled = false }).AsInterrupted();
         Assert.IsFalse(interrupted.Enabled);
         Assert.AreEqual(LeadTaskStatus.Blocked, interrupted.Tasks[0].Status);
         Assert.IsFalse(interrupted.Requests[0].Planning);
@@ -333,9 +370,9 @@ public sealed class LeadAgentTests
     }
 
     private static LeadCoordinator Run(Func<string, CancellationToken, Task<string>> plan,
-        Func<LeadWorkerCall, Action<Guid>, CancellationToken, Task<LeadWorkerReport>> execute)
+        Func<LeadWorkerCall, Action<Guid>, CancellationToken, Task<LeadWorkerReport>> execute, LeadSnapshot? snapshot = null)
     {
-        var snapshot = new LeadSnapshot(new LeadSettings(Profile, Profile));
+        snapshot ??= new LeadSnapshot(new LeadSettings(Profile, Profile));
         var services = (plan, execute, (Func<LeadSnapshot, Task>)(_ => Task.CompletedTask),
             (Func<CancellationToken, Task<IDisposable>>)(_ => Task.FromResult<IDisposable>(new EmptyLease())));
         return new LeadCoordinator(snapshot, services, CancellationToken.None);
