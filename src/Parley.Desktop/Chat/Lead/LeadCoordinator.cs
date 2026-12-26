@@ -18,6 +18,8 @@ internal sealed class LeadCoordinator
     private bool _persistenceFailed;
 
     internal LeadSnapshot Snapshot { get; private set; }
+    internal bool IsExecuting(Guid task) => _running.Contains(task);
+    internal bool HasActiveTasks => _running.Count > 0;
 
     internal LeadCoordinator(LeadSnapshot snapshot,
         (Func<string, CancellationToken, Task<string>> Plan,

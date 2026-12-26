@@ -58,7 +58,7 @@ public sealed partial class MainWindow
 
     private bool LeadActive(Guid id) => _leadRuns.TryGetValue(id, out var current) &&
         (current.Run.Snapshot.Enabled || current.Run.Snapshot.Requests.Any(request => request.Planning) ||
-            current.Run.Snapshot.Tasks.Any(row => row.Status is LeadTaskStatus.Running or LeadTaskStatus.Review));
+            current.Run.HasActiveTasks);
 
     private async Task ConfigureLeadAsync()
     {
@@ -445,7 +445,9 @@ public sealed partial class MainWindow
         var running = snapshot.Tasks.Count(row => row.Status == LeadTaskStatus.Running);
         var blocked = snapshot.Tasks.Count(row => row.Status == LeadTaskStatus.Blocked);
         var reviewing = snapshot.Tasks.Count(row => row.Status == LeadTaskStatus.Review);
-        var summary = LeadText($"Lead Agent · {(enabled ? "On" : "Off")} · {completed}/{snapshot.Tasks.Count} accepted · {running + reviewing} active · {blocked} blocked", "small");
+        var activeReviews = snapshot.Tasks.Count(row => row.Status == LeadTaskStatus.Review &&
+            _leadRuns.TryGetValue(id, out var current) && current.Run.IsExecuting(row.Id));
+        var summary = LeadText($"Lead Agent · {(enabled ? "On" : "Off")} · {completed}/{snapshot.Tasks.Count} accepted · {running + activeReviews} active · {blocked} blocked", "small");
         var open = LeadButton("Open run", () => ProjectPane.SelectedItem = LeadTab);
         var strip = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8 };
         Grid.SetColumn(open, 1);
@@ -501,7 +503,8 @@ public sealed partial class MainWindow
         counts.Children.Add(LeadTag($"{blocked} blocked", "warning"));
         overview.Children.Add(counts);
         overview.Children.Add(LeadText(snapshot.Requests.Any(request => request.Planning) ? "Planning the next request…"
-            : running + reviewing > 0 ? "Independent workers are processing their assigned tasks."
+            : running + activeReviews > 0 ? "Independent workers are processing their assigned tasks."
+            : !enabled && completed < snapshot.Tasks.Count ? "Lead Agent is paused. Enable it to dispatch queued work."
             : blocked > 0 ? "A decision is needed. Other independent tasks can continue."
             : "No workers are running.", "small muted"));
         panel.Children.Add(LeadCard(overview));

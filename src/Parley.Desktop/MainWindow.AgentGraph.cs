@@ -102,7 +102,8 @@ public sealed partial class MainWindow
         var related = _workspace.Find(active.Root)?.Sessions ?? [];
         var lead = LeadState(active);
         var leadRunning = lead is not null && (lead.Requests.Any(request => request.Planning) ||
-            lead.Tasks.Any(row => row.Status is LeadTaskStatus.Running or LeadTaskStatus.Review));
+            lead.Tasks.Any(row => row.Status is LeadTaskStatus.Running || (row.Status == LeadTaskStatus.Review &&
+                _leadRuns.TryGetValue(active.Session.Id, out var current) && current.Run.IsExecuting(row.Id))));
         var nodes = AgentGraphBuilder.Build(active.Transcript.Lines, (SessionTitle(active), active.IsRunning || leadRunning)).ToList();
         if (nodes.Count > 0)
         {
@@ -142,9 +143,10 @@ public sealed partial class MainWindow
         }
         if (lead is not null)
         {
-            if (nodes.Count > 0 && !leadRunning && lead.Tasks.Any(row => row.Status == LeadTaskStatus.Blocked))
+            if (nodes.Count > 0 && !leadRunning && lead.Tasks.Any(row => row.Status != LeadTaskStatus.Accepted))
             {
-                nodes[0] = nodes[0] with { Status = ToolRunStatus.None, StatusKeyOverride = "LeadAwaitingDecision" };
+                nodes[0] = nodes[0] with { Status = lead.Enabled ? ToolRunStatus.None : ToolRunStatus.Stopped,
+                    StatusKeyOverride = lead.Enabled ? "LeadAwaitingDecision" : "LeadPaused" };
             }
             var known = nodes.Select(node => node.SessionId).OfType<Guid>().ToHashSet();
             for (var i = 0; i < lead.Tasks.Count; i++)
@@ -179,7 +181,7 @@ public sealed partial class MainWindow
     private string LeadGraphRevision(ProjectChat chat)
     {
         var lead = LeadState(chat);
-        return lead is null ? string.Empty : string.Join('|', lead.Tasks.Select(row =>
+        return lead is null ? string.Empty : $"{lead.Enabled}:" + string.Join('|', lead.Tasks.Select(row =>
             $"{row.Id}:{row.Status}:{row.AgentId}:{row.ReviewerId}:{row.Revisions}:{row.RetiredAgents.Count}"));
     }
 
