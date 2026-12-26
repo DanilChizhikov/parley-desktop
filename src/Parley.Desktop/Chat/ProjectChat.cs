@@ -64,6 +64,7 @@ internal sealed class ProjectChat : IAsyncDisposable
     private PlanFollowUp _review = new();
     private bool _interruptionShown;
     private bool _delegatedExecution;
+    private bool _leadExecution;
     private bool _awaitingDelegationReview;
     private TurnStatus _lastTurnStatus;
     private IReadOnlyList<BackgroundTask> _backgroundTasks = [];
@@ -357,6 +358,31 @@ internal sealed class ProjectChat : IAsyncDisposable
         {
             _delegatedExecution = false;
             Changed?.Invoke(this);
+        }
+    }
+
+    internal async Task<DelegationResult> ExecuteLeadAsync(string prompt, IDisposable lease, CancellationToken token)
+    {
+        if (!Session.LeadWorker || IsRunning || !CanCompose ||
+            lease is not Lead.LeadExecutionLease.Reservation reservation || !reservation.Matches(Root, WorkingDirectory))
+        {
+            return new DelegationResult(TurnStatus.Failed, string.Empty);
+        }
+        _leadExecution = true;
+        try
+        {
+            return await ExecuteDelegatedAsync(prompt, token);
+        }
+        finally
+        {
+            try
+            {
+                await DisposeAgentAsync();
+            }
+            finally
+            {
+                _leadExecution = false;
+            }
         }
     }
 
@@ -680,7 +706,7 @@ internal sealed class ProjectChat : IAsyncDisposable
 
     private void StartContinuation()
     {
-        if (_disposing || IsDraft || IsRunning || !CanSend || _agent is not { HasPendingTurn: true })
+        if (_disposing || IsDraft || IsRunning || _leadExecution || !CanSend || _agent is not { HasPendingTurn: true })
         {
             return;
         }
@@ -732,7 +758,7 @@ internal sealed class ProjectChat : IAsyncDisposable
                 token.ThrowIfCancellationRequested();
                 status = await RunProviderTurnAsync(next, autoMerge, token);
                 _lastTurnStatus = status;
-                var followUp = _review.Next(Session.Profile.Kind, Session.Mode);
+                var followUp = Session.LeadReadOnly ? null : _review.Next(Session.Profile.Kind, Session.Mode);
                 if (status == TurnStatus.Completed && followUp is { } continuation && !_disposing && CanSend)
                 {
                     token.ThrowIfCancellationRequested();
@@ -846,11 +872,14 @@ internal sealed class ProjectChat : IAsyncDisposable
 
     private async Task<TurnStatus> RunProviderTurnAsync(ChatSubmission submission, WorktreeAutoMerge? autoMerge, CancellationToken token)
     {
-        using var project = HasWorktree ? null : await _persistence.LockProjectTurnAsync(token);
+        var sharedWorktree = Session.LeadWorktreeOwner;
+        using var project = HasWorktree || sharedWorktree.HasValue || _leadExecution
+            ? null : await _persistence.LockProjectTurnAsync(token);
         var session = Worktree;
         WorktreeReview? before;
         TurnStatus status;
-        using (HasWorktree ? _persistence.LockWorktree(Access.Metadata, Session.Id) : null)
+        using (!_leadExecution && (HasWorktree || sharedWorktree.HasValue)
+            ? _persistence.LockWorktree(Access.Metadata, sharedWorktree ?? Session.Id) : null)
         {
             await Access.EnsureWritableAsync(token);
             var configuration = (Configuration, _allowMcp == true);
@@ -977,7 +1006,7 @@ internal sealed class ProjectChat : IAsyncDisposable
 
         if (_agent is null)
         {
-            var host = new ChatHost(PublishAsync, UpdateApprovalAsync, AutomaticallyApprove) { Activity = new ActivityBridge(this) };
+            var host = new ChatHost(PublishAsync, UpdateApprovalAsync, AutomaticallyApprove) { Activity = new ActivityBridge(this), DenyPlanExit = Session.LeadReadOnly };
             IAgentBackend backend;
             if (launchArguments is not null && CreateLaunchedBackend is { } launched)
             {
@@ -1076,7 +1105,7 @@ internal sealed class ProjectChat : IAsyncDisposable
     }
 
     private bool CanDelegate(IReadOnlyList<string> targets) =>
-        targets.Count > 0 && Session.DelegationDepth < (ReadMaxDelegationHops?.Invoke() ?? 4) && Session.Mode != PermissionMode.Plan;
+        !Session.LeadWorker && targets.Count > 0 && Session.DelegationDepth < (ReadMaxDelegationHops?.Invoke() ?? 4) && Session.Mode != PermissionMode.Plan;
 
     private bool AutomaticallyApprove(ToolCall call)
     {
@@ -1124,7 +1153,8 @@ internal sealed class ProjectChat : IAsyncDisposable
 
     private async Task VerifyWorkingDirectoryAsync(CancellationToken token)
     {
-        if ((HasWorktree && !await RefreshWorktreeAsync(token)) ||
+        if ((Session.LeadWorktreeOwner.HasValue && !await _persistence.VerifyLeadWorktreeAsync(Access.Metadata, Session, token)) ||
+            (HasWorktree && !await RefreshWorktreeAsync(token)) ||
             Session.Mode == PermissionMode.BypassPermissions && !WorktreeAvailable)
         {
             throw new AgentBackendException("worktree_unavailable", "The saved session worktree could not be verified.");

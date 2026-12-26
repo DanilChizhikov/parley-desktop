@@ -1,0 +1,85 @@
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using Avalonia.VisualTree;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Parley.Desktop.Chat;
+using Parley.Desktop.Workspace;
+
+namespace Parley.Desktop.Tests;
+
+[TestClass]
+[DoNotParallelize]
+public sealed class LeadAgentPreviewTests
+{
+    [TestMethod]
+    public async Task LeadWorkspaceRemainsSeparateAndNewRequestRunsWhileBlocked()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+        await DialogTests.RunAsync(() => VerifyAsync(timeout.Token), timeout.Token);
+    }
+
+    private static async Task<bool> VerifyAsync(CancellationToken token)
+    {
+        var directory = Directory.CreateTempSubdirectory("parley-lead-preview-");
+        var window = new MainWindow(directory.FullName, preview: true)
+        {
+            StartScenario = PreviewScenario.Lead, StartScreen = "lead", StartTheme = DesktopTheme.Dark,
+            Width = 1440, Height = 900
+        };
+        window.Show();
+        try
+        {
+            var lead = window.FindControl<TabItem>("LeadTab")!;
+            var chat = window.FindControl<TabItem>("ChatTab")!;
+            var tabs = window.FindControl<TabControl>("ProjectPane")!;
+            await WaitAsync(() => lead.IsEffectivelyVisible && ReferenceEquals(tabs.SelectedItem, lead) &&
+                HasText(window, "Resolve minimum supported width"), token);
+            await WaitAsync(() => HasText(window, "Blocked") && HasText(window, "1 / 3 tasks accepted"), token);
+            tabs.SelectedItem = chat;
+            var pane = window.FindControl<ChatPaneView>("ActiveChatPane")!;
+            await WaitAsync(() => pane.PromptInput.IsEnabled && HasSelectableText(window, "Improve composer layout") &&
+                pane.LeadConversationHost.Children.Count > 2, token);
+            Assert.IsFalse(pane.ChatLanding.IsVisible);
+            pane.PromptInput.Text = "Inspect README separately.";
+            var click = new RoutedEventArgs(Button.ClickEvent);
+            pane.SendButton.RaiseEvent(click);
+            await WaitAsync(() => HasSelectableText(window, "Inspect README separately."), token);
+            tabs.SelectedItem = lead;
+            await WaitAsync(() => HasText(window, "Inspect README separately.") &&
+                HasText(window, "2 / 4 tasks accepted"), token);
+            window.Width = 760;
+            window.Height = 600;
+            window.UpdateLayout();
+            await Task.Delay(100, token);
+            Assert.IsTrue(lead.IsEffectivelyVisible);
+            Assert.IsFalse(window.FindControl<Grid>("SidePanel")!.IsVisible);
+            Assert.IsTrue(HasText(window, "Resolve minimum supported width"));
+            var graph = window.FindControl<Button>("AgentsRailButton")!;
+            var openGraph = new RoutedEventArgs(Button.ClickEvent);
+            graph.RaiseEvent(openGraph);
+            var graphHost = window.FindControl<ContentControl>("AgentGraphHost")!;
+            await WaitAsync(() => graphHost.IsEffectivelyVisible, token);
+            Assert.IsNotNull(graphHost.Content);
+            return true;
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    private static bool HasSelectableText(MainWindow window, string text) =>
+        window.GetVisualDescendants().OfType<SelectableTextBlock>().Any(block => block.IsEffectivelyVisible && block.Text?.Contains(text, StringComparison.Ordinal) == true);
+
+    private static bool HasText(MainWindow window, string text) =>
+        window.GetVisualDescendants().OfType<TextBlock>().Any(block => block.IsEffectivelyVisible && block.Text?.Contains(text,
+            StringComparison.Ordinal) == true);
+
+    private static async Task WaitAsync(Func<bool> ready, CancellationToken token)
+    {
+        while (!ready())
+        {
+            await Task.Delay(50, token);
+        }
+    }
+}

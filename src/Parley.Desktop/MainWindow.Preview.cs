@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using Avalonia.Threading;
 using Parley.Core;
 using Parley.Desktop.Chat;
+using Parley.Desktop.Chat.Lead;
 using Parley.Desktop.Configuration;
 using Parley.Desktop.Infrastructure;
 using Parley.Desktop.Properties;
@@ -78,13 +79,14 @@ public sealed partial class MainWindow
 
         var preset = scenario == PreviewScenario.Delegation ? RolePresetCatalog.BuiltIn("orchestrator") : null;
         var role = preset is null ? null : preset with { HandoffMode = RoleHandoffMode.AskApproval };
-        var defaultProfile = scenario == PreviewScenario.Showcase
+        var defaultProfile = scenario is PreviewScenario.Showcase or PreviewScenario.Lead or PreviewScenario.LeadSetup
             ? new BackendProfile(BackendKind.Claude) { Model = "opus-5.5", Effort = "high" } : project.Profile;
         var profile = role is null ? defaultProfile : ResolveRoleProfile(role, defaultProfile, project) ?? defaultProfile;
         var label = scenario == PreviewScenario.Showcase ? "composer-redesign" : scenario.ToString().ToLowerInvariant();
         var matches = project.Sessions.Any(session => session.WorktreeBranch == $"parley/{label}");
         var branch = matches ? $"parley/{label}-{++_previewScenarioCount}" : $"parley/{label}";
-        var start = _previewRepositoryReady && ChatPersistence.CanUseWorktree(profile.Kind) ? new WorktreeStart("main", branch) : null;
+        var start = scenario is not (PreviewScenario.Lead or PreviewScenario.LeadSetup) &&
+            _previewRepositoryReady && ChatPersistence.CanUseWorktree(profile.Kind) ? new WorktreeStart("main", branch) : null;
         var draft = (profile, _workspace.Preferences.DefaultPermission, string.Empty);
         var target = await OpenDraftCoreAsync(project, draft, (role, start, null));
         var name = UiText.Get(scenario == PreviewScenario.Showcase ? "PreviewShowcaseChatTitle" : "Preview" + scenario);
@@ -93,6 +95,24 @@ public sealed partial class MainWindow
             var sessions = value.Sessions.Select(session => session.Id == target.Session.Id ? session with { Title = name } : session).ToArray();
             return value with { Sessions = sessions };
         });
+        if (scenario is PreviewScenario.Lead or PreviewScenario.LeadSetup)
+        {
+            if (scenario == PreviewScenario.LeadSetup)
+            {
+                Dispatcher.UIThread.Post(() => RunAsync(ConfigureLeadAsync), DispatcherPriority.Background);
+                return;
+            }
+            var settings = new LeadSettings(profile, profile);
+            var coordinator = GetLeadRun(target, settings);
+            coordinator.Configure(settings);
+            coordinator.Submit("Improve composer layout and determine minimum supported window width.");
+            if (StartScreen == "lead")
+            {
+                ProjectPane.SelectedItem = LeadTab;
+            }
+            RenderLeadAgent(target);
+            return;
+        }
         if (scenario == PreviewScenario.Child)
         {
             await CreateRelatedChatAsync(target, "StartWorker");

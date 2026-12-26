@@ -287,4 +287,94 @@
       </Animation>
     </Style.Animations>
   </Style>
+  <Style Selector="Border.lead-card">
+    <Setter Property="Background" Value="{DynamicResource ParleySurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ParleyBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
+  <Style Selector="Border.lead-card.lead-blocked">
+    <Setter Property="Background" Value="{DynamicResource ParleyWarningTintBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ParleyWarningEdgeBrush}" />
+  </Style>
+  <Style Selector="Border.lead-table">
+    <Setter Property="BorderBrush" Value="{DynamicResource ParleyBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
+  <Style Selector="Border.lead-table-header">
+    <Setter Property="Background" Value="{DynamicResource ParleySurfaceBrush}" />
+  </Style>
+  <Style Selector="Button.lead-row">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ParleyBorderBrush}" />
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="FontWeight" Value="Normal" />
+    <Setter Property="MinHeight" Value="44" />
+  </Style>
+  <Style Selector="Button.lead-row.selected">
+    <Setter Property="Background" Value="{DynamicResource ParleySurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ParleyInfoBrush}" />
+    <Setter Property="BorderThickness" Value="2,1,0,0" />
+    <Setter Property="Padding" Value="6,8,8,8" />
+  </Style>
+  <Style Selector="Button.lead-filter">
+    <Setter Property="Padding" Value="8,2" />
+    <Setter Property="MinHeight" Value="24" />
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="FontWeight" Value="Normal" />
+  </Style>
+  <Style Selector="Button.lead-filter.selected">
+    <Setter Property="Background" Value="{DynamicResource ParleySelectedBrush}" />
+  </Style>
+  <Style Selector="Border.lead-footer">
+    <Setter Property="BorderBrush" Value="{DynamicResource ParleyBorderBrush}" />
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
+    <Setter Property="Background" Value="{DynamicResource ParleySurfaceBrush}" />
+  </Style>
+  <Style Selector="Border.lead-tag">
+    <Setter Property="Background" Value="{DynamicResource ParleySurfaceBrush}" />
+  </Style>
+  <Style Selector="Border.lead-tag TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource ParleyMutedBrush}" />
+  </Style>
+  <Style Selector="Border.lead-tag.success">
+    <Setter Property="Background" Value="{DynamicResource ParleySuccessTintBrush}" />
+  </Style>
+  <Style Selector="Border.lead-tag.success TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource ParleyLeadSuccessBrush}" />
+  </Style>
+  <Style Selector="Border.lead-tag.working">
+    <Setter Property="Background" Value="{DynamicResource ParleyWorkingTintBrush}" />
+  </Style>
+  <Style Selector="Border.lead-tag.working TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource ParleyLeadWorkingBrush}" />
+  </Style>
+  <Style Selector="Border.lead-tag.warning">
+    <Setter Property="Background" Value="{DynamicResource ParleyWarningTintBrush}" />
+  </Style>
+  <Style Selector="Border.lead-tag.warning TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource ParleyLeadWarningBrush}" />
+  </Style>
+  <Style Selector="Border.lead-tag.plan">
+    <Setter Property="Background" Value="{DynamicResource ParleyPlanTintBrush}" />
+  </Style>
+  <Style Selector="Border.lead-tag.plan TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource ParleyLeadReviewBrush}" />
+  </Style>
+  <Style Selector="Border.lead-tag.info">
+    <Setter Property="Background" Value="{DynamicResource ParleyInfoTintBrush}" />
+  </Style>
+  <Style Selector="Border.lead-tag.info TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource ParleyInfoBrush}" />
+  </Style>
+  <Style Selector="ProgressBar.lead-progress">
+    <Setter Property="Foreground" Value="{DynamicResource ParleySuccessBrush}" />
+  </Style>
+  <Style Selector="ProgressBar.lead-context">
+    <Setter Property="Foreground" Value="{DynamicResource ParleyMutedBrush}" />
+  </Style>
+  <Style Selector="ProgressBar.lead-context-warning">
+    <Setter Property="Foreground" Value="{DynamicResource ParleyWorkingBrush}" />
+  </Style>
 </Styles>

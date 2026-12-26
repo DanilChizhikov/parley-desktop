@@ -9,6 +9,25 @@ internal sealed class PreviewBackend(BackendKind kind) : IAgentBackend
 
     public async Task RunTurnAsync(TurnRequest request, IAgentSink sink, CancellationToken cancellationToken)
     {
+        if (request.Prompt.StartsWith("Independently review the prior worker's output", StringComparison.Ordinal))
+        {
+            await Task.Delay(500, cancellationToken);
+            var result = request.Prompt.Contains("Resolve minimum supported width") && !request.Prompt.Contains("User confirmed")
+                ? """{"decision":"blocked","feedback":"Which minimum width should be supported: 760 or 900 pixels?"}"""
+                : """{"decision":"accepted","feedback":"The fixture report was verified."}""";
+            await sink.PublishAsync(new TextDelta(result), cancellationToken);
+            return;
+        }
+        if (request.Prompt.StartsWith("Work only on the assigned task;", StringComparison.Ordinal))
+        {
+            await Task.Delay(request.Prompt.Contains("Improve composer layout") ? 3500 : 900, cancellationToken);
+            var report = request.Prompt.Contains("Open revision remarks/user decisions: ") && (request.Prompt.Contains("760") || request.Prompt.Contains("900"))
+                ? "Result: User confirmed the supported width.\nFiles: layout.md\nChecks: Fixture verified.\nOpen: None."
+                : "Result: Assigned fixture inspected.\nFiles: Assigned files.\nChecks: Fixture verified.\nOpen: None.";
+            await sink.PublishAsync(new TextDelta(report), cancellationToken);
+            await sink.PublishAsync(new ContextUsageReported(1000, 200000), cancellationToken);
+            return;
+        }
         var scenario = ReadScenario(request.Prompt);
         if (scenario is PreviewScenario.Permission or PreviewScenario.Question or PreviewScenario.Plan or PreviewScenario.EnterPlan)
         {

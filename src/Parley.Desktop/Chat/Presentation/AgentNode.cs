@@ -14,10 +14,11 @@ internal sealed record AgentNode(string Id, string? ParentId, string Title)
     internal Workspace.DelegationStatus Delegation { get; init; }
     internal string? Model { get; init; }
     internal string? Branch { get; init; }
-    internal string StatusKey => Delegation switch
+    internal string? StatusKeyOverride { get; init; }
+    internal string StatusKey => StatusKeyOverride ?? (Delegation switch
     {
         Workspace.DelegationStatus.None => "ToolStatus" + Status,
         Workspace.DelegationStatus.Failed => "DelegationStepFailed",
         _ => "Delegation" + Delegation,
-    };
+    });
 }

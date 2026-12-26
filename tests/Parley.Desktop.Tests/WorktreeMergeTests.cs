@@ -2,6 +2,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Parley.Core;
 using Parley.Core.Skills;
 using Parley.Desktop.Chat;
+using Parley.Desktop.Chat.Lead;
 using Parley.Desktop.Configuration;
 using Parley.Desktop.Infrastructure;
 using Parley.Desktop.Workspace;
@@ -39,6 +40,39 @@ public sealed class WorktreeMergeTests
         Assert.AreEqual(baseCommit, await repo.GitAsync(session.Cwd, "rev-parse", "HEAD"));
         Assert.IsTrue(await worktrees.VerifyAsync(repo.Main, session, repo.Token));
         Assert.IsFalse(await worktrees.VerifyAsync(repo.Main, session with { Branch = null }, repo.Token));
+    }
+
+    [TestMethod]
+    public async Task LeadWorkerSharesVerifiedParentWorktreeAndOtherWorktreesStayIndependent()
+    {
+        using var repo = new Repository();
+        await repo.InitializeAsync();
+        var processes = new DesktopProcessRunner();
+        var locks = new OperatingSystemSessionFileLocks();
+        var worktrees = new GitWorktrees(processes, locks);
+        var persistence = new ChatPersistence(repo.Main, locks, worktrees);
+        var profile = new BackendProfile(BackendKind.Codex);
+        var loader = new SkillCatalogLoader(new ConfigurationFiles());
+        var skills = await loader.LoadAsync(new SkillCatalogPaths(repo.Main, Path.Combine(repo.Main, "skills")), repo.Token);
+        var parent = await persistence.CreateWorktreeAsync(profile, (skills, new WorktreeStart("main", "parley/lead-parent")), repo.Token);
+        await using var parentAccess = await persistence.AcquireAsync(parent, repo.Token);
+        var shared = new SessionWorktree(parent.Id, parentAccess.Metadata.WorkingDirectory, parent.WorktreeBranch);
+        var worker = await persistence.CreateLeadWorkerAsync(profile, (skills, shared), repo.Token);
+        await using var access = await persistence.AcquireAsync(worker, repo.Token);
+        Assert.AreEqual(shared.Cwd, access.Metadata.WorkingDirectory);
+        Assert.AreEqual(parent.Id, worker.LeadWorktreeOwner);
+        Assert.IsTrue(await persistence.VerifyLeadWorktreeAsync(access.Metadata, worker, repo.Token));
+        Assert.IsFalse(ChatPersistence.HasWorktree(access.Metadata));
+        var lease = new LeadExecutionLease((repo.Main, shared.Cwd), token => persistence.LockLeadAsync(shared, token));
+        using var first = await lease.EnterAsync(repo.Token);
+        using var second = await lease.EnterAsync(repo.Token);
+        Assert.ThrowsExactly<AgentBackendException>(() => worktrees.Lock(repo.Main, parent.Id));
+        using var independent = worktrees.Lock(repo.Main, repo.Session.Id);
+        using var main = await persistence.LockProjectTurnAsync(repo.Token);
+        first.Dispose();
+        Assert.ThrowsExactly<AgentBackendException>(() => worktrees.Lock(repo.Main, parent.Id));
+        second.Dispose();
+        using var freed = worktrees.Lock(repo.Main, parent.Id);
     }
 
     [TestMethod]

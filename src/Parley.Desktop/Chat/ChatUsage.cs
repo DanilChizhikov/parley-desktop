@@ -55,6 +55,8 @@ internal sealed class ChatUsage
         }
     }
 
+    internal void ClearContext() => Context = null;
+
     internal void ResetProvider()
     {
         Context = null;

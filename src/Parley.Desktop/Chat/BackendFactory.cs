@@ -59,6 +59,54 @@ internal sealed class BackendFactory(IProcessRunner processes, HttpClient http, 
         return sink.ReadSummary();
     }
 
+    internal static bool SupportsLead(BackendProfile profile) => profile.Kind switch
+    {
+        BackendKind.Claude => true,
+        BackendKind.OpenAi => BackendProfile.ParseEndpoint(profile.Endpoint) is not null && !string.IsNullOrWhiteSpace(profile.Model),
+        _ => false
+    };
+
+    internal async Task<string> LeadPlanAsync(BackendProfile profile, string prompt, CancellationToken token)
+    {
+        if (!SupportsLead(profile))
+        {
+            throw new InvalidOperationException("This provider does not support tool-free lead planning.");
+        }
+
+        if (preview)
+        {
+            var request = prompt.Split("User request:\n").Last();
+            return request.Contains("Improve composer layout")
+                ? """
+                    [{"key":"layout","title":"Improve composer layout","brief":"Check composer layout in ComposerView.cs.","role":"Developer","readOnly":false,"files":["ComposerView.cs"],"dependsOn":[]},
+                    {"key":"width","title":"Resolve minimum supported width","brief":"Ask the user which width should be supported.","role":"Designer","readOnly":true,"files":["layout.md"],"dependsOn":[]},
+                    {"key":"tests","title":"Verify composer layout","brief":"Check the accepted layout.","role":"Tester","readOnly":true,"files":["ComposerView.cs"],"dependsOn":["layout","width"]}]
+                    """
+                : """
+                    [{"key":"inspect","title":"Inspect the sample project","brief":"Read the sample README and report its state.","role":"Researcher","readOnly":true,"files":["README.md"],"dependsOn":[]}]
+                    """;
+        }
+
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+        deadline.CancelAfter(TimeSpan.FromMinutes(3));
+        var directory = Directory.CreateTempSubdirectory("parley-lead-");
+        try
+        {
+            await using var backend = profile.Kind == BackendKind.Claude
+                ? (IAgentBackend)CreateClaude(profile, summaryOnly: true)
+                : CreateOpenAi(profile with { TextToolCalls = false });
+            var sink = new ContextSummarySink();
+            var context = new SessionContext(Guid.NewGuid(), directory.FullName);
+            var request = new TurnRequest(prompt, context);
+            await backend.RunTurnAsync(request, sink, deadline.Token);
+            return sink.ReadSummary();
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
     private ClaudeCodeBackend CreateClaude(BackendProfile profile, Launch.ClaudeLaunch launch)
     {
         var options = ClaudeOptionsFor(profile);
