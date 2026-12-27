@@ -48,6 +48,12 @@ public sealed partial class MainWindow
                 return;
             }
 
+            if (LeadState(chat)?.Enabled == true)
+            {
+                WorkspaceError.Text = "Stop Lead Agent before preparing context for this chat.";
+                WorkspaceError.IsVisible = true;
+                return;
+            }
             await chat.SetPendingContextAsync(choice.Snapshot, _lifetime.Token);
             await SelectSessionAsync(source.Root, id);
         }
@@ -61,7 +67,7 @@ public sealed partial class MainWindow
         Dispatcher.UIThread.Post(() => PromptInput.Focus());
         ShowContextPrepared();
 
-        bool Unavailable(Guid id) => _chats.Find(id) is { } chat && (chat.IsRunning || !chat.CanSend);
+        bool Unavailable(Guid id) => _chats.Find(id) is { } chat && (chat.IsRunning || !chat.CanSend || LeadState(chat)?.Enabled == true);
     }
 
     private async Task HandoffRecentAsync(ProjectChat source, BackendProfile profile, int count)

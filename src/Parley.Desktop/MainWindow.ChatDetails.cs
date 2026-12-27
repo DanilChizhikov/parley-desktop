@@ -116,7 +116,7 @@ public sealed partial class MainWindow
 
     private void UpdateDetailsVisibility()
     {
-        var open = !AgentGraphHost.IsVisible && Project is not null &&
+        var open = !AgentGraphHost.IsVisible && !ReferenceEquals(ProjectPane.SelectedItem, LeadTab) && Project is not null &&
             (_detailsRequested ?? (Bounds.Width == 0 || Bounds.Width >= (IsSplit ? 1220 : 920)));
         var opening = open && !SidePanel.IsVisible;
         SidePanel.IsVisible = open;

@@ -82,6 +82,10 @@
       <SolidColorBrush x:Key="ParleyAccentHoverBrush" Color="{StaticResource ParleyAccentHoverColor}" />
       <SolidColorBrush x:Key="ParleyFocusBrush" Color="{StaticResource ParleyFocusColor}" />
       <SolidColorBrush x:Key="ParleyInfoBrush" Color="{StaticResource ParleyInfoColor}" />
+      <SolidColorBrush x:Key="ParleyLeadSuccessBrush" Color="#166534" />
+      <SolidColorBrush x:Key="ParleyLeadWorkingBrush" Color="#854D0E" />
+      <SolidColorBrush x:Key="ParleyLeadWarningBrush" Color="#9A3412" />
+      <SolidColorBrush x:Key="ParleyLeadReviewBrush" Color="#6B21A8" />
       <SolidColorBrush x:Key="ParleySuccessBrush" Color="{StaticResource ParleySuccessColor}" />
       <SolidColorBrush x:Key="ParleyWarningBrush" Color="{StaticResource ParleyWarningColor}" />
       <SolidColorBrush x:Key="ParleyDangerBrush" Color="{StaticResource ParleyDangerColor}" />
@@ -291,6 +295,10 @@
       <SolidColorBrush x:Key="ParleyAccentHoverBrush" Color="{StaticResource ParleyAccentHoverColor}" />
       <SolidColorBrush x:Key="ParleyFocusBrush" Color="{StaticResource ParleyFocusColor}" />
       <SolidColorBrush x:Key="ParleyInfoBrush" Color="{StaticResource ParleyInfoColor}" />
+      <SolidColorBrush x:Key="ParleyLeadSuccessBrush" Color="#4ADE80" />
+      <SolidColorBrush x:Key="ParleyLeadWorkingBrush" Color="#FACC15" />
+      <SolidColorBrush x:Key="ParleyLeadWarningBrush" Color="#FB923C" />
+      <SolidColorBrush x:Key="ParleyLeadReviewBrush" Color="#C4B5FD" />
       <SolidColorBrush x:Key="ParleySuccessBrush" Color="{StaticResource ParleySuccessColor}" />
       <SolidColorBrush x:Key="ParleyWarningBrush" Color="{StaticResource ParleyWarningColor}" />
       <SolidColorBrush x:Key="ParleyDangerBrush" Color="{StaticResource ParleyDangerColor}" />
@@ -500,6 +508,10 @@
       <SolidColorBrush x:Key="ParleyAccentHoverBrush" Color="{StaticResource ParleyAccentHoverColor}" />
       <SolidColorBrush x:Key="ParleyFocusBrush" Color="{StaticResource ParleyFocusColor}" />
       <SolidColorBrush x:Key="ParleyInfoBrush" Color="{StaticResource ParleyInfoColor}" />
+      <SolidColorBrush x:Key="ParleyLeadSuccessBrush" Color="#50FA7B" />
+      <SolidColorBrush x:Key="ParleyLeadWorkingBrush" Color="#F1FA8C" />
+      <SolidColorBrush x:Key="ParleyLeadWarningBrush" Color="#FFB86C" />
+      <SolidColorBrush x:Key="ParleyLeadReviewBrush" Color="#BD93F9" />
       <SolidColorBrush x:Key="ParleySuccessBrush" Color="{StaticResource ParleySuccessColor}" />
       <SolidColorBrush x:Key="ParleyWarningBrush" Color="{StaticResource ParleyWarningColor}" />
       <SolidColorBrush x:Key="ParleyDangerBrush" Color="{StaticResource ParleyDangerColor}" />

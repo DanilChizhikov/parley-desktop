@@ -71,8 +71,14 @@ public sealed partial class MainWindow
             return false;
         }
 
+        if (LeadActive(id))
+        {
+            ReportHistoryInUse();
+            return false;
+        }
+
         var open = _chats.Find(id);
-        if (open is { IsRunning: true } or { IsWritable: false })
+        if (open is { IsRunning: true } or { PreventRetirement: true } or { IsWritable: false })
         {
             ReportHistoryInUse();
             return false;
@@ -98,6 +104,9 @@ public sealed partial class MainWindow
             RestoreSelectedChat();
         }
 
+        _leadRuns.Remove(id);
+        _leadSelected.Remove(id);
+        _leadFilters.Remove(id);
         _drafts.Remove(id);
         _unreadTabs.Remove(id);
         _attachments.Remove((project.Root, id));
@@ -115,7 +124,9 @@ public sealed partial class MainWindow
             var sessions = current.Sessions.Where(session => session.Id != id)
                 .Select(session => session.ParentChat == id ? session with { ParentChat = null } : session).ToArray();
             var active = current.SelectedSession == id ? sessions.LastOrDefault(session => session.IsOpen)?.Id : current.SelectedSession;
-            return current with { Sessions = sessions, SelectedSession = active };
+            var leads = new Dictionary<Guid, Parley.Desktop.Chat.Lead.LeadSnapshot>(current.LeadRuns);
+            leads.Remove(id);
+            return current with { Sessions = sessions, SelectedSession = active, LeadRuns = leads };
         });
     }
 

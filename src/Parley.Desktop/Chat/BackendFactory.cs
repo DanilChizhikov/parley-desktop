@@ -59,6 +59,13 @@ internal sealed class BackendFactory(IProcessRunner processes, HttpClient http, 
         return sink.ReadSummary();
     }
 
+    internal static bool SupportsLead(BackendProfile profile) => profile.Kind switch
+    {
+        BackendKind.Claude or BackendKind.Codex => true,
+        BackendKind.OpenAi => BackendProfile.ParseEndpoint(profile.Endpoint) is not null && !string.IsNullOrWhiteSpace(profile.Model),
+        _ => false
+    };
+
     private ClaudeCodeBackend CreateClaude(BackendProfile profile, Launch.ClaudeLaunch launch)
     {
         var options = ClaudeOptionsFor(profile);

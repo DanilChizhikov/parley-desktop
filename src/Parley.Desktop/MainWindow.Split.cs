@@ -201,6 +201,11 @@ public sealed partial class MainWindow
             }
             UpdateChatControls(pane.Pane, chat);
             pane.Show(view, TranscriptContextFor(chat));
+            if (LeadState(chat) is { } lead)
+            {
+                RenderLeadStrip(chat, lead, pane.Pane);
+                RenderLeadConversation(chat, lead, pane.Pane);
+            }
             RenderInteraction(pane.Pane, chat);
         }
     }

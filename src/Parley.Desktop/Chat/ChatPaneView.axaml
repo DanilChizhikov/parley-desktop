@@ -32,6 +32,7 @@
         </StackPanel>
       </Grid>
     </Border>
+    <ContentControl x:Name="LeadStatusHost" x:FieldModifier="internal" IsVisible="False" HorizontalContentAlignment="Stretch" MaxWidth="{StaticResource ParleyChatWidth}" />
     <StackPanel x:Name="ChatBannerHost" x:FieldModifier="internal" Spacing="6" MaxWidth="{StaticResource ParleyChatWidth}" />
     <Button x:Name="DelegationBarButton" x:FieldModifier="internal" Classes="quiet navigation strip-button" IsVisible="False"
             MaxWidth="{StaticResource ParleyChatWidth}">
@@ -46,6 +47,7 @@
     <ScrollViewer x:Name="TranscriptScroll" x:FieldModifier="internal" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
       <StackPanel MaxWidth="{StaticResource ParleyChatWidth}" Margin="24,18,24,24" x:Name="TranscriptBody" Spacing="16">
         <StackPanel x:Name="Messages" x:FieldModifier="internal" Spacing="16" />
+        <StackPanel x:Name="LeadConversationHost" x:FieldModifier="internal" Spacing="16" IsVisible="False" />
         <StackPanel x:Name="Waiting" Orientation="Horizontal" Height="24" Spacing="7" IsVisible="False">
           <StackPanel x:Name="ThinkingDots" Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
             <Border Width="4" Height="4" CornerRadius="2" Background="{DynamicResource ParleyMutedBrush}" />
@@ -148,6 +150,9 @@
         </Grid>
         <StackPanel x:Name="ComposerCommands" Grid.Column="1" Orientation="Horizontal" Spacing="2"
                     HorizontalAlignment="Right" VerticalAlignment="Center">
+        <Button x:Name="LeadAgentButton" x:FieldModifier="internal" Classes="quiet icon subtle" VerticalAlignment="Center" ToolTip.Tip="Lead Agent">
+          <ui:LineIcon Data="{x:Static ui:IconGeometry.Users}" />
+        </Button>
         <Button x:Name="UsageStatusButton" x:FieldModifier="internal" Classes="quiet icon subtle" VerticalAlignment="Center">
           <Grid>
             <ui:LineIcon x:Name="UsageStatusIcon" x:FieldModifier="internal" Data="{x:Static ui:IconGeometry.Gauge}" />
@@ -160,6 +165,7 @@
             <MenuFlyout>
               <MenuItem x:Name="RefreshModelsItem" x:FieldModifier="internal" />
               <MenuItem x:Name="ManualModelItem" x:FieldModifier="internal" />
+              <MenuItem x:Name="LeadAgentItem" x:FieldModifier="internal" Header="Lead Agent…" />
               <MenuItem x:Name="ComposerSettingsItem" x:FieldModifier="internal" />
             </MenuFlyout>
           </Button.Flyout>

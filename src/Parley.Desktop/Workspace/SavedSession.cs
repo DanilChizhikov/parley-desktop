@@ -20,6 +20,11 @@ internal sealed record SavedSession(Guid Id, BackendProfile Profile, DateTimeOff
     public string? WorktreeBranch { get; init; }
     public ChatOptions Options { get; init; } = new();
     public IReadOnlyList<QueuedAutoSkill>? PendingAutoSkills { get; init; }
+    public bool LeadReadOnly { get; init; }
+    public bool LeadWorker { get; init; }
+    public bool LeadToolCatalog { get; init; }
+    public Guid? LeadWorktreeOwner { get; init; }
+    public string? LeadWorktreeBranch { get; init; }
     public Guid? ParentChat { get; init; }
     public string? Role { get; init; }
     public RolePreset? RolePreset { get; init; }

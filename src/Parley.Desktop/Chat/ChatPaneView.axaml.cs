@@ -35,6 +35,7 @@ internal sealed partial class ChatPaneView : UserControl
 
     internal TranscriptPosition Position { get; }
     internal PendingApproval? ShownApproval { get; set; }
+    internal bool LeadControlAvailable { get; set; } = true;
 
     public ChatPaneView()
     {
@@ -120,8 +121,10 @@ internal sealed partial class ChatPaneView : UserControl
         ComposerCard.Padding = new Thickness(tiny ? 4 : 8, 8);
         AttachButton.Classes.Set("compact", tiny);
         ComposerOptionsButton.Classes.Set("compact", tiny);
+        LeadAgentButton.IsVisible = LeadControlAvailable && width >= 610;
+        LeadAgentItem.IsVisible = LeadControlAvailable;
         ForceStopButton.Classes.Set("compact", tiny);
-        ModelPicker.MaxWidth = tiny ? 28 : Math.Clamp(width - 420, 104, 230);
+        ModelPicker.MaxWidth = tiny ? 28 : Math.Clamp(width - (LeadAgentButton.IsVisible ? 448 : 420), 104, 230);
         ModePicker.SelectionBoxItemTemplate = compact ? CompactMode : null;
         ModePicker.Classes.Set("compact-picker", compact);
         ModelPicker.Padding = new Thickness(tiny ? 6 : 5, 0);

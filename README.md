@@ -37,6 +37,12 @@ Open the agent graph to see how tasks are connected. Select a child agent to ins
 
 ![The agent graph showing two completed subtasks in the light theme](docs/parley-agents.png)
 
+### Lead Agent
+
+Choose **Lead Agent** in the composer and configure supervisor and worker models and reasoning effort. The dedicated workspace tab shows the plan, dependencies, worker sessions, independent reviews, context usage when reported, blocked decisions and a copyable task ledger. Chat remains available while compatible tasks run in parallel. Tasks with overlapping write scopes are scheduled separately. Scope declarations coordinate scheduling; they are not a filesystem sandbox. Normal tool permissions still apply.
+
+The lead uses the normal parent chat with Claude Code, Codex or a configured OpenAI-compatible profile. It delegates by default but can act directly when explicitly asked, using the parent chat’s normal permissions and tools. Direct requests use one parent turn; parent turns wait for active workers in the same scope, while blocked tasks do not prevent new requests. Workers support Claude Code and Codex. OpenAI-compatible models can directly use only the tools exposed by their configured session. Lead runs share the parent project's working directory or verified worktree; unrelated worktrees remain independent. Stop pauses new dispatch without killing active workers; interrupted work is marked for explicit retry after restart.
+
 ## Installation
 
 Choose the build for your processor from [GitHub Releases](https://github.com/DanilChizhikov/parley-desktop/releases). The installers include the .NET runtime. Claude Code and Codex require their respective CLIs; install and sign in to the provider you plan to use. An OpenAI-compatible API does not require a provider CLI.

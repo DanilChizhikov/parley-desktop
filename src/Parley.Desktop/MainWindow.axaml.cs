@@ -128,6 +128,7 @@ public sealed partial class MainWindow : Window
         HistoryButton.Click += (_, _) => RunAsync(ShowHistoryAsync);
         BindSettings();
         BindComposer();
+        BindLeadAgent();
         BindChatDetails();
         DelegationBarButton.Click += (_, _) => ShowDetails(ChatDetailsSection.Agents);
         BindShell();
@@ -139,6 +140,8 @@ public sealed partial class MainWindow : Window
             if (ReferenceEquals(args.Source, ProjectPane))
             {
                 UpdateNewChatActions();
+                UpdateDetailsVisibility();
+                RenderLeadAgent(Chat);
             }
         };
         OpenWorktreeButton.Click += (_, _) => RunAsync(OpenWorktreeAsync);
@@ -354,7 +357,9 @@ public sealed partial class MainWindow : Window
 
     private async Task RemoveProjectAsync(string root)
     {
-        if (_chats.Values.Any(chat => WorkspacePaths.Equal(chat.Root, root) && chat.IsRunning) ||
+        ReleaseFinishedLeadOwners();
+        if (_leadRuns.Any(run => WorkspacePaths.Equal(run.Value.Root, root)) ||
+            _chats.Values.Any(chat => WorkspacePaths.Equal(chat.Root, root) && (chat.IsRunning || chat.PreventRetirement)) ||
             WorkspacePaths.Equal(_workspace.SelectedProject, root) && !await FilePane.CloseForWorkspaceChangeAsync(this))
         {
             return;
@@ -370,7 +375,7 @@ public sealed partial class MainWindow : Window
         var message = UiText.Format("RemoveWorkspaceProject", removedProject.Name);
         var cancel = UiText.Get("CancelAction");
         if (await ChoiceDialog.ShowDangerAsync(this, (title, message), title, cancel) != 0 ||
-            _chats.Values.Any(chat => WorkspacePaths.Equal(chat.Root, root) && chat.IsRunning))
+            _chats.Values.Any(chat => WorkspacePaths.Equal(chat.Root, root) && (chat.IsRunning || chat.PreventRetirement)))
         {
             return;
         }
@@ -582,6 +587,7 @@ public sealed partial class MainWindow : Window
 
     private async Task TrimChatsAsync()
     {
+        ReleaseFinishedLeadOwners();
         var selected = Project?.SelectedSession;
         var other = _leftPane == selected ? _rightPane : _leftPane;
         var evicted = _chats.TakeEvictions((selected, other));
@@ -905,7 +911,7 @@ public sealed partial class MainWindow : Window
 
     private async Task RemoveWorktreeAsync()
     {
-        if (Chat is not { WorktreeAvailable: true, IsWritable: true, IsRunning: false } chat)
+        if (Chat is not { WorktreeAvailable: true, IsWritable: true, IsRunning: false } chat || LeadActive(chat.Session.Id))
         {
             return;
         }
@@ -955,6 +961,11 @@ public sealed partial class MainWindow : Window
         var text = preview?.Command ?? PromptInput.Text ?? string.Empty;
         if (Project is not { } project || IsOpeningChat || Chat is { CanCompose: false } ||
             string.IsNullOrWhiteSpace(text) && ComposerAttachments.Count == 0)
+        {
+            return;
+        }
+
+        if (preview is null && await TrySendLeadAsync(text))
         {
             return;
         }
@@ -1297,7 +1308,8 @@ public sealed partial class MainWindow : Window
             ChatHeaderActions.IsVisible = ReferenceEquals(ProjectPane.SelectedItem, ChatTab);
             EmptyWorkspacePane.IsVisible = project is null && !AgentGraphHost.IsVisible;
             EmptyChatPane.IsVisible = chat is null;
-            ActiveChatPane.ChatLanding.IsVisible = chat is { Transcript.Lines.Count: 0, IsRunning: false };
+            ActiveChatPane.ChatLanding.IsVisible = chat is { Transcript.Lines.Count: 0, IsRunning: false } &&
+                LeadState(chat)?.Requests.Count is not > 0;
             ProjectPane.IsVisible = project is not null && !AgentGraphHost.IsVisible;
             ChatPane.IsVisible = chat is not null && !IsOpeningChat;
             var fileRoot = chat is { HasWorktree: true, WorktreeAvailable: false } ? null
@@ -1329,6 +1341,7 @@ public sealed partial class MainWindow : Window
             RenderStatusBar(project, chat);
             RenderComposer(project, chat);
             RenderDelegationBar(chat);
+            RenderLeadAgent(chat);
             RefreshWorktreeChanges(chat);
             RenderChatDetails(chat);
             RefreshAgentGraph(chat);
@@ -1689,6 +1702,7 @@ public sealed partial class MainWindow : Window
         }
 
         _closing = true;
+        StopLeadRuns();
         try
         {
             _draftSaveCancellation?.Cancel();
@@ -1711,7 +1725,8 @@ public sealed partial class MainWindow : Window
             await SaveDraftsAsync();
             _lifetime.Cancel();
             await _updateCheck;
-            var disposals = chats.Select(chat => chat.DisposeAsync().AsTask());
+            await FinishLeadRunsAsync();
+            var disposals = _chats.Values.ToArray().Select(chat => chat.DisposeAsync().AsTask());
             await Task.WhenAll(disposals);
             if (_updates is not null && _preparedUpdate is { } update)
             {

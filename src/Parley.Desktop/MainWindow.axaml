@@ -205,6 +205,15 @@
               </TabItem.Header>
               <files:FileBrowser x:Name="FilePane" />
             </TabItem>
+            <TabItem x:Name="LeadTab" Classes="workspace-tab" IsVisible="False">
+              <TabItem.Header>
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <ui:LineIcon Data="{x:Static ui:IconGeometry.Users}" Width="14" Height="14" />
+                  <TextBlock Text="Lead Agent" />
+                </StackPanel>
+              </TabItem.Header>
+              <ContentControl x:Name="LeadHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+            </TabItem>
           </TabControl>
           <Grid x:Name="ProjectHeader" Height="42" VerticalAlignment="Top" ColumnDefinitions="*,Auto" ColumnSpacing="8"
                 Margin="0,0,8,0" IsVisible="False">

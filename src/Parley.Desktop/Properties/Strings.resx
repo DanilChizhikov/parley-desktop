@@ -608,6 +608,9 @@
   <data name="ToolStatusDone" xml:space="preserve"><value>Done</value></data>
   <data name="ToolStatusFailed" xml:space="preserve"><value>Failed</value></data>
   <data name="ToolStatusStopped" xml:space="preserve"><value>Stopped before it finished</value></data>
+  <data name="lead_parent_pinned" xml:space="preserve"><value>Use a separate chat while the Lead Agent ledger owns this session.</value></data>
+  <data name="LeadPaused" xml:space="preserve"><value>Paused</value></data>
+  <data name="LeadAwaitingDecision" xml:space="preserve"><value>Awaiting decision</value></data>
   <data name="ToolStatusNone" xml:space="preserve"><value>Pending</value></data>
   <data name="AgentPrompt" xml:space="preserve"><value>Prompt</value></data>
   <data name="AgentResult" xml:space="preserve"><value>Result</value></data>
@@ -991,4 +994,6 @@
   <data name="CodeUsageShortcutMac" xml:space="preserve"><value>Find Usages (⌘+Click or ⌥F7)</value></data>
   <data name="CodeUsageShortcutOther" xml:space="preserve"><value>Find Usages (Ctrl+Click or Alt+F7)</value></data>
   <data name="CodeUsageDeclaration" xml:space="preserve"><value>Go to Declaration</value></data>
+  <data name="PreviewLead" xml:space="preserve"><value>Lead Agent</value></data>
+  <data name="PreviewLeadSetup" xml:space="preserve"><value>Lead Agent setup</value></data>
 </root>
