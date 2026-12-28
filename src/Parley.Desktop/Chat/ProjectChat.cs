@@ -4,13 +4,14 @@ using Parley.Core.Claude;
 using Parley.Core.Mcp;
 using Parley.Core.Skills;
 using Parley.Desktop.Configuration;
+using Parley.Desktop.Chat.UnityDiagnostics;
 using Parley.Desktop.Infrastructure;
 using Parley.Desktop.Properties;
 using Parley.Desktop.Workspace;
 
 namespace Parley.Desktop.Chat;
 
-internal sealed class ProjectChat : IAsyncDisposable
+internal sealed partial class ProjectChat : IAsyncDisposable
 {
 
     private static readonly TurnExecutionOptions Execution = new()
@@ -68,7 +69,7 @@ internal sealed class ProjectChat : IAsyncDisposable
     private TurnStatus _lastTurnStatus;
     private IReadOnlyList<BackgroundTask> _backgroundTasks = [];
     private CancellationToken _runToken;
-    private (ToolsKey Key, McpHub? Mcp, SessionToolPolicy Policy)? _tools;
+    private (ToolsKey Key, McpHub? Mcp, SessionToolPolicy Policy, UnityDiagnosticTools? Diagnostics)? _tools;
 
     internal event Action<ProjectChat>? Changed;
 
@@ -429,7 +430,6 @@ internal sealed class ProjectChat : IAsyncDisposable
         {
             return new Lead.LeadSupervisorReport(TurnStatus.Failed, null, string.Empty);
         }
-        // The same exclusive scope covers every native follow-up, background continuation and provider teardown.
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(token);
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _leadCompletion = completion;
@@ -477,7 +477,6 @@ internal sealed class ProjectChat : IAsyncDisposable
                     }
                     else if (hadBackground)
                     {
-                        // The CLI can send its notification turn just after removing the last live task.
                         hadBackground = false;
                         await Task.Delay(250, lifetime.Token);
                     }
@@ -544,6 +543,7 @@ internal sealed class ProjectChat : IAsyncDisposable
             return;
         }
 
+        _unityDiagnosticAccess?.Revoke();
         await DisposeAgentAsync();
 
         var acquired = await _persistence.TakeoverAsync(expected, token);
@@ -567,6 +567,7 @@ internal sealed class ProjectChat : IAsyncDisposable
             return;
         }
 
+        _unityDiagnosticAccess?.Revoke();
         await DisposeAgentAsync();
 
         var acquired = await _persistence.AcquireAsync(Session, token);
@@ -616,7 +617,8 @@ internal sealed class ProjectChat : IAsyncDisposable
     }
 
     internal bool RestartsBackend(ChatSubmission submission) =>
-        _agent is not null && (Session.Profile != submission.Profile || !Session.Profile.SameAccount(submission.Profile));
+        _agent is not null && (Session.Profile != submission.Profile || !Session.Profile.SameAccount(submission.Profile) ||
+            Session.AppliedUnityDiagnostics != (UnityDiagnosticsFor(submission.LeadRequestId.HasValue) is not null));
 
     internal async Task StopBackgroundWorkAsync()
     {
@@ -751,6 +753,7 @@ internal sealed class ProjectChat : IAsyncDisposable
     internal async Task StopSendingAsync()
     {
         _disposing = true;
+        _unityDiagnosticAccess?.Revoke();
         Cancel(true);
         if (_run is { } run)
         {
@@ -869,6 +872,7 @@ internal sealed class ProjectChat : IAsyncDisposable
         if (_tools is { } tools)
         {
             _tools = null;
+            tools.Diagnostics?.Revoke();
             if (tools.Mcp is { } hub)
             {
                 await hub.DisposeAsync();
@@ -1059,19 +1063,27 @@ internal sealed class ProjectChat : IAsyncDisposable
         var updatedServers = profile.Kind == BackendKind.Codex && Transcript.BackendSessionId is not null &&
             (Session.AppliedMcpRevision != mcpRevision || mcpRevision is not null && !Session.AppliedDisabledServers.SequenceEqual(servers));
         var leadCatalog = submission.LeadRequestId.HasValue;
-        var catalogChanged = Session.LeadToolCatalog != leadCatalog && profile.Kind == BackendKind.Codex &&
-            Transcript.BackendSessionId is not null;
+        var diagnosticCatalog = UnityDiagnosticsFor(leadCatalog) is not null;
+        var changedDiagnostics = Session.AppliedUnityDiagnostics != diagnosticCatalog;
+        var catalogChanged = (Session.LeadToolCatalog != leadCatalog || changedDiagnostics) &&
+            profile.Kind == BackendKind.Codex && Transcript.BackendSessionId is not null;
         var toolChange = !switching && (updatedSkills || updatedServers || catalogChanged);
         if (LeadPinned && (switching || toolChange && _leadSupervisor is null))
         {
             throw new AgentBackendException("lead_parent_pinned", "Use a separate chat while the Lead Agent ledger owns this session.");
         }
-        if (_agent is not null && (Session.Profile != profile || switching || toolChange || Session.LeadToolCatalog != leadCatalog))
+        if (_agent is not null && (Session.Profile != profile || switching || toolChange || Session.LeadToolCatalog != leadCatalog || changedDiagnostics))
         {
+            if (changedDiagnostics && HasBackgroundWork && !submission.AllowBackgroundRestart)
+            {
+                throw new AgentBackendException("background_restart_confirmation_required",
+                    "Changing Unity diagnostics requires confirmation before stopping background tasks.");
+            }
+
             await DisposeAgentAsync();
         }
 
-        var selection = Session with { Profile = profile, Mode = mode, AppliedDisabledServers = servers, AppliedMcpRevision = mcpRevision, LeadToolCatalog = leadCatalog };
+        var selection = Session with { Profile = profile, Mode = mode, AppliedDisabledServers = servers, AppliedMcpRevision = mcpRevision, LeadToolCatalog = leadCatalog, AppliedUnityDiagnostics = diagnosticCatalog };
         if (!switching && !toolChange)
         {
             if (Persist is { } save)
@@ -1079,7 +1091,7 @@ internal sealed class ProjectChat : IAsyncDisposable
                 await save(selection, token);
             }
 
-            Session = Session with { Profile = profile, Mode = mode, AppliedDisabledServers = servers, AppliedMcpRevision = mcpRevision, LeadToolCatalog = leadCatalog };
+            Session = Session with { Profile = profile, Mode = mode, AppliedDisabledServers = servers, AppliedMcpRevision = mcpRevision, LeadToolCatalog = leadCatalog, AppliedUnityDiagnostics = diagnosticCatalog };
             return;
         }
 
@@ -1096,7 +1108,8 @@ internal sealed class ProjectChat : IAsyncDisposable
             next = next with
             {
                 Mode = mode, NextProfile = Session.NextProfile, NextMode = Session.NextMode,
-                ToolsChanged = toolChange, AppliedDisabledServers = servers, AppliedMcpRevision = mcpRevision, LeadToolCatalog = leadCatalog
+                ToolsChanged = toolChange, AppliedDisabledServers = servers, AppliedMcpRevision = mcpRevision, LeadToolCatalog = leadCatalog,
+                AppliedUnityDiagnostics = diagnosticCatalog
             };
             var access = await _persistence.AcquireAsync(next, token);
             try
@@ -1149,7 +1162,6 @@ internal sealed class ProjectChat : IAsyncDisposable
         }
 
         var scope = (context.WorkingDirectory, submission.Options, turn);
-        var policy = await EnsureToolsAsync(scope, token);
         var skills = turn.Configuration.Skills;
         var role = submission.LeadRequestId.HasValue ? null : Role;
         var bypass = Session.Mode == PermissionMode.BypassPermissions;
@@ -1161,6 +1173,7 @@ internal sealed class ProjectChat : IAsyncDisposable
             await DisposeAgentAsync();
         }
 
+        var policy = await EnsureToolsAsync(scope, token);
         if (_agent is null)
         {
             var host = new ChatHost(PublishAsync, UpdateApprovalAsync, AutomaticallyApprove) { Activity = new ActivityBridge(this), DenyPlanExit = Session.LeadReadOnly };
@@ -1265,7 +1278,8 @@ internal sealed class ProjectChat : IAsyncDisposable
 
     private bool AutomaticallyApprove(ToolCall call)
     {
-        if (call.IsPlanReview || call.Name is "AskUserQuestion" or DesktopSessionTools.AskUser)
+        if (call.IsPlanReview || UnityDiagnosticTools.NeedsApproval(call.Name) ||
+            call.Name is "AskUserQuestion" or DesktopSessionTools.AskUser)
         {
             return false;
         }
@@ -1364,10 +1378,11 @@ internal sealed class ProjectChat : IAsyncDisposable
         var targets = Role?.AllowedTargets ?? [];
         var lead = _leadSupervisor;
         var delegating = lead is null && CanDelegate(targets);
+        var diagnosticAccess = Session.AppliedUnityDiagnostics ? UnityDiagnosticsFor(lead is not null) : null;
         var key = new ToolsKey(Access, cwd, Session.Mode, turn.McpAllowed, turn.Configuration.McpSnapshot?.Revision,
             (turn.Configuration.Skills, Access.Metadata.Capabilities),
             (string.Join('\u001f', options.DisabledServers), string.Join('\u001f', options.DisabledSkills),
-                delegating ? string.Join('\u001f', targets) : null), lead);
+                delegating ? string.Join('\u001f', targets) : null), lead, diagnosticAccess);
         if (_tools is { } current && current.Key == key)
         {
             return current.Policy;
@@ -1379,12 +1394,18 @@ internal sealed class ProjectChat : IAsyncDisposable
         {
             (Action<ChatDelegation>, IReadOnlyList<string>)? delegation = delegating ? (QueueDelegation, targets) : null;
             var builtIn = new DesktopSessionTools(delegation, lead);
-            var configuration = (Access.Metadata.Capabilities, mcp, options.DisabledSkills);
+            var diagnostics = UnityDiagnosticsClient is { } client && diagnosticAccess is not null
+                ? new UnityDiagnosticTools(client, diagnosticAccess, Access) : null;
+            var configuration = (Access.Metadata.Capabilities, mcp, options.DisabledSkills, diagnostics);
             var tools = new ConfiguredSessionTools(builtIn, turn.Configuration.Skills, configuration);
             var registry = new ToolRegistry(tools);
             var legacyMode = Session.Mode is PermissionMode.BypassPermissions or PermissionMode.DontAsk or PermissionMode.Auto;
-            var policy = new SessionToolPolicy(Access, registry, tools) { UseLegacyPermissionModes = legacyMode };
-            _tools = (key, mcp, policy);
+            var policy = new SessionToolPolicy(Access, registry, tools)
+            {
+                UseLegacyPermissionModes = legacyMode,
+                DiagnosticGrant = diagnostics?.Bind(registry)
+            };
+            _tools = (key, mcp, policy, diagnostics);
             return policy;
         }
         catch
@@ -1399,7 +1420,7 @@ internal sealed class ProjectChat : IAsyncDisposable
     }
 
     private sealed record ToolsKey(SessionAccess Access, string Cwd, PermissionMode Mode, bool McpAllowed, object? McpRevision,
-        (object Skills, object Capabilities) Catalog, (string Servers, string Skills, string? Delegation) Disabled, Lead.LeadPlanCapture? Lead);
+        (object Skills, object Capabilities) Catalog, (string Servers, string Skills, string? Delegation) Disabled, Lead.LeadPlanCapture? Lead, UnityDiagnosticAccess? Diagnostics);
 
     private sealed class ActivityBridge(ProjectChat chat) : IBackgroundActivityHost
     {

@@ -14,6 +14,7 @@ using Parley.Core.Mcp;
 using Parley.Desktop.Appearance;
 using Parley.Desktop.Chat;
 using Parley.Desktop.Chat.Cards;
+using Parley.Desktop.Chat.UnityDiagnostics;
 using Parley.Desktop.Files;
 using Parley.Desktop.Configuration;
 using Parley.Desktop.Infrastructure;
@@ -544,7 +545,9 @@ public sealed partial class MainWindow : Window
         var access = saved.DraftWorktree.HasValue ? null : await persistence.AcquireAsync(saved, token);
         var context = (root, saved, persistence);
         var runtime = ((Func<BackendProfile, IAgentBackend>)_backend.Create, _configurations, configuration);
-        var chat = new ProjectChat(context, access, runtime);
+        var diagnosticClient = _previewDirectory is null
+            ? new UnityDiagnosticClient(new UnityCliProcess(_processes, _processes), UnityDiagnosticPaths.InstalledCliPath()) : null;
+        var chat = new ProjectChat(context, access, runtime) { UnityDiagnosticsClient = diagnosticClient };
         try
         {
             if (chat.IsDraft)
@@ -1034,6 +1037,11 @@ public sealed partial class MainWindow : Window
             chat.SetMcpConsent(choice == 0);
         }
 
+        if (_previewDirectory is null && !await RequestUnityDiagnosticsAsync(chat, mode))
+        {
+            return;
+        }
+
         WorktreeAutoMerge? autoMerge = null;
         if (AutoMergeEnabled(chat))
         {
@@ -1064,6 +1072,8 @@ public sealed partial class MainWindow : Window
             {
                 return;
             }
+
+            submission = submission with { AllowBackgroundRestart = true };
         }
 
         if (preview is null)

@@ -32,6 +32,7 @@ internal sealed record SavedSession(Guid Id, BackendProfile Profile, DateTimeOff
     public string? ForkBackendSessionId { get; init; }
     public IReadOnlyList<string> AppliedDisabledServers { get; init; } = [];
     public string? AppliedMcpRevision { get; init; }
+    public bool AppliedUnityDiagnostics { get; init; }
     public bool ToolsChanged { get; init; }
     public bool IsOpen { get; init; } = true;
 

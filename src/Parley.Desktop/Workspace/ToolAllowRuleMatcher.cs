@@ -1,4 +1,5 @@
 using Parley.Desktop.Chat.Presentation;
+using Parley.Desktop.Chat.UnityDiagnostics;
 
 namespace Parley.Desktop.Workspace;
 
@@ -13,7 +14,7 @@ internal static class ToolAllowRuleMatcher
     internal static bool Matches(IReadOnlyList<ToolAllowRule> rules, (string Name, string? Arguments) call, string root)
     {
         var kind = ToolClassifier.Classify(call.Name);
-        if (!CanAllow(kind) || rules.Count == 0)
+        if (UnityDiagnosticTools.NeedsApproval(call.Name) || !CanAllow(kind) || rules.Count == 0)
         {
             return false;
         }

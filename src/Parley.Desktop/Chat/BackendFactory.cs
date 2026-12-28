@@ -170,7 +170,7 @@ internal sealed class BackendFactory(IProcessRunner processes, HttpClient http, 
         {
             ReasoningEffort = ModelChoice.CodexEffort(profile),
             UseNativeToolPolicy = true,
-            DeveloperInstructions = "When user input is required, use the blocking request_user_input tool. Wait for the answer before proposing a plan. Do not use request_user_input_async for decisions.",
+            ThreadDeveloperInstructions = "When user input is required, use the blocking request_user_input tool. Wait for the answer before proposing a plan. Do not use request_user_input_async for decisions.",
             NativeHome = home
         };
         return new CodexBackend(processes, options);
