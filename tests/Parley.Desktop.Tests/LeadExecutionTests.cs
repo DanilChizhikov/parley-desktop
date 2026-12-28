@@ -70,6 +70,8 @@ public sealed class LeadExecutionTests
         Assert.AreEqual(TurnStatus.Completed, report.Status);
         Assert.HasCount(1, report.Plan!);
         Assert.AreEqual(3, backend.Requests.Count);
+        Assert.IsTrue(backend.Requests.All(request => request.Execution.Deadline == Timeout.InfiniteTimeSpan));
+        Assert.IsTrue(backend.Requests.All(request => request.Execution.ToolDeadline == TimeSpan.FromSeconds(30)));
         Assert.AreEqual(PermissionMode.Manual, backend.Requests[2].Mode);
         Assert.IsTrue(backend.DuplicateDenied);
         Assert.IsTrue(backend.Disposals >= 2);
@@ -347,6 +349,10 @@ public sealed class LeadExecutionTests
         var firstTurn = firstChat.ExecuteLeadAsync("first", firstLease, token);
         var secondTurn = secondChat.ExecuteLeadAsync("second", secondLease, token);
         await Task.WhenAll(firstBackend.Entered.Task, secondBackend.Entered.Task).WaitAsync(token);
+        Assert.AreEqual(Timeout.InfiniteTimeSpan, firstBackend.Execution?.Deadline);
+        Assert.AreEqual(Timeout.InfiniteTimeSpan, secondBackend.Execution?.Deadline);
+        Assert.AreEqual(TimeSpan.FromSeconds(30), firstBackend.Execution?.ToolDeadline);
+        Assert.AreEqual(TimeSpan.FromSeconds(30), secondBackend.Execution?.ToolDeadline);
         var ordinary = persistence.LockProjectTurnAsync(token);
         Assert.IsFalse(ordinary.IsCompleted);
         var otherPersistence = new ChatPersistence(otherFolder.Path, locks);
@@ -374,11 +380,13 @@ public sealed class LeadExecutionTests
 
     private sealed class GateBackend : IAgentBackend
     {
+        internal TurnExecutionOptions? Execution { get; private set; }
         internal TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public async Task RunTurnAsync(TurnRequest request, IAgentSink sink, CancellationToken cancellationToken)
         {
+            Execution = request.Execution;
             Entered.TrySetResult();
             await Release.Task.WaitAsync(cancellationToken);
             await sink.PublishAsync(new TextDelta("Complete"), cancellationToken);
