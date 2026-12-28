@@ -9,6 +9,7 @@
 
 ### Changed
 
+- Updated the bundled assembly to Parley Core 0.8.1.
 - Removed the artificial total duration limit for agent turns. Manual Stop/Force stop, provider liveness monitoring and individual tool deadlines still apply.
 - Updated the README with Lead Agent and Unity diagnostics guidance and a new isolated preview screenshot.
 
