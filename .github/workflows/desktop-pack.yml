@@ -29,7 +29,7 @@ jobs:
           - { rid: win-x64, os: windows-2025, icon: ico, executable: Parley.Desktop.exe, installer: Setup.exe }
           - { rid: win-arm64, os: windows-11-arm, icon: ico, executable: Parley.Desktop.exe, installer: Setup.exe }
           - { rid: osx-x64, os: macos-15-intel, icon: icns, executable: Parley.Desktop, installer: pkg }
-          - { rid: osx-arm64, os: macos-15, icon: icns, executable: Parley.Desktop, installer: pkg }
+          - { rid: osx-arm64, os: macos-26, icon: icns, executable: Parley.Desktop, installer: pkg }
           - { rid: linux-x64, os: ubuntu-24.04, icon: png, executable: Parley.Desktop, installer: AppImage }
           - { rid: linux-arm64, os: ubuntu-24.04-arm, icon: png, executable: Parley.Desktop, installer: AppImage }
     runs-on: ${{ matrix.os }}
