@@ -26,8 +26,8 @@
 - **Flexible chat panes.** Split the workspace to compare answers, follow a second task or switch providers mid-conversation.
 - **Files and code navigation.** Browse and edit source files, inspect syntax-highlighted diffs, and find C# symbol usages across the active worktree.
 - **Rich chat.** Write Markdown, attach files and images, inspect tool results, and open images returned by agents in a gallery.
-- **Agent orchestration.** Follow delegated work in the agent graph and start chats with orchestrator, worker, reviewer or custom roles.
-- **Tools and permissions.** Choose when to approve actions, connect MCP servers, share skills and reuse presets across projects.
+- **Agent orchestration.** Follow delegated work in the agent graph, start role-based chats, or enable Lead Agent to coordinate parallel tasks, dependencies and independent reviews.
+- **Tools and permissions.** Choose when to approve actions, connect MCP servers, share skills and reuse presets across projects. Inspect an explicitly authorized running Unity editor from Plan mode.
 
 The screenshots use the built-in preview with sample project data. See the [changelog](CHANGELOGS.md) for features included in each release. To regenerate the screenshots, run `./scripts/capture-readme.sh` (see [script options](scripts/README.md)).
 
@@ -39,9 +39,11 @@ Open the agent graph to see how tasks are connected. Select a child agent to ins
 
 ### Lead Agent
 
-Choose **Lead Agent** in the composer and configure supervisor and worker models and reasoning effort. The dedicated workspace tab shows the plan, dependencies, worker sessions, independent reviews, context usage when reported, blocked decisions and a copyable task ledger. Chat remains available while compatible tasks run in parallel. Tasks with overlapping write scopes are scheduled separately. Scope declarations coordinate scheduling; they are not a filesystem sandbox. Normal tool permissions still apply.
+Choose **Lead Agent** in the composer, select an available supervisor profile, and configure the worker provider, model and reasoning effort. The dedicated workspace tab shows the plan, dependencies, worker sessions, independent reviews, context usage when reported, blocked decisions and a copyable task ledger. Chat remains available while compatible tasks run in parallel. Tasks with overlapping write scopes are scheduled separately. Scope declarations coordinate scheduling; they are not a filesystem sandbox. Normal tool permissions still apply.
 
 The lead uses the normal parent chat with Claude Code, Codex or a configured OpenAI-compatible profile. It delegates by default but can act directly when explicitly asked, using the parent chat’s normal permissions and tools. Direct requests use one parent turn; parent turns wait for active workers in the same scope, while blocked tasks do not prevent new requests. Workers support Claude Code and Codex. OpenAI-compatible models can directly use only the tools exposed by their configured session. Lead runs share the parent project's working directory or verified worktree; unrelated worktrees remain independent. Stop pauses new dispatch without killing active workers; interrupted work is marked for explicit retry after restart.
+
+![Lead Agent task ledger showing an accepted layout task, a blocked decision and a dependent queued task](docs/parley-lead.png)
 
 ## Installation
 
@@ -69,6 +71,8 @@ See [Desktop releases](docs/releases.md) for update channels and package details
 ## Working with chats
 
 Chats stay active when you switch tabs or projects. A Claude chat keeps one Claude process while it is open. Background agents keep running between your messages and appear under **Details → Tasks**. When they finish, Claude continues in the chat on its own, and you can write while they run. Closing the tab or quitting Parley stops them after a confirmation. Worktree chats can run concurrently. Requests in the project's main working directory run one at a time. Use the composer to switch provider in a chat. Parley retains the transcript and workspace and passes recent completed dialog to the new provider on your next send. Expand a project in the sidebar to reopen a saved chat. **Reconnect** refreshes read-only history and attempts to acquire an available lease. **Take over this chat** explicitly takes ownership from the current writer.
+
+Agent turns have no artificial total duration limit. Long-running tasks can finish without the previous fixed turn deadline. **Stop** and **Force stop**, provider liveness monitoring, and individual tool deadlines still apply.
 
 Sending while a turn is running queues your message. Choose **Send** on a queued message to deliver it to the running Claude Code or Codex turn when supported. If delivery needs a new turn, **Stop and send** interrupts the current turn and sends that message next. Check the conversation before retrying a message marked **Unconfirmed**.
 
@@ -105,6 +109,14 @@ Import stores environment values and HTTP headers in the system keychain. Enviro
 Desktop stores workspace settings in the system's local application data directory and writes chat history to the project's `.parley/` directory. For a Git working tree, Desktop uses the repository's local excludes to keep `.parley/` out of Git status.
 
 Linux keychain access requires `secret-tool` from libsecret and an unlocked Secret Service collection. Windows and macOS use Credential Manager and Keychain.
+
+## Plan mode and Unity diagnostics
+
+Plan mode lets agents inspect a project and ask questions before proposing changes. Codex uses native planning instructions and waits for answers to blocking questions; approving a plan continues in the selected permission mode. Ordinary configured MCP tools and arbitrary process or source-edit tools are not granted by Parley's Plan policy.
+
+With the official Unity CLI and Pipeline package already installed, an ordinary chat for an open Unity project can optionally inspect its connected editor in Plan mode. The consent dialog identifies the exact project and editor; consent is scoped to the chat and is not saved as a reusable permission. Read editor status, memory and frame timing, or summarize a retained profiler frame. Entering and leaving Play Mode each require a separate explicit approval, even in other automatic permission modes. Project scripts and callbacks can have their own side effects.
+
+The adapter does not expose arbitrary code or shell commands, launch a closed editor, alter source files or scenes, or run tests. See [Unity diagnostics](docs/unity-diagnostics.md) for prerequisites, tool names, identity checks and limits.
 
 ## Worktrees and files
 

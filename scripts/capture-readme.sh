@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 project="$root/scripts/ScreenshotCapture/Parley.Desktop.Screenshots.csproj"
 output="$root/docs"
-scenes=(showcase agents images usages)
+scenes=(showcase agents lead images usages)
 
 usage() {
-  echo 'Usage: capture-readme.sh [-s showcase|agents|images|usages] [-o directory] [-h]'
+  echo 'Usage: capture-readme.sh [-s showcase|agents|lead|images|usages] [-o directory] [-h]'
   echo 'Renders README screenshots from isolated Parley preview scenarios.'
 }
 
@@ -26,7 +26,7 @@ if [[ $# -ne 0 || -z "$output" ]]; then
 fi
 for scene in "${scenes[@]}"; do
   case "$scene" in
-    showcase|agents|images|usages) ;;
+    showcase|agents|lead|images|usages) ;;
     *) usage >&2; exit 2 ;;
   esac
 done

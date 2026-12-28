@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.10.0] - 2026-12-28
+
+### Added
+
+- Dedicated **Lead Agent** mode with a selectable supervisor, configurable worker profiles, parallel tasks, dependency-aware scheduling, independent reviews, blocked decisions, context usage and a persistent task ledger. The lead can also handle explicitly requested direct work with the normal parent chat permissions.
+- Optional diagnostics for an already-running Unity editor in Plan mode: editor status, memory and frame timing, retained profiler frame summaries, and individually approved Play/Stop controls. Access is scoped to the exact chat, project and editor; arbitrary code and shell commands are not exposed.
+
+### Changed
+
+- Removed the artificial total duration limit for agent turns. Manual Stop/Force stop, provider liveness monitoring and individual tool deadlines still apply.
+- Updated the README with Lead Agent and Unity diagnostics guidance and a new isolated preview screenshot.
+
+### Fixed
+
+- Codex native Plan mode retains planning instructions and waits for the blocking user-input tool before proposing a plan; approval continues with the selected permissions.
+- Changing the Unity diagnostics catalog requires confirmation before stopping running background tasks. Runtime controls cannot be approved permanently or launched with a stale editor, revoked grant or lost session ownership.
+
 ## [0.9.0] - 2026-12-24
 
 ### Added
