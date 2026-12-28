@@ -15,13 +15,7 @@ internal sealed class ProjectChat : IAsyncDisposable
 
     private static readonly TurnExecutionOptions Execution = new()
     {
-        Deadline = TimeSpan.FromMinutes(5),
-        ToolDeadline = TimeSpan.FromSeconds(30)
-    };
-
-    private static readonly TurnExecutionOptions ClaudeExecution = new()
-    {
-        Deadline = TimeSpan.FromHours(2),
+        Deadline = Timeout.InfiniteTimeSpan,
         ToolDeadline = TimeSpan.FromSeconds(30)
     };
 
@@ -1213,10 +1207,9 @@ internal sealed class ProjectChat : IAsyncDisposable
         }
 
         var images = submission.Attachments.Select(attachment => attachment.Image).OfType<TurnImage>().ToArray();
-        var execution = Session.Profile.Kind == BackendKind.Claude ? ClaudeExecution : Execution;
         var request = new TurnRequest(prompt, context, Session.Mode)
         {
-            ToolPolicy = policy, Execution = execution, Images = images, Continuation = submission.Continuation, Input = _input = new TurnInput()
+            ToolPolicy = policy, Execution = Execution, Images = images, Continuation = submission.Continuation, Input = _input = new TurnInput()
         };
         _displayPrompt = submission.Continuation ? null : submission.PresentationPrompt ?? submission.Prompt;
         var preparation = new ChatImagePreparation(_persistence.Images(Access.Metadata.Id));
