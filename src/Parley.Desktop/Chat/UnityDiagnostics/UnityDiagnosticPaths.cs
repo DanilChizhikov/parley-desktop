@@ -44,36 +44,34 @@ internal static class UnityDiagnosticPaths
         return Path.Combine(home, ".unity", "bin", executable);
     }
 
-    internal static bool IsSameExecutable(UnityCliIdentity identity)
+    internal static FileStream OpenExecutable(string path)
     {
-        try
-        {
-            var canonical = RegularPath.Check(identity.Path, directory: false);
-            var info = new FileInfo(canonical);
-            return canonical == identity.Path && info.Length == identity.Length &&
-                info.LastWriteTimeUtc.Ticks == identity.LastWriteTicks;
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
-        {
-            return false;
-        }
+        var canonical = RegularPath.Check(path, directory: false);
+        return OperatingSystem.IsWindows()
+            ? new FileStream(canonical, FileMode.Open, FileAccess.Read, FileShare.Read, 65536,
+                FileOptions.Asynchronous | FileOptions.SequentialScan)
+            : RegularFileRead.Open(canonical);
     }
 
     internal static async Task<UnityCliIdentity?> IdentifyCliAsync(string path, CancellationToken token)
     {
+        using var verified = await VerifyCliAsync(path, token);
+        return verified?.Identity;
+    }
+
+    internal static async Task<UnityCliVerification?> VerifyCliAsync(string path, CancellationToken token)
+    {
+        FileStream? file = null;
         try
         {
             var canonical = RegularPath.Check(path, directory: false);
-            var info = new FileInfo(canonical);
-            if (info.Length is <= 0 or > MaximumExecutableBytes)
+            file = OpenExecutable(canonical);
+            var stamp = UnityCliFileIdentity.Read(file);
+            if (stamp.Length is <= 0 or > MaximumExecutableBytes)
             {
                 return null;
             }
 
-            var length = info.Length;
-            var ticks = info.LastWriteTimeUtc.Ticks;
-            await using var file = new FileStream(canonical, FileMode.Open, FileAccess.Read, FileShare.Read,
-                65536, FileOptions.Asynchronous | FileOptions.SequentialScan);
             using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             var buffer = new byte[65536];
             long read = 0;
@@ -81,7 +79,7 @@ internal static class UnityDiagnosticPaths
             while ((count = await file.ReadAsync(buffer, token)) != 0)
             {
                 read += count;
-                if (read > length)
+                if (read > stamp.Length)
                 {
                     return null;
                 }
@@ -90,12 +88,24 @@ internal static class UnityDiagnosticPaths
             }
 
             token.ThrowIfCancellationRequested();
-            var identity = new UnityCliIdentity(canonical, Convert.ToHexString(hash.GetHashAndReset()), length, ticks);
-            return read == length && IsSameExecutable(identity) ? identity : null;
+            var digest = Convert.ToHexString(hash.GetHashAndReset());
+            var identity = new UnityCliIdentity(canonical, digest, stamp);
+            var verified = new UnityCliVerification(identity, file);
+            if (read != stamp.Length || !verified.IsCurrent())
+            {
+                return null;
+            }
+
+            file = null;
+            return verified;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
             return null;
+        }
+        finally
+        {
+            file?.Dispose();
         }
     }
 }

@@ -30,8 +30,8 @@ internal sealed class UnityDiagnosticTools(UnityDiagnosticClient client, UnityDi
 
     public IReadOnlyList<ToolDefinition> Tools => Definitions;
 
+    private readonly UnityDiagnosticLifetime _lifetime = new();
     private DiagnosticToolGrant? _grant;
-    private volatile bool _retired;
 
     internal DiagnosticToolGrant Bind(ToolRegistry registry)
     {
@@ -46,7 +46,7 @@ internal sealed class UnityDiagnosticTools(UnityDiagnosticClient client, UnityDi
 
     internal void Revoke()
     {
-        _retired = true;
+        _lifetime.Retire();
         _grant?.Revoke();
     }
 
@@ -54,58 +54,50 @@ internal sealed class UnityDiagnosticTools(UnityDiagnosticClient client, UnityDi
 
     internal static bool NeedsApproval(string name) => name is Play or Stop;
 
-    public bool ValidateArguments(ToolCall call) => !_retired && access.IsActive && Parse(call) is not null;
+    public bool ValidateArguments(ToolCall call) => _lifetime.IsActive && access.IsActive && Parse(call) is not null;
 
     public async ValueTask<ToolCompleted> ExecuteAsync(BoundedToolInvocation invocation, CancellationToken cancellationToken)
     {
         var call = Parse(invocation.Call);
-        if (call is null || _retired || !access.IsActive || invocation.Session.Id != session.Metadata.Id ||
+        if (call is null || !_lifetime.IsActive || !access.IsActive || invocation.Session.Id != session.Metadata.Id ||
             !string.Equals(UnityDiagnosticPaths.ProjectRoot(invocation.Session.WorkingDirectory), access.Target.Root, StringComparison.Ordinal))
         {
             return Failed(invocation.Call);
         }
 
-        var authorized = await EnsureAuthorizedAsync(call, cancellationToken);
-        if (!authorized)
+        var admission = new UnityDiagnosticAdmission((session, access, _lifetime),
+            (call.Name, _grant, invocation.CallerCancellationToken, cancellationToken));
+        admission.ThrowIfCancelled(cancellationToken);
+        if (!admission.IsCurrent)
         {
             return Failed(invocation.Call);
         }
 
-        (Func<CancellationToken, ValueTask<bool>> Confirm, Func<bool> IsCurrent) authorization =
-            (token => EnsureAuthorizedAsync(call, token), () => IsAuthorized(call));
-        var result = await client.ExecuteAsync(access, (call, authorization), cancellationToken);
-        cancellationToken.ThrowIfCancellationRequested();
+        await session.EnsureWritableAsync(cancellationToken);
+        admission.ThrowIfCancelled(cancellationToken);
+        if (!admission.IsCurrent)
+        {
+            return Failed(invocation.Call);
+        }
+
+        var result = await client.ExecuteAsync(access, (call, admission), cancellationToken);
+        admission.ThrowIfCancelled(cancellationToken);
         if (!access.IsActive)
         {
             _grant?.Revoke();
         }
-
 
         if (result is null)
         {
             return Failed(invocation.Call);
         }
 
-        var stillAuthorized = await EnsureAuthorizedAsync(call, cancellationToken);
-        return stillAuthorized
+        await session.EnsureWritableAsync(cancellationToken);
+        admission.ThrowIfCancelled(cancellationToken);
+        return admission.IsCurrent
             ? new ToolCompleted(invocation.Call.Id, result.ToJsonString())
             : Failed(invocation.Call);
     }
-
-    private async ValueTask<bool> EnsureAuthorizedAsync(UnityDiagnosticCall call, CancellationToken token)
-    {
-        if (!IsAuthorized(call))
-        {
-            return false;
-        }
-
-        await session.EnsureWritableAsync(token);
-        token.ThrowIfCancellationRequested();
-        return IsAuthorized(call);
-    }
-
-    private bool IsAuthorized(UnityDiagnosticCall call) =>
-        !_retired && access.IsActive && session.IsWritable && (!NeedsApproval(call.Name) || _grant?.Allows(call.Name) == true);
 
     private static ToolCompleted Failed(ToolCall call) => new(call.Id,
         "Unity diagnostic unavailable. Check that the authorized editor, project and CLI have not changed; do not retry Play or Stop without fresh approval.", true);
@@ -155,7 +147,7 @@ internal sealed class UnityDiagnosticTools(UnityDiagnosticClient client, UnityDi
 
             return call.Name == Profiler && frame < 0 ? null : new UnityDiagnosticCall(call.Name, frame, thread, limit);
         }
-        catch (JsonException)
+        catch (Exception error) when (error is JsonException or InvalidOperationException)
         {
             return null;
         }

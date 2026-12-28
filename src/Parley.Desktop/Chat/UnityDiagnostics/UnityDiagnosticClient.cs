@@ -39,7 +39,7 @@ internal sealed class UnityDiagnosticClient(UnityCliProcess cli, string cliPath)
     }
 
     internal async Task<JsonObject?> ExecuteAsync(UnityDiagnosticAccess access,
-        (UnityDiagnosticCall Call, (Func<CancellationToken, ValueTask<bool>> Confirm, Func<bool> IsCurrent) Authorize) invocation, CancellationToken token)
+        (UnityDiagnosticCall Call, UnityDiagnosticAdmission Admission) invocation, CancellationToken token)
     {
         var target = access.Target;
         if (!access.IsActive)
@@ -54,7 +54,7 @@ internal sealed class UnityDiagnosticClient(UnityCliProcess cli, string cliPath)
         }
 
         var script = UnityDiagnosticScript.Build(target, invocation.Call);
-        return await CommandAsync((target, script), invocation.Authorize, token);
+        return await CommandAsync((target, script), invocation.Admission, token);
     }
 
     internal async Task<bool> IsCurrentAsync(UnityEditorTarget target, CancellationToken token)
@@ -100,13 +100,13 @@ internal sealed class UnityDiagnosticClient(UnityCliProcess cli, string cliPath)
     }
 
     private async Task<JsonObject?> CommandAsync((UnityEditorTarget Target, string Script) command,
-        (Func<CancellationToken, ValueTask<bool>> Confirm, Func<bool> IsCurrent)? authorize, CancellationToken token)
+        UnityDiagnosticAdmission? admission, CancellationToken token)
     {
         var (target, script) = command;
         var pid = target.Pid.ToString(CultureInfo.InvariantCulture);
         var port = target.Port.ToString(CultureInfo.InvariantCulture);
         string[] arguments = ["command", "--project-path", target.Root, "--pid", pid, "--port", port, "--timeout", "7", "eval", script];
-        var response = await cli.RunAsync((target.Cli, target.Root, arguments), authorize, token);
+        var response = await cli.RunAsync((target.Cli, target.Root, arguments), admission, token);
         try
         {
             if (response is null || !TryValue(response, "success", out bool success) || !success ||

@@ -486,7 +486,8 @@
   <data name="BackgroundTasksRunning" xml:space="preserve"><value>{0} background tasks running</value></data>
   <data name="BackgroundTaskRunning" xml:space="preserve"><value>1 background task running</value></data>
   <data name="StopBackgroundTasks" xml:space="preserve"><value>Stop background tasks?</value></data>
-  <data name="StopBackgroundTasksMessage" xml:space="preserve"><value>Claude is still running background tasks in this chat. Continuing restarts Claude and stops them.</value></data>
+  <data name="StopBackgroundTasksMessage" xml:space="preserve"><value>This chat is still running background tasks. Continuing restarts the backend and stops them.</value></data>
+  <data name="BackgroundRestartConfirmationRequired" xml:space="preserve"><value>Unity diagnostics changed while background tasks were running. Send again to confirm stopping them, or wait until they finish.</value></data>
   <data name="QuitWithBackgroundTasksMessage" xml:space="preserve"><value>Claude is still running background tasks. Quitting stops them; the chat can be resumed later.</value></data>
   <data name="StopAndContinue" xml:space="preserve"><value>Stop and continue</value></data>
   <data name="QuitParley" xml:space="preserve"><value>Quit</value></data>

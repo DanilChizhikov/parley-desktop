@@ -617,7 +617,8 @@ internal sealed partial class ProjectChat : IAsyncDisposable
     }
 
     internal bool RestartsBackend(ChatSubmission submission) =>
-        _agent is not null && (Session.Profile != submission.Profile || !Session.Profile.SameAccount(submission.Profile));
+        _agent is not null && (Session.Profile != submission.Profile || !Session.Profile.SameAccount(submission.Profile) ||
+            Session.AppliedUnityDiagnostics != (UnityDiagnosticsFor(submission.LeadRequestId.HasValue) is not null));
 
     internal async Task StopBackgroundWorkAsync()
     {
@@ -1073,6 +1074,12 @@ internal sealed partial class ProjectChat : IAsyncDisposable
         }
         if (_agent is not null && (Session.Profile != profile || switching || toolChange || Session.LeadToolCatalog != leadCatalog || changedDiagnostics))
         {
+            if (changedDiagnostics && HasBackgroundWork && !submission.AllowBackgroundRestart)
+            {
+                throw new AgentBackendException("background_restart_confirmation_required",
+                    "Changing Unity diagnostics requires confirmation before stopping background tasks.");
+            }
+
             await DisposeAgentAsync();
         }
 

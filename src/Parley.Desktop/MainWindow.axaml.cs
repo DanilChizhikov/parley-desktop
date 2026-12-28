@@ -546,7 +546,7 @@ public sealed partial class MainWindow : Window
         var context = (root, saved, persistence);
         var runtime = ((Func<BackendProfile, IAgentBackend>)_backend.Create, _configurations, configuration);
         var diagnosticClient = _previewDirectory is null
-            ? new UnityDiagnosticClient(new UnityCliProcess(_processes), UnityDiagnosticPaths.InstalledCliPath()) : null;
+            ? new UnityDiagnosticClient(new UnityCliProcess(_processes, _processes), UnityDiagnosticPaths.InstalledCliPath()) : null;
         var chat = new ProjectChat(context, access, runtime) { UnityDiagnosticsClient = diagnosticClient };
         try
         {
@@ -1072,6 +1072,8 @@ public sealed partial class MainWindow : Window
             {
                 return;
             }
+
+            submission = submission with { AllowBackgroundRestart = true };
         }
 
         if (preview is null)

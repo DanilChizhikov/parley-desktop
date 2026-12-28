@@ -2,10 +2,11 @@ using System.Collections;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Parley.Core;
+using Parley.Desktop.Infrastructure;
 
 namespace Parley.Desktop.Chat.UnityDiagnostics;
 
-internal sealed class UnityCliProcess(IProcessRunner processes)
+internal sealed class UnityCliProcess(IProcessRunner processes, ISynchronousProcessLauncher launcher)
 {
     private const int MaximumOutputBytes = 1024 * 1024;
 
@@ -17,14 +18,16 @@ internal sealed class UnityCliProcess(IProcessRunner processes)
 
     internal async Task<JsonObject?> RunAsync(
         (UnityCliIdentity Cli, string Root, string[] Arguments) invocation,
-        (Func<CancellationToken, ValueTask<bool>> Confirm, Func<bool> IsCurrent)? authorize, CancellationToken token)
+        UnityDiagnosticAdmission? admission, CancellationToken token)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         deadline.CancelAfter(Timeout);
+        IRunningProcess? process = null;
         try
         {
-            var current = await UnityDiagnosticPaths.IdentifyCliAsync(invocation.Cli.Path, deadline.Token);
-            if (current != invocation.Cli || UnityDiagnosticPaths.ProjectRoot(invocation.Root) != invocation.Root)
+            admission?.ThrowIfCancelled(deadline.Token);
+            using var verified = await UnityDiagnosticPaths.VerifyCliAsync(invocation.Cli.Path, deadline.Token);
+            if (verified?.Identity != invocation.Cli || UnityDiagnosticPaths.ProjectRoot(invocation.Root) != invocation.Root)
             {
                 return null;
             }
@@ -32,26 +35,44 @@ internal sealed class UnityCliProcess(IProcessRunner processes)
             string[] arguments = [.. Options, .. invocation.Arguments];
             var request = new ProcessRequest(invocation.Cli.Path, arguments, invocation.Root);
             request = request.WithEnvironment(EnvironmentFor(invocation.Root));
-            if (authorize is { } admission && !await admission.Confirm(deadline.Token))
+            if (admission is null)
             {
-                return null;
+                if (!verified.IsCurrent())
+                {
+                    return null;
+                }
+
+                token.ThrowIfCancellationRequested();
+                deadline.Token.ThrowIfCancellationRequested();
+                process = await processes.StartAsync(request, deadline.Token);
+            }
+            else
+            {
+                var prepared = launcher.Prepare(request);
+                using (await admission.AcquireAsync(deadline.Token))
+                {
+                    if (!admission.IsCurrent || !verified.IsCurrent() ||
+                        UnityDiagnosticPaths.ProjectRoot(invocation.Root) != invocation.Root)
+                    {
+                        return null;
+                    }
+
+                    admission.ThrowIfCancelled(deadline.Token);
+                    if (!admission.IsCurrent)
+                    {
+                        return null;
+                    }
+
+                    process = prepared.Start(deadline.Token);
+                }
             }
 
-            if (!UnityDiagnosticPaths.IsSameExecutable(invocation.Cli) ||
-                UnityDiagnosticPaths.ProjectRoot(invocation.Root) != invocation.Root ||
-                authorize is { } currentAdmission && !currentAdmission.IsCurrent())
-            {
-                return null;
-            }
-
-            token.ThrowIfCancellationRequested();
-            deadline.Token.ThrowIfCancellationRequested();
-            await using var process = await processes.StartAsync(request, deadline.Token);
             await process.StandardInput.DisposeAsync();
             var output = ReadOutputAsync(process.StandardOutput, deadline.Token);
             var draining = process.StandardError.CopyToAsync(Stream.Null, deadline.Token);
             var exiting = process.WaitForExitAsync(deadline.Token).AsTask();
             await Task.WhenAll(output, draining, exiting);
+            admission?.ThrowIfCancelled(deadline.Token);
             token.ThrowIfCancellationRequested();
             deadline.Token.ThrowIfCancellationRequested();
             var bytes = await output;
@@ -59,13 +80,22 @@ internal sealed class UnityCliProcess(IProcessRunner processes)
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested)
         {
+            admission?.ThrowIfCancelled(CancellationToken.None);
             return null;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException or
             System.ComponentModel.Win32Exception or JsonException or ArgumentException)
         {
+            admission?.ThrowIfCancelled(CancellationToken.None);
             token.ThrowIfCancellationRequested();
             return null;
+        }
+        finally
+        {
+            if (process is not null)
+            {
+                await process.DisposeAsync();
+            }
         }
     }
 

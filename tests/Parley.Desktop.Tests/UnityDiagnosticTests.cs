@@ -74,6 +74,7 @@ public sealed class UnityDiagnosticTests
     [DataRow("""{"frame":1,"frame":2}""", false)]
     [DataRow("""{"frame":1,"code":"return 1;"}""", false)]
     [DataRow("""{"frame":1,"path":"/other"}""", false)]
+    [DataRow("""{"\uD800":0,"frame":0}""", false)]
     public async Task ProfilerInputIsStrict(string json, bool valid)
     {
         using var fixture = new Fixture();
@@ -158,23 +159,164 @@ public sealed class UnityDiagnosticTests
     }
 
     [TestMethod]
-    public async Task FinalProcessAdmissionRejectsRevocationAndExecutableReplacement()
+    public async Task FinalProcessAdmissionRejectsRevocationAndSameSizePreservedTimeReplacement()
+    {
+        using var fixture = new Fixture();
+        File.SetLastWriteTimeUtc(fixture.Cli, new DateTime(2025, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        var target = await fixture.DiscoverAsync();
+        Assert.IsNotNull(target);
+        await using var owner = await fixture.OpenAsync();
+        var runner = new UnityCliProcess(fixture.Processes, fixture.Processes);
+        var access = new UnityDiagnosticAccess(target);
+        var lifetime = new UnityDiagnosticLifetime();
+        var before = fixture.Processes.Requests.Count;
+        string[] arguments = ["command", "eval", "unreachable fixture"];
+        var admission = new UnityDiagnosticAdmission((owner, access, lifetime), (UnityDiagnosticTools.Status, null,
+            CancellationToken.None, CancellationToken.None));
+        fixture.Processes.BeforePrepare = access.Revoke;
+        Assert.IsNull(await runner.RunAsync((target.Cli, target.Root, arguments), admission, CancellationToken.None));
+        Assert.AreEqual(before, fixture.Processes.Requests.Count);
+
+        var replacement = new UnityDiagnosticAccess(target);
+        admission = new UnityDiagnosticAdmission((owner, replacement, lifetime), (UnityDiagnosticTools.Status, null,
+            CancellationToken.None, CancellationToken.None));
+        fixture.Processes.BeforePrepare = () =>
+        {
+            var time = File.GetLastWriteTimeUtc(fixture.Cli);
+            var length = new FileInfo(fixture.Cli).Length;
+            File.WriteAllText(fixture.Cli, "fake executablE");
+            File.SetLastWriteTimeUtc(fixture.Cli, time);
+            Assert.AreEqual(time, File.GetLastWriteTimeUtc(fixture.Cli));
+            Assert.AreEqual(length, new FileInfo(fixture.Cli).Length);
+        };
+        Assert.IsNull(await runner.RunAsync((target.Cli, target.Root, arguments), admission, CancellationToken.None));
+        Assert.AreEqual(before, fixture.Processes.Requests.Count);
+    }
+
+    [TestMethod]
+    public async Task MalformedSurrogateActuallyDispatchesAsATypedRefusal()
     {
         using var fixture = new Fixture();
         var target = await fixture.DiscoverAsync();
         Assert.IsNotNull(target);
-        var runner = new UnityCliProcess(fixture.Processes);
-        var access = new UnityDiagnosticAccess(target);
+        await using var owner = await fixture.OpenAsync();
+        var tools = new UnityDiagnosticTools(fixture.Client, new UnityDiagnosticAccess(target), owner);
+        var registry = new ToolRegistry(tools);
+        var policy = new SessionToolPolicy(owner, registry, tools) { DiagnosticGrant = tools.Bind(registry) };
         var before = fixture.Processes.Requests.Count;
-        string[] arguments = ["command", "eval", "unreachable fixture"];
-        (Func<CancellationToken, ValueTask<bool>> Confirm, Func<bool> IsCurrent) revoked =
-            (_ => { access.Revoke(); return ValueTask.FromResult(true); }, () => access.IsActive);
-        Assert.IsNull(await runner.RunAsync((target.Cli, target.Root, arguments), revoked, CancellationToken.None));
+        var call = new ToolCall("invalid", UnityDiagnosticTools.Profiler, """{"\uD800":0,"frame":0}""");
+        var result = await policy.DispatchAsync(call, (PermissionMode.Plan, new Sink()), CancellationToken.None);
+        Assert.IsTrue(result.IsError);
         Assert.AreEqual(before, fixture.Processes.Requests.Count);
-        (Func<CancellationToken, ValueTask<bool>> Confirm, Func<bool> IsCurrent) replaced =
-            (async token => { await File.AppendAllTextAsync(fixture.Cli, "changed", token); return true; }, () => true);
-        Assert.IsNull(await runner.RunAsync((target.Cli, target.Root, arguments), replaced, CancellationToken.None));
-        Assert.AreEqual(before, fixture.Processes.Requests.Count);
+    }
+
+    [TestMethod]
+    public async Task TakeoverCannotPassPreparedStartAndDoesNotWaitForChildDrain()
+    {
+        using var fixture = new Fixture();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var token = timeout.Token;
+        var target = await fixture.DiscoverAsync();
+        Assert.IsNotNull(target);
+        await using var owner = await fixture.OpenAsync();
+        var tools = new UnityDiagnosticTools(fixture.Client, new UnityDiagnosticAccess(target), owner);
+        var registry = new ToolRegistry(tools);
+        var policy = new SessionToolPolicy(owner, registry, tools) { DiagnosticGrant = tools.Bind(registry) };
+        using var releaseStart = new ManualResetEventSlim();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseDrain = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        fixture.Processes.BeforeStart = () =>
+        {
+            entered.TrySetResult();
+            if (!releaseStart.Wait(TimeSpan.FromSeconds(10)))
+            {
+                throw new TimeoutException();
+            }
+        };
+        fixture.Processes.EffectWait = releaseDrain;
+        var call = new ToolCall("play", UnityDiagnosticTools.Play, "{}");
+        var dispatch = Task.Run(async () => await policy.DispatchAsync(call, (PermissionMode.Plan, new Sink()), token), token);
+        SessionAccess? replacement = null;
+        try
+        {
+            await entered.Task.WaitAsync(token);
+            var locks = new AdmissionProbeLocks();
+            var second = new ChatPersistence(fixture.Root, locks);
+            var takeover = second.TakeoverAsync(owner.ActiveLease!, token);
+            await locks.Waiting.Task.WaitAsync(token);
+            Assert.IsFalse(takeover.IsCompleted);
+            releaseStart.Set();
+            replacement = await takeover.WaitAsync(token);
+            Assert.IsTrue(replacement.IsWritable);
+            Assert.IsFalse(dispatch.IsCompleted);
+            releaseDrain.SetResult();
+            Assert.IsTrue((await dispatch.WaitAsync(token)).IsError);
+            Assert.AreEqual(1, fixture.Processes.Effects);
+        }
+        finally
+        {
+            releaseStart.Set();
+            releaseDrain.TrySetResult();
+            if (replacement is not null)
+            {
+                await replacement.DisposeAsync();
+            }
+        }
+    }
+
+    [TestMethod]
+    public async Task ActualCallerCancellationPreventsLaunchBeforeLinkedOperationCallback()
+    {
+        using var fixture = new Fixture();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        using var caller = new CancellationTokenSource();
+        using var unblock = new ManualResetEventSlim();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        CancellationTokenRegistration blocker = default;
+        Task? cancellation = null;
+        var target = await fixture.DiscoverAsync();
+        Assert.IsNotNull(target);
+        await using var owner = await fixture.OpenAsync();
+        var tools = new UnityDiagnosticTools(fixture.Client, new UnityDiagnosticAccess(target), owner);
+        var registry = new ToolRegistry(tools);
+        var policy = new SessionToolPolicy(owner, registry, tools) { DiagnosticGrant = tools.Bind(registry) };
+        fixture.Processes.BeforeIdentity = async () =>
+        {
+            blocker = caller.Token.Register(() =>
+            {
+                entered.TrySetResult();
+                if (!unblock.Wait(TimeSpan.FromSeconds(10)))
+                {
+                    throw new TimeoutException();
+                }
+            });
+            cancellation = Task.Run(caller.Cancel);
+            await entered.Task.WaitAsync(timeout.Token);
+        };
+        var backend = new CallerBackend(caller.Token);
+        await using var agent = new AgentSession(backend, new ApprovingHost(), owner.CreateBinding());
+        var request = new TurnRequest("diagnostic", owner.Metadata.CreateContext(), PermissionMode.Plan)
+        {
+            ToolPolicy = policy, Execution = new TurnExecutionOptions { ToolDeadline = TimeSpan.FromSeconds(12) }
+        };
+        try
+        {
+            var finished = await agent.RunTurnAsync(request, timeout.Token);
+            Assert.AreEqual(TurnStatus.Completed, finished.Status);
+            Assert.IsTrue(backend.CancellationObserved);
+            Assert.IsTrue(caller.IsCancellationRequested);
+            Assert.AreEqual(0, fixture.Processes.Effects);
+            Assert.IsFalse(cancellation!.IsCompleted);
+        }
+        finally
+        {
+            unblock.Set();
+            if (cancellation is not null)
+            {
+                await cancellation.WaitAsync(timeout.Token);
+            }
+            blocker.Dispose();
+        }
     }
 
     [TestMethod]
@@ -223,8 +365,22 @@ public sealed class UnityDiagnosticTests
         var target = await chat.PrepareUnityDiagnosticsAsync(PermissionMode.Plan, token);
         Assert.IsNotNull(target);
         chat.SetUnityDiagnosticConsent(target, true);
+        chat.ApplyBackgroundTasks([new BackgroundTask("fixture", "local_agent", "Keep working")]);
+        Assert.IsTrue(chat.RestartsBackend(submission));
         Assert.IsTrue(chat.Start(submission, token));
+        while (chat.IsRunning)
+        {
+            await Task.Delay(10, token);
+        }
+        Assert.AreEqual(TurnStatus.Failed, chat.LastTurnStatus);
+        Assert.IsTrue(chat.HasBackgroundWork);
+        Assert.AreEqual(0, backend.Disposals);
+        Assert.AreEqual(first, chat.Session.ActiveRuntime);
+        var approved = submission with { AllowBackgroundRestart = true };
+        Assert.IsTrue(chat.Start(approved, token));
         await WaitForChatAsync(chat, token);
+        Assert.AreEqual(1, backend.Disposals);
+        Assert.IsFalse(chat.HasBackgroundWork);
         Assert.IsTrue(chat.Session.AppliedUnityDiagnostics);
         Assert.AreNotEqual(first, chat.Session.ActiveRuntime);
         Assert.AreEqual(5, backend.Catalogs[1].Count(tool => UnityDiagnosticTools.Owns(tool.Name)));
@@ -259,12 +415,60 @@ public sealed class UnityDiagnosticTests
     private sealed class CatalogBackend : IAgentBackend
     {
         internal List<IReadOnlyList<ToolDefinition>> Catalogs { get; } = [];
+        internal int Disposals { get; private set; }
 
         public async Task RunTurnAsync(TurnRequest request, IAgentSink sink, CancellationToken token)
         {
             Catalogs.Add(request.ToolPolicy!.ThreadTools());
             await sink.PublishAsync(new BackendSessionStarted("unity-catalog-" + Catalogs.Count), token);
             await sink.PublishAsync(new TextDelta("Done"), token);
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            Disposals++;
+            return ValueTask.CompletedTask;
+        }
+    }
+
+    private sealed class AdmissionProbeLocks : ISessionFileLocks
+    {
+        private readonly OperatingSystemSessionFileLocks _locks = new();
+        internal TaskCompletionSource Waiting { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public IDisposable? TryAcquire(string path)
+        {
+            var gate = _locks.TryAcquire(path);
+            if (gate is null && Path.GetFileName(path) == "session.lock")
+            {
+                Waiting.TrySetResult();
+            }
+            return gate;
+        }
+    }
+
+    private sealed class ApprovingHost : ISessionHost
+    {
+        public ValueTask PublishAsync(SessionEvent message) => ValueTask.CompletedTask;
+        public ValueTask<ApprovalDecision> RequestApprovalAsync(ApprovalRequest request, CancellationToken cancellationToken) =>
+            ValueTask.FromResult(new ApprovalDecision(true));
+    }
+
+    private sealed class CallerBackend(CancellationToken caller) : IAgentBackend
+    {
+        internal bool CancellationObserved { get; private set; }
+
+        public async Task RunTurnAsync(TurnRequest request, IAgentSink sink, CancellationToken token)
+        {
+            try
+            {
+                var call = new ToolCall("play", UnityDiagnosticTools.Play, "{}");
+                await request.ToolPolicy!.DispatchAsync(call, (PermissionMode.Plan, sink), caller);
+            }
+            catch (OperationCanceledException) when (caller.IsCancellationRequested)
+            {
+                CancellationObserved = true;
+            }
         }
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
@@ -302,7 +506,7 @@ public sealed class UnityDiagnosticTests
             Cli = Path.Combine(Root, "unity-fixture");
             File.WriteAllText(Cli, "fake executable");
             Processes = new FakeCli(Root);
-            Client = new UnityDiagnosticClient(new UnityCliProcess(Processes), Cli);
+            Client = new UnityDiagnosticClient(new UnityCliProcess(Processes, Processes), Cli);
             Persistence = new ChatPersistence(Root, new OperatingSystemSessionFileLocks());
         }
 
@@ -317,7 +521,7 @@ public sealed class UnityDiagnosticTests
         public void Dispose() => _directory.Dispose();
     }
 
-    private sealed class FakeCli(string root) : IProcessRunner
+    private sealed class FakeCli(string root) : IProcessRunner, ISynchronousProcessLauncher
     {
         internal List<ProcessRequest> Requests { get; } = [];
         internal int Effects { get; private set; }
@@ -325,8 +529,34 @@ public sealed class UnityDiagnosticTests
         internal int ResponsePort { get; set; } = 7800;
         internal string? Failure { get; set; }
         internal Func<Task>? BeforeIdentity { get; set; }
+        internal Action? BeforePrepare { get; set; }
+        internal Action? BeforeStart { get; set; }
+        internal TaskCompletionSource? EffectWait { get; set; }
 
         public async ValueTask<IRunningProcess> StartAsync(ProcessRequest request, CancellationToken token)
+        {
+            if (request.Arguments[^1].Contains("return new { dataPath, pid", StringComparison.Ordinal))
+            {
+                var before = BeforeIdentity;
+                BeforeIdentity = null;
+                if (before is not null)
+                {
+                    await before();
+                }
+            }
+
+            return Start(request, token);
+        }
+
+        public IPreparedProcessStart Prepare(ProcessRequest request)
+        {
+            var before = BeforePrepare;
+            BeforePrepare = null;
+            before?.Invoke();
+            return new Prepared(this, request);
+        }
+
+        private IRunningProcess Start(ProcessRequest request, CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
             Requests.Add(request);
@@ -349,13 +579,6 @@ public sealed class UnityDiagnosticTests
             object payload;
             if (script.Contains("return new { dataPath, pid", StringComparison.Ordinal))
             {
-                var before = BeforeIdentity;
-                BeforeIdentity = null;
-                if (before is not null)
-                {
-                    await before();
-                }
-
                 payload = new { dataPath = Path.Combine(root, "Assets"), pid = 123, startTicks = StartTicks };
             }
             else if (script.Contains("UnityEditor.EditorApplication.isPlaying = ", StringComparison.Ordinal))
@@ -372,17 +595,34 @@ public sealed class UnityDiagnosticTests
             var addressed = new { host, port = ResponsePort, projectPath = root };
             var result = new { success = true, result = payload };
             var data = new { command = "eval", target = addressed, result };
-            return new FakeRunning(JsonSerializer.Serialize(new { success = true, data }));
+            var wait = script.Contains("UnityEditor.EditorApplication.isPlaying = ", StringComparison.Ordinal) ? EffectWait : null;
+            return new FakeRunning(JsonSerializer.Serialize(new { success = true, data }), wait);
+        }
+
+        private sealed class Prepared(FakeCli owner, ProcessRequest request) : IPreparedProcessStart
+        {
+            public IRunningProcess Start(CancellationToken cancellationToken)
+            {
+                owner.BeforeStart?.Invoke();
+                return owner.Start(request, cancellationToken);
+            }
         }
     }
 
-    private sealed class FakeRunning(string output) : IRunningProcess
+    private sealed class FakeRunning(string output, TaskCompletionSource? wait = null) : IRunningProcess
     {
         public Stream StandardInput { get; } = new MemoryStream();
         public Stream StandardOutput { get; } = new MemoryStream(Encoding.UTF8.GetBytes(output));
         public Stream StandardError { get; } = new MemoryStream();
 
-        public ValueTask<int> WaitForExitAsync(CancellationToken cancellationToken) => ValueTask.FromResult(0);
+        public async ValueTask<int> WaitForExitAsync(CancellationToken cancellationToken)
+        {
+            if (wait is not null)
+            {
+                await wait.Task.WaitAsync(cancellationToken);
+            }
+            return 0;
+        }
 
         public ValueTask TerminateAsync(CancellationToken cancellationToken) => ValueTask.CompletedTask;
 
