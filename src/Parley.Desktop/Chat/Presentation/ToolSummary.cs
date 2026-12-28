@@ -1,5 +1,6 @@
 using System.Globalization;
 using Parley.Desktop.Properties;
+using Parley.Desktop.Chat.UnityDiagnostics;
 
 namespace Parley.Desktop.Chat.Presentation;
 
@@ -9,6 +10,11 @@ internal static class ToolSummary
 
     internal static string Describe(string? name, string? arguments, string? root)
     {
+        if (name is UnityDiagnosticTools.Play or UnityDiagnosticTools.Stop)
+        {
+            return UiText.Get(name == UnityDiagnosticTools.Play ? "UnityPlayApproval" : "UnityStopApproval");
+        }
+
         if (ToolArguments.Parse(arguments) is not { } input)
         {
             return string.Empty;
