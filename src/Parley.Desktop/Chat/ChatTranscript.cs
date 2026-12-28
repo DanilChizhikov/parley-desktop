@@ -789,6 +789,7 @@ internal sealed class ChatTranscript
         "worktree_unavailable" => UiText.Get("WorktreeUnavailable"),
         "worktree_busy" => UiText.Get("WorktreeBusy"),
         "desktop_chat_ownership_lost" => UiText.Get("LeaseLost"),
+        "background_restart_confirmation_required" => UiText.Get("BackgroundRestartConfirmationRequired"),
         "handoff_target_unavailable" => UiText.Get("HandoffTargetUnavailable"),
         null or "" => UiText.Get("TurnFailed"),
         _ => UiText.Format("TurnErrorCode", code)

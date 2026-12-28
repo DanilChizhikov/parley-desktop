@@ -9,6 +9,30 @@ internal sealed class PreviewBackend(BackendKind kind) : IAgentBackend
 
     public async Task RunTurnAsync(TurnRequest request, IAgentSink sink, CancellationToken cancellationToken)
     {
+        if (request.Prompt.Contains("You are the Lead Agent.", StringComparison.Ordinal) && request.ToolPolicy is { } leadPolicy)
+        {
+            await PreviewLeadAsync(request, leadPolicy, sink, cancellationToken);
+            return;
+        }
+        if (request.Prompt.StartsWith("Independently review the prior worker's output", StringComparison.Ordinal))
+        {
+            await Task.Delay(500, cancellationToken);
+            var result = request.Prompt.Contains("Resolve minimum supported width") && !request.Prompt.Contains("User confirmed")
+                ? """{"decision":"blocked","feedback":"Which minimum width should be supported: 760 or 900 pixels?"}"""
+                : """{"decision":"accepted","feedback":"The fixture report was verified."}""";
+            await sink.PublishAsync(new TextDelta(result), cancellationToken);
+            return;
+        }
+        if (request.Prompt.StartsWith("Work only on the assigned task;", StringComparison.Ordinal))
+        {
+            await Task.Delay(request.Prompt.Contains("Improve composer layout") ? 3500 : 900, cancellationToken);
+            var report = request.Prompt.Contains("Open revision remarks/user decisions: ") && (request.Prompt.Contains("760") || request.Prompt.Contains("900"))
+                ? "Result: User confirmed the supported width.\nFiles: layout.md\nChecks: Fixture verified.\nOpen: None."
+                : "Result: Assigned fixture inspected.\nFiles: Assigned files.\nChecks: Fixture verified.\nOpen: None.";
+            await sink.PublishAsync(new TextDelta(report), cancellationToken);
+            await sink.PublishAsync(new ContextUsageReported(1000, 200000), cancellationToken);
+            return;
+        }
         var scenario = ReadScenario(request.Prompt);
         if (scenario is PreviewScenario.Permission or PreviewScenario.Question or PreviewScenario.Plan or PreviewScenario.EnterPlan)
         {
@@ -257,6 +281,31 @@ internal sealed class PreviewBackend(BackendKind kind) : IAgentBackend
         var outcome = decision.Allowed ? "The request was approved." : "The request was declined.";
         await sink.PublishAsync(new ToolCompleted(call.Id, outcome, false), token);
         await sink.PublishAsync(new TextDelta(outcome), token);
+    }
+
+    private async Task PreviewLeadAsync(TurnRequest request, SessionToolPolicy policy, IAgentSink sink, CancellationToken token)
+    {
+        var user = request.Prompt.Split("User request:\n").Last().Split("[Parley supplemental context]").First();
+        if (user.Contains("directly", StringComparison.OrdinalIgnoreCase) || user.Contains("yourself", StringComparison.OrdinalIgnoreCase) ||
+            request.Mode is PermissionMode.Plan or PermissionMode.DontAsk)
+        {
+            var reply = new TextDelta($"Handled directly by {kind} using {request.Mode} permissions.");
+            await sink.PublishAsync(reply, token);
+            return;
+        }
+        var plan = user.Contains("Improve composer layout", StringComparison.Ordinal)
+            ? """
+                {"tasks":[{"key":"layout","title":"Improve composer layout","brief":"Check composer layout in ComposerView.cs.","role":"Developer","readOnly":false,"files":["ComposerView.cs"],"dependsOn":[]},
+                {"key":"width","title":"Resolve minimum supported width","brief":"Ask the user which width should be supported.","role":"Designer","readOnly":true,"files":["layout.md"],"dependsOn":[]},
+                {"key":"tests","title":"Verify composer layout","brief":"Check the accepted layout.","role":"Tester","readOnly":true,"files":["ComposerView.cs"],"dependsOn":["layout","width"]}]}
+                """
+            : """
+                {"tasks":[{"key":"inspect","title":"Inspect the sample project","brief":"Read the sample README and report its state.","role":"Researcher","readOnly":true,"files":["README.md"],"dependsOn":[]}]}
+                """;
+        var call = new ToolCall(Guid.NewGuid().ToString("D"), DesktopSessionTools.SubmitLeadPlan, plan);
+        var accepted = await policy.DispatchAsync(call, (request.Mode, sink), token);
+        var message = new TextDelta(accepted.IsError ? "Could not submit the plan." : "I delegated the requested tasks to the task ledger.");
+        await sink.PublishAsync(message, token);
     }
 
     private static async Task PreviewDelegationAsync(SessionToolPolicy policy, (PermissionMode Mode, IAgentSink Sink) turn,

@@ -9,12 +9,18 @@ internal sealed class ChatHost(
 {
     /// <summary>Receives work the backend does between turns. Called on a background thread.</summary>
     internal IBackgroundActivityHost? Activity { get; init; }
+    internal bool DenyPlanExit { get; init; }
 
     public ValueTask PublishAsync(SessionEvent message) => publish(message);
 
     public async ValueTask<ApprovalDecision> RequestApprovalAsync(ApprovalRequest request, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
+        if (DenyPlanExit && request.Call.IsPlanReview)
+        {
+            return new ApprovalDecision(false);
+        }
+
         if (automaticallyApprove?.Invoke(request.Call) == true)
         {
             return new ApprovalDecision(true);

@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Parley.Desktop.Chat;
 using Parley.Desktop.Chat.Panels;
+using Parley.Desktop.Chat.Lead;
 using Parley.Desktop.Chat.Presentation;
 using Parley.Desktop.Infrastructure;
 using Parley.Desktop.Properties;
@@ -83,7 +84,7 @@ public sealed partial class MainWindow
 
         var related = _workspace.Find(active.Root)?.Sessions ?? [];
         var revision = $"{SessionTitle(active)}:{active.Session.Profile.Model}:{active.Session.WorktreeBranch}:" +
-            AgentRevision(active.Transcript) + DelegationDetailsState(active) +
+            AgentRevision(active.Transcript) + DelegationDetailsState(active) + LeadGraphRevision(active) +
             string.Join('|', related.Select(session => _chats.Find(session.Id)?.Transcript.Lines.Count));
         var signature = ((Guid?)active.Session.Id, revision);
         if (_graphState == signature)
@@ -99,7 +100,11 @@ public sealed partial class MainWindow
     {
         var snapshot = ReadDelegations(active);
         var related = _workspace.Find(active.Root)?.Sessions ?? [];
-        var nodes = AgentGraphBuilder.Build(active.Transcript.Lines, (SessionTitle(active), active.IsRunning)).ToList();
+        var lead = LeadState(active);
+        var leadRunning = lead is not null && (lead.Requests.Any(request => request.Planning) ||
+            lead.Tasks.Any(row => row.Status is LeadTaskStatus.Running || (row.Status == LeadTaskStatus.Review &&
+                _leadRuns.TryGetValue(active.Session.Id, out var current) && current.Run.IsExecuting(row.Id))));
+        var nodes = AgentGraphBuilder.Build(active.Transcript.Lines, (SessionTitle(active), active.IsRunning || leadRunning)).ToList();
         if (nodes.Count > 0)
         {
             nodes[0] = nodes[0] with
@@ -136,7 +141,64 @@ public sealed partial class MainWindow
                 });
             }
         }
+        if (lead is not null)
+        {
+            if (nodes.Count > 0 && !leadRunning && lead.Tasks.Any(row => row.Status != LeadTaskStatus.Accepted))
+            {
+                nodes[0] = nodes[0] with { Status = lead.Enabled ? ToolRunStatus.None : ToolRunStatus.Stopped,
+                    StatusKeyOverride = lead.Enabled ? "LeadAwaitingDecision" : "LeadPaused" };
+            }
+            var known = nodes.Select(node => node.SessionId).OfType<Guid>().ToHashSet();
+            for (var i = 0; i < lead.Tasks.Count; i++)
+            {
+                var row = lead.Tasks[i];
+                if (row.AgentId is { } agent && known.Add(agent))
+                {
+                    nodes.Add(LeadGraphNode((agent, row.Title, row.Role), related, row));
+                }
+                if (row.ReviewerId is { } reviewer && known.Add(reviewer))
+                {
+                    nodes.Add(LeadGraphNode((reviewer, "Review: " + row.Title, "Reviewer"), related, row));
+                }
+                for (var j = 0; j < row.RetiredAgents.Count; j++)
+                {
+                    var retired = row.RetiredAgents[j];
+                    if (known.Add(retired))
+                    {
+                        var node = LeadGraphNode((retired, "Retired: " + row.Title, row.Role), related, row);
+                        nodes.Add(node with { Status = ToolRunStatus.Stopped });
+                    }
+                }
+            }
+            if (nodes.Count > 0)
+            {
+                nodes[0] = nodes[0] with { Type = nodes.Count(node => node.ParentId == AgentGraphBuilder.MainId).ToString(System.Globalization.CultureInfo.InvariantCulture) };
+            }
+        }
         return nodes;
+    }
+
+    private string LeadGraphRevision(ProjectChat chat)
+    {
+        var lead = LeadState(chat);
+        return lead is null ? string.Empty : $"{lead.Enabled}:" + string.Join('|', lead.Tasks.Select(row =>
+            $"{row.Id}:{row.Status}:{row.AgentId}:{row.ReviewerId}:{row.Revisions}:{row.RetiredAgents.Count}"));
+    }
+
+    private AgentNode LeadGraphNode((Guid Id, string Title, string Role) worker, IReadOnlyList<SavedSession> sessions, LeadTaskEntry row)
+    {
+        var session = sessions.FirstOrDefault(item => item.Id == worker.Id);
+        var child = _chats.Find(worker.Id);
+        var running = child?.IsRunning == true;
+        var activity = child?.Transcript.Lines.Where(line => line.Tool is not null).TakeLast(8).ToArray() ?? [];
+        var status = running ? ToolRunStatus.Running : row.Status == LeadTaskStatus.Blocked ? ToolRunStatus.None : ToolRunStatus.Done;
+        return new AgentNode(worker.Id.ToString("D"), AgentGraphBuilder.MainId, worker.Title)
+        {
+            SessionId = worker.Id, Status = status, StatusKeyOverride = status == ToolRunStatus.None ? "LeadAwaitingDecision" : null, Type = worker.Role, Provider = session?.Profile.Kind ?? BackendKind.None,
+            Model = session?.Profile.Model, Prompt = row.Brief, Result = worker.Role == "Reviewer" ? row.Feedback : row.Result,
+            ToolCalls = child?.Transcript.Lines.Count(line => line.Tool is not null) ?? 0,
+            Activity = activity, LastTool = activity.LastOrDefault()?.Tool?.Name
+        };
     }
 
     private void AddGraphActions(AgentNode node, StackPanel panel)
@@ -148,6 +210,7 @@ public sealed partial class MainWindow
         }
         if (node.SessionId is { } sourceId && _chats.Find(sourceId) is { IsRunning: false } source &&
             source.Session.ParentChat is { } parent && !_delegationRuns.ContainsKey(parent) &&
+            _workspace.Find(source.Root)?.LeadRuns.ContainsKey(parent) != true &&
             _chats.Find(parent)?.IsRunning != true && source.Transcript.Context() is not null &&
             _workspace.Find(source.Root)?.Sessions.Any(session => session.Id == parent) == true)
         {

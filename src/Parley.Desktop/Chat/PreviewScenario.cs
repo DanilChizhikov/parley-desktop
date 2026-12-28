@@ -28,4 +28,6 @@ internal enum PreviewScenario : byte
     LeaseLost = 23,
     ReadOnly = 24,
     Images = 25,
+    Lead = 26,
+    LeadSetup = 27,
 }

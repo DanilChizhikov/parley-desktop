@@ -242,13 +242,14 @@ public sealed partial class MainWindow
     private void UpdateCardHeaderDensity()
     {
         var width = MainCard.Bounds.Width;
-        var edge = new Point(FilesTab.Bounds.Width, 0);
-        var right = FilesTab.TranslatePoint(edge, MainCard)?.X ?? 0;
+        var tab = LeadTab.IsVisible ? LeadTab : FilesTab;
+        var edge = new Point(tab.Bounds.Width, 0);
+        var right = tab.TranslatePoint(edge, MainCard)?.X ?? 0;
         var left = right + 12;
         ProjectHeader.Margin = new Thickness(left, 0, 8, 0);
         var hasSpace = width >= 610;
         McpQuickLabel.IsVisible = SkillsQuickLabel.IsVisible = PresetQuickLabel.IsVisible = hasSpace;
-        ProjectLocation.IsVisible = width >= 740;
+        ProjectLocation.IsVisible = width >= 740 && !ReferenceEquals(ProjectPane.SelectedItem, LeadTab);
         ProjectTitle.MaxWidth = Math.Clamp(width - left - ChatHeaderActions.DesiredSize.Width - 16, 0, 220);
     }
 
@@ -400,6 +401,10 @@ public sealed partial class MainWindow
     private void NotifyChatStatus(ProjectChat chat, ProjectStatus previous)
     {
         var shown = ReferenceEquals(chat, Chat) && IsActive;
+        if (chat.Status == ProjectStatus.Idle && chat.Session.ParentChat is { } parent && _leadRuns.ContainsKey(parent))
+        {
+            return;
+        }
         if (shown || previous == chat.Status)
         {
             return;

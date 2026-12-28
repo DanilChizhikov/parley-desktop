@@ -92,7 +92,7 @@ script: capture-readme.sh
 description: Builds the headless screenshot utility and renders the current Desktop UI in isolated preview scenarios. Uses the actual Avalonia controls and sample data; no running desktop window or provider sign-in is needed.
 
 Options:
-- `-s` capture only `showcase`, `agents`, `images` or `usages` (default: all four)
+- `-s` capture only `showcase`, `agents`, `lead`, `images` or `usages` (default: all five)
 - `-o` output directory (default: `docs/`, relative paths resolve from the repository root)
 - `-h` show usage
 
@@ -106,7 +106,7 @@ example:
 
 ```sh
 ./scripts/capture-readme.sh
-./scripts/capture-readme.sh -s usages -o artifacts/screenshots
+./scripts/capture-readme.sh -s lead -o artifacts/screenshots
 ```
 
 ___

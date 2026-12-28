@@ -128,6 +128,11 @@
   <data name="McpBadge" xml:space="preserve"><value>MCP {0}</value></data>
   <data name="AllowMcpMessage" xml:space="preserve"><value>Allow this chat to connect to these configured MCP servers? {0}</value></data>
   <data name="SkipMcp" xml:space="preserve"><value>Continue without MCP</value></data>
+  <data name="UnityDiagnostics" xml:space="preserve"><value>Unity diagnostics</value></data>
+  <data name="AllowUnityDiagnosticsMessage" xml:space="preserve"><value>Allow this chat to read status, memory metrics and recorded profiler frames from this exact Unity editor? {0} (PID {1}). Play and Stop each require separate approval and may run project scripts with side effects. This grant does not allow source or scene editing, arbitrary expressions or shell commands.</value></data>
+  <data name="SkipUnityDiagnostics" xml:space="preserve"><value>Continue without diagnostics</value></data>
+  <data name="UnityPlayApproval" xml:space="preserve"><value>Enter Play Mode in the authorized running Unity editor. Project scripts may have side effects.</value></data>
+  <data name="UnityStopApproval" xml:space="preserve"><value>Stop Play Mode in the authorized running Unity editor. Project callbacks may have side effects.</value></data>
   <data name="Skills" xml:space="preserve"><value>Skills</value></data>
   <data name="NoSkills" xml:space="preserve"><value>No skills configured.</value></data>
   <data name="SkillDiagnostic" xml:space="preserve"><value>Could not load skill from {0}.</value></data>
@@ -481,7 +486,8 @@
   <data name="BackgroundTasksRunning" xml:space="preserve"><value>{0} background tasks running</value></data>
   <data name="BackgroundTaskRunning" xml:space="preserve"><value>1 background task running</value></data>
   <data name="StopBackgroundTasks" xml:space="preserve"><value>Stop background tasks?</value></data>
-  <data name="StopBackgroundTasksMessage" xml:space="preserve"><value>Claude is still running background tasks in this chat. Continuing restarts Claude and stops them.</value></data>
+  <data name="StopBackgroundTasksMessage" xml:space="preserve"><value>This chat is still running background tasks. Continuing restarts the backend and stops them.</value></data>
+  <data name="BackgroundRestartConfirmationRequired" xml:space="preserve"><value>Unity diagnostics changed while background tasks were running. Send again to confirm stopping them, or wait until they finish.</value></data>
   <data name="QuitWithBackgroundTasksMessage" xml:space="preserve"><value>Claude is still running background tasks. Quitting stops them; the chat can be resumed later.</value></data>
   <data name="StopAndContinue" xml:space="preserve"><value>Stop and continue</value></data>
   <data name="QuitParley" xml:space="preserve"><value>Quit</value></data>
@@ -608,6 +614,9 @@
   <data name="ToolStatusDone" xml:space="preserve"><value>Done</value></data>
   <data name="ToolStatusFailed" xml:space="preserve"><value>Failed</value></data>
   <data name="ToolStatusStopped" xml:space="preserve"><value>Stopped before it finished</value></data>
+  <data name="lead_parent_pinned" xml:space="preserve"><value>Use a separate chat while the Lead Agent ledger owns this session.</value></data>
+  <data name="LeadPaused" xml:space="preserve"><value>Paused</value></data>
+  <data name="LeadAwaitingDecision" xml:space="preserve"><value>Awaiting decision</value></data>
   <data name="ToolStatusNone" xml:space="preserve"><value>Pending</value></data>
   <data name="AgentPrompt" xml:space="preserve"><value>Prompt</value></data>
   <data name="AgentResult" xml:space="preserve"><value>Result</value></data>
@@ -991,4 +1000,6 @@
   <data name="CodeUsageShortcutMac" xml:space="preserve"><value>Find Usages (⌘+Click or ⌥F7)</value></data>
   <data name="CodeUsageShortcutOther" xml:space="preserve"><value>Find Usages (Ctrl+Click or Alt+F7)</value></data>
   <data name="CodeUsageDeclaration" xml:space="preserve"><value>Go to Declaration</value></data>
+  <data name="PreviewLead" xml:space="preserve"><value>Lead Agent</value></data>
+  <data name="PreviewLeadSetup" xml:space="preserve"><value>Lead Agent setup</value></data>
 </root>

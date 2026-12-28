@@ -3,11 +3,17 @@ using Parley.Core;
 
 namespace Parley.Desktop.Infrastructure;
 
-internal sealed class DesktopProcessRunner : IProcessRunner
+internal sealed class DesktopProcessRunner : IProcessRunner, ISynchronousProcessLauncher
 {
     public ValueTask<IRunningProcess> StartAsync(ProcessRequest request, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        var prepared = Prepare(request);
+        return ValueTask.FromResult(prepared.Start(cancellationToken));
+    }
+
+    public IPreparedProcessStart Prepare(ProcessRequest request)
+    {
         var start = new ProcessStartInfo(request.FileName)
         {
             WorkingDirectory = request.WorkingDirectory,
@@ -34,8 +40,6 @@ internal sealed class DesktopProcessRunner : IProcessRunner
             }
         }
 
-        var process = Process.Start(start) ?? throw new InvalidOperationException("Could not start process.");
-        IRunningProcess running = new DesktopRunningProcess(process);
-        return ValueTask.FromResult(running);
+        return new DesktopPreparedProcess(start);
     }
 }

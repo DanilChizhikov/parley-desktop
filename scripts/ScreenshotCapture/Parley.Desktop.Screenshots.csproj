@@ -8,6 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia.Headless" Version="12.2.0" />
+    <PackageReference Include="Avalonia.Skia" Version="12.2.0" />
     <ProjectReference Include="../../src/Parley.Desktop/Parley.Desktop.csproj" />
   </ItemGroup>
 </Project>

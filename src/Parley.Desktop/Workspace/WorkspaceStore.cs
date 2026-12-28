@@ -49,11 +49,19 @@ internal sealed class WorkspaceStore(string directory, ISessionFileLocks locks)
 
     private static WorkspaceState NewWorkspace() => new() { Preferences = new WorkspacePreferences { Theme = DesktopTheme.Dark } };
 
-    internal async Task<WorkspaceState> UpdateAsync(Func<WorkspaceState, WorkspaceState> update, CancellationToken token)
+    internal Task<WorkspaceState> UpdateAsync(Func<WorkspaceState, WorkspaceState> update, CancellationToken token) =>
+        UpdateCheckedAsync(update, null, token);
+
+    internal async Task<WorkspaceState> UpdateCheckedAsync(Func<WorkspaceState, WorkspaceState> update,
+        Func<CancellationToken, ValueTask>? verify, CancellationToken token)
     {
         Directory.CreateDirectory(directory);
         using var gate = await AcquireAsync(token);
         var current = await ReadStateAsync(token);
+        if (verify is not null)
+        {
+            await verify(token);
+        }
         var changed = update(current);
         var temporary = _path + "." + Guid.NewGuid().ToString("N");
         try

@@ -51,6 +51,25 @@ public sealed class ProjectChatCacheTests
             Assert.AreSame(chats[2], evicted.Single());
             Assert.AreSame(chats[0], cache.Find(selected));
             Assert.AreSame(chats[1], cache.Find(other));
+            chats[0].LeadPinned = true;
+            cache.TakeEvictions((Guid?)null);
+            Assert.AreSame(chats[0], cache.Find(selected));
+            var parentPersistence = new ChatPersistence(chats[0].Root, locks);
+            await using var competing = await parentPersistence.AcquireAsync(chats[0].Session, deadline.Token);
+            Assert.IsFalse(competing.IsWritable);
+            var generation = chats[0].LeadGeneration;
+            var store = new WorkspaceStore(Path.Combine(temp.Path, "profile"), locks);
+            await store.UpdateAsync(state => state, deadline.Token);
+            await using var takeover = await parentPersistence.TakeoverAsync(competing.ActiveLease!, deadline.Token);
+            Assert.IsTrue(takeover.IsWritable);
+            Assert.AreNotEqual(generation, takeover.ActiveLease!.Generation);
+            var written = false;
+            await Assert.ThrowsExactlyAsync<SessionOwnershipException>(() => store.UpdateCheckedAsync(state =>
+            {
+                written = true;
+                return state;
+            }, chats[0].EnsureWritableAsync, deadline.Token));
+            Assert.IsFalse(written);
         }
         finally
         {

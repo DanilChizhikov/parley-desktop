@@ -24,6 +24,59 @@ internal sealed class ChatPersistence(string root, ISessionFileLocks locks, GitW
         (SkillCatalog Skills, WorktreeStart Worktree) request, CancellationToken token) =>
         CreateCoreAsync(profile, ((request.Skills, true, true), request.Worktree), token);
 
+    internal async Task<SavedSession> CreateLeadWorkerAsync(BackendProfile profile,
+        (SkillCatalog Skills, SessionWorktree? SharedWorktree) options, CancellationToken token)
+    {
+        if (options.SharedWorktree is not { } shared)
+        {
+            var isolation = (options.Skills, UseWorktree: false, ScopedLease: true);
+            var created = await CreateAsync(profile, token, isolation);
+            return created with { LeadWorker = true };
+        }
+
+        ProjectStoragePaths.Validate(root, null);
+        if (worktrees is null || !await worktrees.VerifyAsync(root, shared, token))
+        {
+            throw new AgentBackendException("worktree_unavailable", "The lead worktree could not be verified.");
+        }
+
+        var backend = BackendFactory.Id(profile.Kind);
+        var snapshot = CreateSnapshot(profile.Kind, (false, options.Skills));
+        var request = new SessionCreateRequest(shared.Cwd, backend, snapshot) { UseSessionScopedLease = true };
+        var metadata = new SessionMetadata(Guid.NewGuid(), DateTimeOffset.UtcNow, request);
+        await _files.ImportAsync(metadata, [], token);
+        return new SavedSession(metadata.Id, profile, metadata.CreatedAt)
+        {
+            ScopedLease = true, LeadWorker = true, LeadWorktreeOwner = shared.Id,
+            LeadWorktreeBranch = shared.Branch ?? GitWorktrees.Branch(shared.Id)
+        };
+    }
+
+    internal Task<bool> VerifyLeadWorktreeAsync(SessionMetadata metadata, SavedSession saved, CancellationToken token)
+    {
+        if (!saved.LeadWorker || saved.LeadWorktreeOwner is not { } owner || saved.LeadWorktreeBranch is not { } branch ||
+            worktrees is null)
+        {
+            return Task.FromResult(false);
+        }
+
+        var shared = new SessionWorktree(owner, metadata.WorkingDirectory, branch);
+        return worktrees.VerifyAsync(root, shared, token);
+    }
+
+    internal async Task<IDisposable> LockLeadAsync(SessionWorktree? worktree, CancellationToken token)
+    {
+        if (worktree is not { } shared)
+        {
+            return await LockProjectTurnAsync(token);
+        }
+        if (worktrees is null || !await worktrees.VerifyAsync(root, shared, token))
+        {
+            throw new AgentBackendException("worktree_unavailable", "The lead worktree could not be verified.");
+        }
+        return worktrees.Lock(root, shared.Id);
+    }
+
     private async Task<SavedSession> CreateCoreAsync(BackendProfile profile,
         ((SkillCatalog? Skills, bool UseWorktree, bool ScopedLease) Options, WorktreeStart? Worktree) request,
         CancellationToken token)
@@ -129,7 +182,7 @@ internal sealed class ChatPersistence(string root, ISessionFileLocks locks, GitW
         ProjectStoragePaths.Validate(root, saved.ActiveRuntime);
         var metadata = await _files.OpenAsync(saved.ActiveRuntime, token);
         var backend = BackendFactory.Id(saved.Profile.Kind);
-        if (metadata.Backend != backend || !MatchesProject(metadata, saved.Id) ||
+        if (metadata.Backend != backend || !MatchesProject(metadata, saved) ||
             metadata.Configuration.UseSessionScopedLease != saved.ScopedLease)
         {
             throw new InvalidDataException("The saved session does not belong to this Desktop project.");
@@ -243,7 +296,7 @@ internal sealed class ChatPersistence(string root, ISessionFileLocks locks, GitW
                 ProjectStoragePaths.Validate(root, id);
                 var access = await project.AcquireAsync(id, token);
                 accesses.Add(access);
-                if (!MatchesProject(access.Metadata, saved.Id))
+                if (!MatchesProject(access.Metadata, saved))
                 {
                     throw new InvalidDataException("The saved history does not belong to this project.");
                 }
@@ -345,15 +398,24 @@ internal sealed class ChatPersistence(string root, ISessionFileLocks locks, GitW
         }
     }
 
-    private bool MatchesProject(SessionMetadata metadata, Guid logicalId)
+    private bool MatchesProject(SessionMetadata metadata, SavedSession saved)
     {
         if (!HasWorktree(metadata))
         {
+            if (saved.LeadWorker && saved.LeadWorktreeOwner is { } owner && saved.LeadWorktreeBranch is not null)
+            {
+                var shared = GitWorktrees.WorktreeFolder(root, owner);
+                return IsWithinWorktree(metadata.WorkingDirectory, shared);
+            }
             return WorkspacePaths.Equal(metadata.WorkingDirectory, root);
         }
 
-        var folder = GitWorktrees.WorktreeFolder(root, logicalId);
-        var cwd = metadata.WorkingDirectory;
+        var folder = GitWorktrees.WorktreeFolder(root, saved.Id);
+        return IsWithinWorktree(metadata.WorkingDirectory, folder);
+    }
+
+    private static bool IsWithinWorktree(string cwd, string folder)
+    {
         var relative = Path.GetRelativePath(folder, cwd);
         return WorkspacePaths.Equal(cwd, WorkspacePaths.Normalize(cwd)) &&
             !Path.IsPathRooted(relative) && relative != ".." && !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal);

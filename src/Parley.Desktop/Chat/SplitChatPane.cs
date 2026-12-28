@@ -79,6 +79,9 @@ internal sealed class SplitChatPane : Grid
         Route(_pane.ReviewWorktreeButton, "ReviewWorktree");
         Route(_pane.RemoveWorktreeButton, "RemoveWorktree");
         Route(_pane.RemovePreparedContext, "RemovePreparedContext");
+        _pane.LeadControlAvailable = false;
+        _pane.LeadAgentButton.IsVisible = false;
+        _pane.LeadAgentItem.IsVisible = false;
         Route(_pane.DelegationBarButton, "DetailsAgents");
         var focus = LineIcon.CompactButton(IconGeometry.External, UiText.Get("FocusPane"));
         focus.Click += (_, _) => FocusRequested?.Invoke();

@@ -10,7 +10,8 @@ internal sealed record ChatSubmission(string Prompt, BackendProfile Profile, Per
     internal string? ProjectInstructions { get; init; }
     internal string? DelegatedContext { get; init; }
     internal string? PresentationPrompt { get; init; }
+    internal Guid? LeadRequestId { get; init; }
+    internal bool AllowBackgroundRestart { get; init; }
 
-    /// <summary>Receives a turn Claude started on its own (after background work) instead of sending a prompt.</summary>
     internal bool Continuation { get; init; }
 }

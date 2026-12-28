@@ -27,9 +27,9 @@ public static class ScreenshotCapture
 
     public static async Task<int> Main(string[] args)
     {
-        if (args.Length != 3 || args[0] is not ("showcase" or "agents" or "images" or "usages"))
+        if (args.Length != 3 || args[0] is not ("showcase" or "agents" or "lead" or "images" or "usages"))
         {
-            Console.Error.WriteLine("Expected: <showcase|agents|images|usages> <temporary-parent> <output-png>");
+            Console.Error.WriteLine("Expected: <showcase|agents|lead|images|usages> <temporary-parent> <output-png>");
             return 2;
         }
 
@@ -62,10 +62,10 @@ public static class ScreenshotCapture
         var window = new MainWindow(directory.FullName, preview: true)
         {
             Width = 1350,
-            Height = scene == "images" ? 950 : 850,
-            StartScenario = scene switch { "agents" => PreviewScenario.Subagents, "images" => PreviewScenario.Images, _ => PreviewScenario.Showcase },
+            Height = scene is "images" or "lead" ? 950 : 850,
+            StartScenario = scene switch { "agents" => PreviewScenario.Subagents, "lead" => PreviewScenario.Lead, "images" => PreviewScenario.Images, _ => PreviewScenario.Showcase },
             StartDetails = scene == "showcase" ? ChatDetailsSection.Todos : ChatDetailsSection.None,
-            StartScreen = scene == "agents" ? "agents" : null,
+            StartScreen = scene is "agents" or "lead" ? scene : null,
             StartTheme = scene == "agents" ? DesktopTheme.Light : DesktopTheme.Dark,
             StartFile = scene == "usages" ? "usages" : null,
         };
@@ -114,6 +114,7 @@ public static class ScreenshotCapture
         return scene switch
         {
             "agents" => visuals.OfType<Border>().Count(item => item.IsEffectivelyVisible && item.Classes.Contains("agent-node")) >= 3,
+            "lead" => HasLeadLedger(window),
             "images" => visuals.OfType<ImageGalleryBlock>().Any(gallery => gallery.IsEffectivelyVisible &&
                 gallery.GetVisualDescendants().OfType<Button>().Count(item => item.Classes.Contains("chat-image-card")) >= 2) &&
                 visuals.OfType<Button>().Count(item => item.IsEffectivelyVisible && item.Classes.Contains("chat-image-card")) >= 3,
@@ -121,6 +122,21 @@ public static class ScreenshotCapture
             _ => visuals.OfType<Border>().Any(item => item.IsEffectivelyVisible && item.Classes.Contains("diff")) &&
                 window.FindControl<ChatPaneView>("ActiveChatPane")?.UsageLimits.IsEffectivelyVisible == true,
         };
+    }
+
+    private static bool HasLeadLedger(MainWindow window)
+    {
+        var rows = window.GetVisualDescendants().OfType<Button>()
+            .Where(item => item.IsEffectivelyVisible && item.Classes.Contains("lead-row")).ToArray();
+        if (rows.Length != 3)
+        {
+            return false;
+        }
+
+        var statuses = rows.SelectMany(row => row.GetVisualDescendants().OfType<Border>())
+            .Where(item => item.IsEffectivelyVisible && item.Classes.Contains("lead-tag"))
+            .Select(item => (item.Child as TextBlock)?.Text).ToArray();
+        return statuses.Contains("Accepted") && statuses.Contains("Blocked") && statuses.Contains("Queued");
     }
 
     private static Button? FindUsageLens(MainWindow window)
