@@ -1,0 +1,3 @@
+# Lead prompt fixtures compare exact LF-normalized embedded text.
+tests/Parley.Desktop.Tests/LeadPromptTests.cs text eol=lf
+src/Parley.Desktop/Chat/Lead/Prompts/*.md text eol=lf
