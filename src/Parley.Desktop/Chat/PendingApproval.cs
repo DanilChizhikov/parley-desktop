@@ -1,4 +1,5 @@
 using Parley.Core;
+using Parley.Desktop.Workspace;
 
 namespace Parley.Desktop.Chat;
 
@@ -7,6 +8,8 @@ internal sealed class PendingApproval(ApprovalRequest request)
     private readonly TaskCompletionSource<ApprovalDecision> _decision =
         new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+    internal Guid TurnId => request.TurnId;
+    internal SavedSession? SelectionAtAdmission { get; set; }
     internal ToolCall Call => request.Call;
     internal ApprovalDecision? Decision => _decision.Task.IsCompletedSuccessfully ? _decision.Task.Result : null;
 

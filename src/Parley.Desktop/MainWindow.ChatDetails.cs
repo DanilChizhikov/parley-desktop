@@ -214,7 +214,7 @@ public sealed partial class MainWindow
         var state = section switch
         {
             ChatDetailsSection.Todos => transcript.TodoRevision.ToString(CultureInfo.InvariantCulture),
-            ChatDetailsSection.Plan => $"{ComposerMode}:{chat.CanSend}:{transcript.LatestPlan}",
+            ChatDetailsSection.Plan => $"{ComposerMode}:{chat.CanSend}:{transcript.LatestPlanIsModeResponse}:{transcript.LatestPlan}",
             ChatDetailsSection.Tasks => $"{chat.Status}:{chat.QueuedCount}:{transcript.Progress}:{AgentRevision(transcript)}:{BackgroundRevision(chat)}",
             ChatDetailsSection.Agents => DelegationDetailsState(chat) + ":" + AgentRevision(transcript),
             ChatDetailsSection.Changes => $"{_worktreeChanges?.Review?.Tree}:{_changesCancellation is not null}:{chat.Session.AutoMerge}",
@@ -318,6 +318,8 @@ public sealed partial class MainWindow
         var plan = chat.Transcript.LatestPlan;
         if (!string.IsNullOrWhiteSpace(plan))
         {
+            if (chat.Transcript.LatestPlanIsModeResponse)
+                controls.Add(DetailLabel(UiText.Get("PlanModeResponse"), "muted"));
             var context = TranscriptContextFor(chat);
             controls.Add(ChatMarkdown.Render(plan, context.OpenFile));
             return;

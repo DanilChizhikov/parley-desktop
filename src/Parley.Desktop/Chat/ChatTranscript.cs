@@ -15,6 +15,8 @@ internal sealed class ChatTranscript
     private readonly List<(Guid Turn, string Prompt, string Response)> _completed = [];
     private Guid _currentTurn;
     private Guid _todoTurn;
+    private Guid? _explicitPlanTurn;
+    private (Guid Turn, string Text)? _pendingModeResponse;
     private string? _prompt;
     private readonly System.Text.StringBuilder _reply = new();
     private readonly System.Text.StringBuilder _turnReasoning = new();
@@ -44,6 +46,7 @@ internal sealed class ChatTranscript
     internal string? LastErrorCode { get; private set; }
     internal int ErrorRevision { get; private set; }
     internal string? LatestPlan { get; private set; }
+    internal bool LatestPlanIsModeResponse { get; private set; }
     internal IReadOnlyList<ChatTodo> Todos { get; private set; } = [];
     internal int TodoRevision { get; private set; }
     internal bool HasIncompleteTurn { get; private set; }
@@ -128,6 +131,16 @@ internal sealed class ChatTranscript
                 else if (record.Code == "desktop_plan")
                 {
                     LatestPlan = record.Text;
+                    if (record.Status is "explicit" or "mode_response")
+                    {
+                        _explicitPlanTurn = record.TurnId;
+                        LatestPlanIsModeResponse = record.Status == "mode_response";
+                    }
+                    else if (record.Status is "checklist")
+                    {
+                        _explicitPlanTurn = null;
+                        LatestPlanIsModeResponse = false;
+                    }
                 }
                 else if (record.Code == "desktop_todos" && record.Text is { } todos)
                 {
@@ -179,11 +192,20 @@ internal sealed class ChatTranscript
             case "tool_started":
                 StartTool(record.TurnId, (record.CallId, record.Tool, record.ArgumentsJson, null));
                 break;
+            case "tool_input" when record.UpdatedArgumentsJson is { } snapshot:
+                ReplaceToolInput(record.TurnId, record.CallId, snapshot);
+                break;
             case "tool_input":
-                UpdateTool(record.TurnId, (record.CallId, record.ArgumentsJson, false, null, null));
+                UpdateTool(record.TurnId, (record.CallId, record.ArgumentsJson, false, null, null, null));
                 break;
             case "tool_completed":
-                UpdateTool(record.TurnId, (record.CallId, record.Result, true, null, prepared), record.IsError == true);
+                UpdateTool(record.TurnId, (record.CallId, record.Result, true, null, prepared, record.Text), record.IsError == true);
+                break;
+            case "openai_round" when record.Code == "plan_mode_response" && record.Text is { } response:
+                StageModeResponse(record.TurnId, response);
+                break;
+            case "approval_requested" when record.Tool == "ExitPlanMode":
+                ReadApprovalPlan(record.TurnId, record.ArgumentsJson);
                 break;
             case "approval_settled" when Enum.TryParse<ApprovalOutcome>(record.Status, true, out var outcome):
                 RecordApproval(record.TurnId, record.CallId, outcome);
@@ -214,6 +236,7 @@ internal sealed class ChatTranscript
         _response = null;
         _thinking = null;
         _usage.ResetProvider();
+        ForgetClaudeTaskIdentity();
     }
 
     internal IReadOnlyList<SessionRecord> Presentation(Guid turn, bool includeImages = true)
@@ -226,7 +249,8 @@ internal sealed class ChatTranscript
 
         if (LatestPlan is { Length: > 0 } plan)
         {
-            result.Add(new SessionRecord("notice", turn) { Code = "desktop_plan", Text = plan });
+            result.Add(new SessionRecord("notice", turn) { Code = "desktop_plan", Text = plan,
+                Status = LatestPlanIsModeResponse ? "mode_response" : _explicitPlanTurn is null ? "checklist" : "explicit" });
         }
 
         if (_todoTurn == turn)
@@ -372,6 +396,7 @@ internal sealed class ChatTranscript
         _prompt = prompt;
         _reply.Clear();
         _turnReasoning.Clear();
+        _pendingModeResponse = null;
         Progress = null;
         LastErrorCode = null;
         HasIncompleteTurn = true;
@@ -522,10 +547,13 @@ internal sealed class ChatTranscript
                 StartTool(message.TurnId, (tool.Call.Id, tool.Call.Name, tool.Call.ArgumentsJson, DateTimeOffset.UtcNow));
                 break;
             case BackendEventReceived { Event: ToolInputDelta tool }:
-                UpdateTool(message.TurnId, (tool.CallId, tool.PartialJson, false, null, null));
+                UpdateTool(message.TurnId, (tool.CallId, tool.PartialJson, false, null, null, null));
+                break;
+            case BackendEventReceived { Event: ToolInputSnapshot tool }:
+                ReplaceToolInput(message.TurnId, tool.CallId, tool.ArgumentsJson);
                 break;
             case BackendEventReceived { Event: ToolCompleted tool }:
-                UpdateTool(message.TurnId, (tool.CallId, tool.Result, true, DateTimeOffset.UtcNow, prepared), tool.IsError);
+                UpdateTool(message.TurnId, (tool.CallId, tool.Result, true, DateTimeOffset.UtcNow, prepared, tool.StructuredResultJson), tool.IsError);
                 break;
             case BackendEventReceived { Event: UsageReported usage }:
                 _usage.Add(message.TurnId, usage);
@@ -536,10 +564,13 @@ internal sealed class ChatTranscript
             case BackendEventReceived { Event: PlanLimitsReported limits }:
                 _usage.Limits = limits;
                 break;
-            case BackendEventReceived { Event: Parley.Core.Codex.CodexPlanUpdated plan }:
+            case BackendEventReceived { Event: PlanModeResponseReported response }:
+                StageModeResponse(message.TurnId, response.Text);
+                break;
+            case BackendEventReceived { Event: Parley.Core.Codex.CodexPlanUpdated plan } when message.TurnId == _currentTurn:
                 var steps = plan.Steps.Where(step => !string.IsNullOrWhiteSpace(step.Text))
                     .Select(step => new ChatTodo(step.Text, ChatTodo.ReadStatus(step.Status))).ToArray();
-                SetTodos(steps, plan.Explanation);
+                SetTodos(steps, plan.Explanation, preserveExplicit: _explicitPlanTurn == message.TurnId);
                 break;
             case BackendEventReceived { Event: BackendNotice { Code: TurnStarted.ContinuationNotice } }:
                 break;
@@ -557,6 +588,9 @@ internal sealed class ChatTranscript
                 break;
             case BackendEventReceived { Event: TurnProgress progress }:
                 Progress = progress;
+                break;
+            case ApprovalRequested approval when approval.Call.IsPlanReview || approval.Call.Name == "ExitPlanMode":
+                ReadApprovalPlan(approval.TurnId, approval.Call.ArgumentsJson);
                 break;
             case ApprovalSettled approval:
                 RecordApproval(approval.TurnId, approval.CallId, approval.Outcome);
@@ -767,9 +801,11 @@ internal sealed class ChatTranscript
     {
         try
         {
-            if (JsonSerializer.Deserialize<ChatTodo[]>(payload) is { } todos)
+            if (JsonSerializer.Deserialize<ChatTodo[]>(payload) is { } todos && todos.All(todo => todo is not null))
             {
                 Todos = todos;
+                if (todos.Length == 0 && _explicitPlanTurn is null)
+                    LatestPlan = null;
                 TodoRevision++;
             }
         }
@@ -882,13 +918,31 @@ internal sealed class ChatTranscript
         _usage.SetTool(key, activity);
         _response = null;
         _thinking = null;
-        if (IsPlanTool(tool.Name))
+        if (turn == _currentTurn && IsPlanTool(tool.Name))
         {
             ReadPlan(tool.Arguments);
         }
     }
 
-    private void UpdateTool(Guid turn, (string? Id, string? Text, bool Finished, DateTimeOffset? FinishedAt, ToolImagePresentation? Images) update, bool failed = false)
+    private void ReplaceToolInput(Guid turn, string? id, string arguments)
+    {
+        if (id is null || !_tools.TryGetValue((turn, id), out var line) || line.Tool is not { Status: ToolRunStatus.Running } call)
+            return;
+        call.Arguments.Clear().Append(arguments);
+        line.Content.Clear().Append(arguments);
+        call.Revision++;
+        _updatedRows.Add(_toolRows[line]);
+        for (var owner = line; _nested.TryGetValue(owner, out var parent);)
+        {
+            if (parent.Tool is { } parentCall)
+                parentCall.Revision++;
+            owner = parent;
+        }
+        if (turn == _currentTurn && IsPlanTool(call.Name))
+            ReadPlan(arguments);
+    }
+
+    private void UpdateTool(Guid turn, (string? Id, string? Text, bool Finished, DateTimeOffset? FinishedAt, ToolImagePresentation? Images, string? Structured) update, bool failed = false)
     {
         if (update.Id is not { } id || !_tools.TryGetValue((turn, id), out var line))
         {
@@ -896,6 +950,7 @@ internal sealed class ChatTranscript
         }
 
         var text = update.Images is { } prepared ? prepared.Text : update.Text;
+        var firstCompletion = update.Finished && line.Tool?.Status == ToolRunStatus.Running;
         if (line.Tool is { } call)
         {
             call.Revision++;
@@ -913,6 +968,10 @@ internal sealed class ChatTranscript
 
             if (update.Finished)
             {
+                if (turn == _currentTurn && firstCompletion && !failed &&
+                    call.ParentId is null && update.Structured is { } structured &&
+                    ClaudeTaskProjection.Apply(Todos, call.Name, (call.Arguments.ToString(), structured)) is { } tasks)
+                    SetTodos(tasks, null, preserveExplicit: true);
                 call.Result = text ?? string.Empty;
                 call.Status = failed ? ToolRunStatus.Failed : ToolRunStatus.Done;
             }
@@ -930,9 +989,9 @@ internal sealed class ChatTranscript
         {
             line.FinishedAt = update.FinishedAt;
             line.Failed = failed;
-            if (!failed && IsPlanTool(line.Heading))
+            if (turn == _currentTurn && firstCompletion && !failed && IsPlanTool(line.Heading))
             {
-                var arguments = line.Content.ToString();
+                var arguments = line.Tool?.Arguments.ToString();
                 ReadPlan(arguments);
             }
 
@@ -976,9 +1035,11 @@ internal sealed class ChatTranscript
 
             owner = parent;
         }
-        if (update.Finished && !failed && line.Heading is "Plan" && LatestPlan is null && !string.IsNullOrWhiteSpace(update.Text))
+        if (turn == _currentTurn && firstCompletion && !failed && line.Heading is "Plan" && !string.IsNullOrWhiteSpace(update.Text))
         {
             LatestPlan = update.Text;
+            LatestPlanIsModeResponse = false;
+            _explicitPlanTurn = turn;
         }
     }
 
@@ -1112,12 +1173,24 @@ internal sealed class ChatTranscript
 
     private static bool IsPlanTool(string? name) => name is "TodoWrite" or "update_plan" or "update_chat_plan" or "ExitPlanMode";
 
+    private void ReadApprovalPlan(Guid turn, string? json)
+    {
+        if (turn == _currentTurn && ToolPlan.Parse(json)?.Markdown is { } markdown && !string.IsNullOrWhiteSpace(markdown))
+        {
+            LatestPlan = markdown;
+            LatestPlanIsModeResponse = false;
+            _explicitPlanTurn = _currentTurn;
+        }
+    }
+
     private void ReadPlan(string? json)
     {
         var plan = ToolPlan.Parse(json);
-        if (plan?.Markdown is { } markdown)
+        if (plan?.Markdown is { } markdown && !string.IsNullOrWhiteSpace(markdown))
         {
             LatestPlan = markdown;
+            LatestPlanIsModeResponse = false;
+            _explicitPlanTurn = _currentTurn;
         }
         else if (plan?.Items is { } items)
         {
@@ -1129,11 +1202,11 @@ internal sealed class ChatTranscript
                 steps[index] = new ChatTodo(item.Text, status, item.ActiveForm);
             }
 
-            SetTodos(steps, plan.Explanation);
+            SetTodos(steps, plan.Explanation, preserveExplicit: true);
         }
     }
 
-    private void SetTodos(IReadOnlyList<ChatTodo> steps, string? explanation)
+    private void SetTodos(IReadOnlyList<ChatTodo> steps, string? explanation, bool preserveExplicit = false)
     {
         if (!Todos.SequenceEqual(steps))
         {
@@ -1142,19 +1215,52 @@ internal sealed class ChatTranscript
             TodoRevision++;
         }
 
+        if (preserveExplicit && _explicitPlanTurn is not null)
+            return;
+        _explicitPlanTurn = null;
+        LatestPlanIsModeResponse = false;
         var checklist = string.Join("\n", steps.Select(step =>
             (step.Status == ChatTodoStatus.Completed ? "- [x] " : "- [ ] ") + step.Text));
         LatestPlan = string.IsNullOrWhiteSpace(explanation) ? checklist : explanation + "\n\n" + checklist;
     }
 
+    private void ForgetClaudeTaskIdentity()
+    {
+        if (!Todos.Any(todo => todo.ClaudeTaskId is not null))
+            return;
+        Todos = [];
+        if (_explicitPlanTurn is null)
+            LatestPlan = null;
+        TodoRevision++;
+    }
+
     private void NoteBackendSession(Guid turn, string? id)
     {
+        if (BackendSessionId is { } previous && !string.IsNullOrWhiteSpace(id) && previous != id)
+            ForgetClaudeTaskIdentity();
         _backendTurn = turn;
         _backendCandidate = id;
     }
 
+    private void StageModeResponse(Guid turn, string text)
+    {
+        if (turn == _currentTurn && !string.IsNullOrWhiteSpace(text))
+            _pendingModeResponse = (turn, text);
+    }
+
     private void Finish(Guid turn, bool succeeded)
     {
+        if (_pendingModeResponse is { } pending && pending.Turn == turn)
+        {
+            _pendingModeResponse = null;
+            if (succeeded && turn == _currentTurn && _explicitPlanTurn != turn)
+            {
+                LatestPlan = pending.Text;
+                LatestPlanIsModeResponse = true;
+                _explicitPlanTurn = turn;
+            }
+        }
+
         if (succeeded && turn == _backendTurn && !string.IsNullOrWhiteSpace(_backendCandidate))
         {
             BackendSessionId = _backendCandidate;

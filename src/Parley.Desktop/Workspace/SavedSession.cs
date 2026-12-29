@@ -12,6 +12,7 @@ internal sealed record SavedSession(Guid Id, BackendProfile Profile, DateTimeOff
     public string? Draft { get; init; }
     public BackendProfile? NextProfile { get; init; }
     public PermissionMode? NextMode { get; init; }
+    public Guid SelectionRevision { get; init; }
     public Guid? RuntimeId { get; init; }
     public IReadOnlyList<Guid> PreviousRuntimes { get; init; } = [];
     public string? PendingContext { get; init; }

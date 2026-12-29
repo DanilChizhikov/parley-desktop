@@ -301,6 +301,7 @@
   <data name="JumpToLatest" xml:space="preserve"><value>Jump to latest message</value></data>
   <data name="NoTodos" xml:space="preserve"><value>No todos yet. The agent creates them for multi-step work.</value></data>
   <data name="NoPlan" xml:space="preserve"><value>No plan yet. In plan mode the agent explores the project and proposes a plan before changing anything.</value></data>
+  <data name="PlanModeResponse" xml:space="preserve"><value>Plan-mode response · not a tool approval</value></data>
   <data name="SwitchToPlan" xml:space="preserve"><value>Switch to Plan mode</value></data>
   <data name="TodoNone" xml:space="preserve"><value>Status unavailable</value></data>
   <data name="TodoPending" xml:space="preserve"><value>Pending</value></data>

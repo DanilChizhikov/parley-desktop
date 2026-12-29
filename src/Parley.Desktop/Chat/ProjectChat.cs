@@ -55,7 +55,7 @@ internal sealed partial class ProjectChat : IAsyncDisposable
     private string? _displayPrompt;
     private IReadOnlyList<AttachmentPreview> _displayAttachments = [];
     private bool _disposing;
-    private PermissionMode? _approvedMode;
+    private ApprovedModeChange? _approvedMode;
     private PlanFollowUp _review = new();
     private bool _interruptionShown;
     private bool _delegatedExecution;
@@ -107,7 +107,7 @@ internal sealed partial class ProjectChat : IAsyncDisposable
     internal int QueuedCount => Outbox.Queued;
     internal Func<SavedSession, CancellationToken, Task>? Persist { get; set; }
     internal Func<IReadOnlySet<Guid>, CancellationToken, Task<IReadOnlyList<QueuedAutoSkill>>>? PersistAutoSkillConsumption { get; set; }
-    internal Func<PermissionMode, Task>? PersistApprovedMode { get; set; }
+    internal Func<ApprovedModeChange, Task<SavedSession>>? PersistApprovedMode { get; set; }
     internal Action<ChatSubmission>? RestoreDraft { get; set; }
     internal Func<string?>? ReadProjectInstructions { get; set; }
     internal Func<IReadOnlyList<ToolAllowRule>>? ReadAllowRules { get; set; }
@@ -283,7 +283,7 @@ internal sealed partial class ProjectChat : IAsyncDisposable
     {
         if (CanSend)
         {
-            Session = Session with { NextProfile = profile, NextMode = mode };
+            Session = Session with { NextProfile = profile, NextMode = mode, SelectionRevision = Guid.NewGuid() };
             Changed?.Invoke(this);
         }
     }
@@ -412,7 +412,7 @@ internal sealed partial class ProjectChat : IAsyncDisposable
         await Access.EnsureWritableAsync(token);
         var configuration = (Configuration, _allowMcp == true);
         await ApplySelectionAsync(submission, configuration, token);
-        var saved = Session with { NextProfile = profile, NextMode = Session.Mode };
+        var saved = Session with { NextProfile = profile, NextMode = Session.Mode, SelectionRevision = Guid.NewGuid() };
         if (Persist is { } persist)
         {
             await persist(saved, token);
@@ -1037,9 +1037,13 @@ internal sealed partial class ProjectChat : IAsyncDisposable
             await autoMerge.CompleteAsync(Root, work, token);
         }
 
-        if (status == TurnStatus.Completed && _approvedMode is { } mode && PersistApprovedMode is { } persist)
+        if (status == TurnStatus.Completed && _approvedMode is { } selected && !_disposing && CanSend)
         {
-            await persist(mode);
+            _approvedMode = null;
+            // Native Claude changes are confirmed by PermissionModeApplied, not by turn completion.
+            // Codex and the verified Claude restart select the next turn's mode after plan completion.
+            if (!selected.IsPlanReview || _review.Next(Session.Profile.Kind, Session.Mode) is { } followUp && followUp.Mode == selected.Mode)
+                await CommitApprovedModeAsync(selected);
         }
 
         return status;
@@ -1107,7 +1111,7 @@ internal sealed partial class ProjectChat : IAsyncDisposable
             var next = await _persistence.CreateRuntimeAsync(Session, target, token);
             next = next with
             {
-                Mode = mode, NextProfile = Session.NextProfile, NextMode = Session.NextMode,
+                Mode = mode, NextProfile = Session.NextProfile, NextMode = Session.NextMode, SelectionRevision = Session.SelectionRevision,
                 ToolsChanged = toolChange, AppliedDisabledServers = servers, AppliedMcpRevision = mcpRevision, LeadToolCatalog = leadCatalog,
                 AppliedUnityDiagnostics = diagnosticCatalog
             };
@@ -1483,6 +1487,11 @@ internal sealed partial class ProjectChat : IAsyncDisposable
 
     private async ValueTask PublishAsync(SessionEvent message)
     {
+        if (message is BackendEventReceived { Event: PermissionModeApplied applied } mode)
+        {
+            await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => ApplyProviderModeAsync(mode.TurnId, applied.Mode));
+        }
+
         if (message is BackendEventReceived { Event: ToolStarted { Call.Name: DesktopSessionTools.SubmitLeadPlan } })
         {
             _leadSupervisor?.RecordAttempt();
@@ -1578,12 +1587,64 @@ internal sealed partial class ProjectChat : IAsyncDisposable
         await binding.Store.AppendAsync(binding.Metadata.Id, record, CancellationToken.None);
     }
 
+    private async Task ApplyProviderModeAsync(Guid turn, PermissionMode mode)
+    {
+        if (_approvedMode is not { IsPlanReview: true } selected || selected.TurnId != turn || selected.Mode != mode ||
+            Session.Profile.Kind != BackendKind.Claude || mode is not (PermissionMode.Manual or PermissionMode.AcceptEdits))
+            return;
+        _approvedMode = null;
+        await CommitApprovedModeAsync(selected with { Applied = true });
+    }
+
+    private async Task CommitApprovedModeAsync(ApprovedModeChange change)
+    {
+        if (!change.MatchesRuntime(Session) || !IsWritable)
+            return;
+        await Access.EnsureWritableAsync(CancellationToken.None);
+        if (!change.MatchesRuntime(Session) || !IsWritable)
+            return;
+        if (change.Applied)
+        {
+            Session = Session with { Mode = change.Mode };
+            Changed?.Invoke(this);
+        }
+        SavedSession persisted;
+        try
+        {
+            persisted = PersistApprovedMode is { } save ? await save(change) : change.Apply(Session);
+        }
+        catch
+        {
+            // The provider has already accepted the mode; keep the live selection truthful
+            // even if saving it fails, without replacing a newer user choice.
+            if (change.Applied && IsWritable && change.MatchesSelection(Session))
+            {
+                Session = Session with { NextMode = change.Mode, SelectionRevision = change.SelectionRevision };
+                Changed?.Invoke(this);
+            }
+            throw;
+        }
+        if (!change.MatchesRuntime(Session) || !IsWritable)
+            return;
+        var current = Session;
+        var next = change.MatchesSelection(current);
+        Session = current with
+        {
+            Mode = change.Applied ? change.Mode : current.Mode,
+            NextProfile = next ? persisted.NextProfile : current.NextProfile,
+            NextMode = next ? persisted.NextMode : current.NextMode,
+            SelectionRevision = next ? persisted.SelectionRevision : current.SelectionRevision,
+        };
+        Changed?.Invoke(this);
+    }
+
     private async ValueTask UpdateApprovalAsync(PendingApproval approval, bool added)
     {
         await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
         {
             if (added)
             {
+                approval.SelectionAtAdmission = Session;
                 _approvals.Add(approval);
             }
             else
@@ -1592,7 +1653,10 @@ internal sealed partial class ProjectChat : IAsyncDisposable
                 if (approval.Decision is { } decision)
                 {
                     _review.Record(approval.Call, decision);
-                    _approvedMode = decision.ApprovedMode ?? _approvedMode;
+                    if (decision.Allowed && decision.ApprovedMode is { } mode && approval.SelectionAtAdmission is { } expected)
+                        _approvedMode = new ApprovedModeChange(approval.TurnId, mode, expected) { IsPlanReview = approval.Call.IsPlanReview };
+                    else if (approval.Call.IsPlanReview)
+                        _approvedMode = null;
                 }
             }
 
