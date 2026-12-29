@@ -4,7 +4,7 @@ using Parley.Core;
 
 namespace Parley.Desktop.Workspace;
 
-internal sealed class WorkspaceStore(string directory, ISessionFileLocks locks)
+internal sealed class WorkspaceStore(string directory, ISessionFileLocks locks, Action? requireAuthority = null)
 {
     private static readonly JsonSerializerOptions Options = new()
     {
@@ -17,9 +17,11 @@ internal sealed class WorkspaceStore(string directory, ISessionFileLocks locks)
 
     internal async Task<WorkspaceState> ReadAsync(CancellationToken token)
     {
+        requireAuthority?.Invoke();
         try
         {
             using var gate = await AcquireAsync(token);
+            requireAuthority?.Invoke();
             return await ReadStateAsync(token);
         }
         catch (DirectoryNotFoundException)
@@ -55,14 +57,17 @@ internal sealed class WorkspaceStore(string directory, ISessionFileLocks locks)
     internal async Task<WorkspaceState> UpdateCheckedAsync(Func<WorkspaceState, WorkspaceState> update,
         Func<CancellationToken, ValueTask>? verify, CancellationToken token)
     {
+        requireAuthority?.Invoke();
         Directory.CreateDirectory(directory);
         using var gate = await AcquireAsync(token);
+        requireAuthority?.Invoke();
         var current = await ReadStateAsync(token);
         if (verify is not null)
         {
             await verify(token);
         }
         var changed = update(current);
+        requireAuthority?.Invoke();
         var temporary = _path + "." + Guid.NewGuid().ToString("N");
         try
         {
@@ -74,11 +79,13 @@ internal sealed class WorkspaceStore(string directory, ISessionFileLocks locks)
             }
 
             token.ThrowIfCancellationRequested();
+            requireAuthority?.Invoke();
             File.Move(temporary, _path, overwrite: true);
             return changed;
         }
         finally
         {
+            requireAuthority?.Invoke();
             File.Delete(temporary);
         }
     }
@@ -92,6 +99,7 @@ internal sealed class WorkspaceStore(string directory, ISessionFileLocks locks)
             while (true)
             {
                 timeout.Token.ThrowIfCancellationRequested();
+                requireAuthority?.Invoke();
                 var gate = locks.TryAcquire(_lockPath);
                 if (gate is not null)
                 {

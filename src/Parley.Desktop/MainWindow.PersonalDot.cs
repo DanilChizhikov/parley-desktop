@@ -13,9 +13,9 @@ public sealed partial class MainWindow
     private bool _personalDotMode;
     private bool _dotSidebarCollapsed;
 
-    private DotWorkspaceView CreatePersonalDot(string directory, bool preview)
+    private DotWorkspaceView CreatePersonalDot(string directory, bool preview, Action? profileGuard)
     {
-        var store = new DotWorkspaceStore(directory, _locks);
+        var store = new DotWorkspaceStore(directory, _locks, profileGuard);
         IDotMailTransport transport = preview ? new DotPreviewTransport() : new MailKitDotMailTransport(_secrets);
         var service = new DotWorkspaceService(store, transport);
         return new DotWorkspaceView(service, _secrets, () => _workspace.Projects);

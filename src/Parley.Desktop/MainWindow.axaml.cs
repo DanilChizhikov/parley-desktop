@@ -88,8 +88,10 @@ public sealed partial class MainWindow : Window
     {
         InitializeComponent();
         _previewDirectory = preview ? directory : null;
-        _updates = preview ? null : InstalledUpdates.Create();
-        _store = new WorkspaceStore(directory, _locks);
+        var testProfile = WorkspacePaths.TestProfile;
+        _updates = preview || testProfile is not null ? null : InstalledUpdates.Create();
+        Action? profileGuard = preview || testProfile is null ? null : testProfile.RequireSame;
+        _store = new WorkspaceStore(directory, _locks, profileGuard);
         var handler = new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false };
         _http = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
         var processes = _processes;
@@ -97,12 +99,14 @@ public sealed partial class MainWindow : Window
         var git = _worktrees.Commands;
         _merge = new WorktreeMerge(git, _worktrees, _locks);
         ISecretStore secrets = preview ? new PreviewSecretStore() : OsSecretStore.Create(processes);
+        if (!preview && testProfile is not null)
+            secrets = new ProfileSecretStore(secrets, testProfile.CredentialPrefix, profileGuard);
         _secrets = secrets;
-        _personalDot = CreatePersonalDot(directory, preview);
+        _personalDot = CreatePersonalDot(directory, preview, profileGuard);
         _backend = new BackendFactory(processes, _http, secrets, preview);
         _settings = new BackendSettings(secrets);
         var home = _previewDirectory ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        var global = Path.Combine(home, ".parley");
+        var global = preview ? Path.Combine(home, ".parley") : testProfile?.GlobalDirectory ?? Path.Combine(home, ".parley");
         var transports = new McpTransportFactory(processes, _http);
         _configurations = new ProjectConfigurations(global, secrets, transports);
         Localize();
@@ -243,7 +247,8 @@ public sealed partial class MainWindow : Window
         }
 
         _workspace = await _store.ReadAsync(_lifetime.Token);
-        _updates = InstalledUpdates.Create(_workspace.Preferences.UpdateChannel);
+        if (WorkspacePaths.TestProfile is null)
+            _updates = InstalledUpdates.Create(_workspace.Preferences.UpdateChannel);
         ApplyWorkspaceTheme(_workspace.Preferences.Theme);
         RestoreSelectedChat();
         if (_workspace.Preferences.DownloadUpdatesAutomatically)

@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Media;
 using Velopack;
+using Parley.Desktop.Workspace;
 
 namespace Parley.Desktop;
 
@@ -11,7 +12,25 @@ internal static class Program
     [STAThread]
     public static void Main(string[] args)
     {
-        VelopackApp.Build().SetArgs(args).SetAutoApplyOnStartup(false).Run();
+        LiveTestProfile? profile;
+        try
+        {
+            var path = LiveTestProfile.ReadArgument(args);
+            if (path is not null && !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CFFIXED_USER_HOME")))
+                throw new ArgumentException("Unset CFFIXED_USER_HOME for the live test profile.");
+            profile = path is null ? null : LiveTestProfile.Open(path);
+        }
+        catch (Exception error) when (error is ArgumentException or IOException or UnauthorizedAccessException or PlatformNotSupportedException)
+        {
+            Console.Error.WriteLine("Cannot open the isolated Parley live test profile. Check the explicit directory, marker and lease.");
+            Environment.ExitCode = 1;
+            return;
+        }
+        using var lifetime = profile;
+        if (profile is null)
+            VelopackApp.Build().SetArgs(args).SetAutoApplyOnStartup(false).Run();
+        else
+            WorkspacePaths.UseTestProfile(profile);
         var fonts = new FontManagerOptions { DefaultFamilyName = DefaultFont };
         var app = AppBuilder.Configure<App>().UsePlatformDetect().With(fonts);
         app.StartWithClassicDesktopLifetime(args);

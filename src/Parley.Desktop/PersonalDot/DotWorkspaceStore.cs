@@ -4,7 +4,7 @@ using Parley.Core;
 
 namespace Parley.Desktop.PersonalDot;
 
-internal sealed class DotWorkspaceStore(string directory, ISessionFileLocks locks)
+internal sealed class DotWorkspaceStore(string directory, ISessionFileLocks locks, Action? requireAuthority = null)
 {
     private const long MaximumBytes = 64L * 1024 * 1024;
     private static readonly JsonSerializerOptions Options = new()
@@ -18,18 +18,23 @@ internal sealed class DotWorkspaceStore(string directory, ISessionFileLocks lock
 
     internal async Task<DotWorkspaceState> ReadAsync(CancellationToken token)
     {
+        requireAuthority?.Invoke();
         Directory.CreateDirectory(directory);
         using var gate = await AcquireAsync(_lockPath, token).ConfigureAwait(false);
+        requireAuthority?.Invoke();
         return await ReadStateAsync(token).ConfigureAwait(false);
     }
 
     internal async Task<DotWorkspaceState> UpdateAsync(Func<DotWorkspaceState, DotWorkspaceState> update, CancellationToken token)
     {
+        requireAuthority?.Invoke();
         Directory.CreateDirectory(directory);
         using var gate = await AcquireAsync(_lockPath, token).ConfigureAwait(false);
+        requireAuthority?.Invoke();
         var current = await ReadStateAsync(token).ConfigureAwait(false);
         var next = update(current);
         DotWorkspaceRules.RequireState(next);
+        requireAuthority?.Invoke();
         var temporary = _path + "." + Guid.NewGuid().ToString("N");
         var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None, Options = FileOptions.Asynchronous };
         if (!OperatingSystem.IsWindows())
@@ -46,6 +51,7 @@ internal sealed class DotWorkspaceStore(string directory, ISessionFileLocks lock
                 output.Flush(flushToDisk: true);
             }
             token.ThrowIfCancellationRequested();
+            requireAuthority?.Invoke();
             File.Move(temporary, _path, overwrite: true);
             created = false;
             return next;
@@ -53,7 +59,10 @@ internal sealed class DotWorkspaceStore(string directory, ISessionFileLocks lock
         finally
         {
             if (created)
+            {
+                requireAuthority?.Invoke();
                 File.Delete(temporary);
+            }
         }
     }
 
@@ -75,6 +84,7 @@ internal sealed class DotWorkspaceStore(string directory, ISessionFileLocks lock
 
     internal Task<IDisposable> AcquireOperationAsync(CancellationToken token)
     {
+        requireAuthority?.Invoke();
         Directory.CreateDirectory(directory);
         return AcquireAsync(_operationPath, token);
     }
@@ -88,6 +98,7 @@ internal sealed class DotWorkspaceStore(string directory, ISessionFileLocks lock
             while (true)
             {
                 timeout.Token.ThrowIfCancellationRequested();
+                requireAuthority?.Invoke();
                 var gate = locks.TryAcquire(path);
                 if (gate is not null)
                     return gate;
