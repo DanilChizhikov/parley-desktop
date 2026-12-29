@@ -42,6 +42,48 @@ public sealed class DotWorkspaceTests
     }
 
     [TestMethod]
+    public async Task TwoProjectFreeChatsKeepExactHistoriesAndFollowUpAfterRestartWithoutResending()
+    {
+        using var folder = new TemporaryDirectory();
+        var transport = new FakeTransport();
+        var store = new DotWorkspaceStore(folder.Path, new OperatingSystemSessionFileLocks());
+        var service = await ConnectAsync(store, transport);
+        var first = await service.CreateConversationAsync("First personal conversation", default);
+        var second = await service.CreateConversationAsync("Second personal conversation", default);
+        var identity = await IdentityAsync(service);
+        await service.SendAsync(new DotSendRequest { RequestId = Guid.NewGuid(), ConversationId = first.Id, ExpectedSettingsIdentity = identity, Text = "blue marker" }, default);
+        await service.SendAsync(new DotSendRequest { RequestId = Guid.NewGuid(), ConversationId = second.Id, ExpectedSettingsIdentity = identity, Text = "green marker" }, default);
+        var blue = transport.Sent[0];
+        var green = transport.Sent[1];
+        Assert.AreNotEqual(blue.MessageId, green.MessageId);
+        Assert.IsFalse(blue.Body.Contains("green marker", StringComparison.Ordinal));
+        Assert.IsFalse(green.Body.Contains("blue marker", StringComparison.Ordinal));
+        var blueReply = Reply(blue, "<blue-answer@dot.test>", "blue response", true);
+        transport.Page = new DotPollResult { Cursor = "uid:1", Messages = [blueReply] };
+        await service.PollAsync(default);
+        await service.SendAsync(new DotSendRequest { RequestId = Guid.NewGuid(), ConversationId = first.Id, ExpectedSettingsIdentity = identity, Text = "blue follow-up" }, default);
+        var follow = transport.Sent[2];
+        Assert.AreEqual(blueReply.MessageId, follow.InReplyTo);
+        Assert.IsFalse(follow.References.Contains(green.MessageId));
+        var resumedStore = new DotWorkspaceStore(folder.Path, new OperatingSystemSessionFileLocks());
+        var resumed = new DotWorkspaceService(resumedStore, transport);
+        var greenReply = Reply(green, "<green-answer@dot.test>", "green response", true);
+        var followReply = Reply(follow, "<blue-follow-up@dot.test>", "blue follow-up response", true);
+        transport.Page = new DotPollResult { Cursor = "uid:3", Messages = [greenReply, followReply, blueReply] };
+        await resumed.PollAsync(default);
+        var state = await resumed.PollAsync(default);
+        var blueHistory = state.Conversations.Single(item => item.Id == first.Id).Messages;
+        var greenHistory = state.Conversations.Single(item => item.Id == second.Id).Messages;
+        CollectionAssert.AreEqual(new[] { "blue marker", "blue response", "blue follow-up", "blue follow-up response" }, blueHistory.Select(item => item.Text).ToArray());
+        CollectionAssert.AreEqual(new[] { "green marker", "green response" }, greenHistory.Select(item => item.Text).ToArray());
+        Assert.AreEqual(follow.RequestId, blueHistory[^1].RequestId);
+        Assert.AreEqual(green.RequestId, greenHistory[^1].RequestId);
+        Assert.AreEqual("uid:3", state.Cursor);
+        Assert.AreEqual(0, state.Quarantine.Count);
+        Assert.AreEqual(3, transport.Sent.Count);
+    }
+
+    [TestMethod]
     public async Task GenericMailboxRequiresIndividualAcceptanceAndRejectsCrossThreadSpoof()
     {
         using var folder = new TemporaryDirectory();
