@@ -1123,7 +1123,7 @@
     <value>Connection settings</value>
   </data>
   <data name="DotConnectionHelp" xml:space="preserve">
-    <value>Configure the verified sender mailbox and your personal Dotmail recipient. This is not a coding model provider.</value>
+    <value>Enter the mailbox authorized to contact your personal Dot. Parley uses its email channel, not a coding model provider.</value>
   </data>
   <data name="DotMailTrustHelp" xml:space="preserve">
     <value>Mail transport is asynchronous. Matched but unverified replies require your explicit acceptance before they appear in the conversation.</value>
@@ -1150,19 +1150,19 @@
     <value>SMTP host</value>
   </data>
   <data name="DotSmtpPort" xml:space="preserve">
-    <value>SMTP port (465 or 587)</value>
+    <value>SMTP port</value>
   </data>
   <data name="DotImapHost" xml:space="preserve">
     <value>IMAP host</value>
   </data>
   <data name="DotImapPort" xml:space="preserve">
-    <value>IMAP port (993 or 143 with TLS)</value>
+    <value>IMAP port</value>
   </data>
   <data name="DotPassword" xml:space="preserve">
-    <value>Mailbox app password</value>
+    <value>App password</value>
   </data>
   <data name="DotPasswordHelp" xml:space="preserve">
-    <value>Stored only in the operating system credential store, not in the Dot conversation. Leave blank to keep the saved credential.</value>
+    <value>Stored securely in your operating system. Leave blank only to keep this mailbox’s saved credential.</value>
   </data>
   <data name="DotInvalidPorts" xml:space="preserve">
     <value>Use SMTP 465 or 587 and IMAP 993 or 143 with explicit TLS.</value>
@@ -1514,5 +1514,68 @@
   </data>
   <data name="DotTaskBlocked" xml:space="preserve">
     <value>Blocked</value>
+  </data>
+  <data name="DotPasswordCleared" xml:space="preserve">
+    <value>The unsaved app password was cleared because the mailbox or server settings changed. Enter it again for this connection.</value>
+  </data>
+  <data name="DotProviderPasswordHelp" xml:space="preserve">
+    <value>Provider app-password instructions</value>
+  </data>
+  <data name="DotGooglePasswordInstructions" xml:space="preserve">
+    <value>For Gmail, enable 2-Step Verification and create an app password if your Google account allows it. Do not use your regular Google password.</value>
+  </data>
+  <data name="DotYahooPasswordInstructions" xml:space="preserve">
+    <value>Generate a Yahoo app password for the authorized sender mailbox. If the provider does not offer password-based mail access, the relay cannot connect.</value>
+  </data>
+  <data name="DotMailRuPasswordInstructions" xml:space="preserve">
+    <value>Create an application-specific password for your Mail.ru mailbox and allow mail client access where required.</value>
+  </data>
+  <data name="DotFastmailPasswordInstructions" xml:space="preserve">
+    <value>Create a Fastmail app password for mail client access. This connection uses the full sender email as the login.</value>
+  </data>
+  <data name="DotApplePasswordInstructions" xml:space="preserve">
+    <value>Generate an Apple app-specific password. Use your full iCloud email address; some account configurations may need additional provider settings.</value>
+  </data>
+  <data name="DotYandexPasswordInstructions" xml:space="preserve">
+    <value>Enable IMAP access and use a Yandex app password. Accounts requiring a different login from the sender address or OAuth are not supported.</value>
+  </data>
+  <data name="DotAdvancedMailSettings" xml:space="preserve">
+    <value>Advanced · custom mail servers</value>
+  </data>
+  <data name="DotAppPasswordPlaceholder" xml:space="preserve">
+    <value>Enter the provider-issued app password</value>
+  </data>
+  <data name="DotManualMailHelp" xml:space="preserve">
+    <value>Enter TLS endpoints specified by your provider. SMTP: 465 or 587; IMAP: 993 or 143. Full sender email login and password authentication are required.</value>
+  </data>
+  <data name="DotMailProvider" xml:space="preserve">
+    <value>Mail provider</value>
+  </data>
+  <data name="DotProviderAuto" xml:space="preserve">
+    <value>Auto (detect from email)</value>
+  </data>
+  <data name="DotProviderOther" xml:space="preserve">
+    <value>Other / custom</value>
+  </data>
+  <data name="DotProviderManualHint" xml:space="preserve">
+    <value>using your explicit custom mail server settings.</value>
+  </data>
+  <data name="DotProviderPresetHint" xml:space="preserve">
+    <value>secure mail server defaults selected. Account authorization depends on your provider.</value>
+  </data>
+  <data name="DotMailProviderHint" xml:space="preserve">
+    <value>Enter your sender email. Supported providers can fill server settings automatically.</value>
+  </data>
+  <data name="DotCustomProviderHint" xml:space="preserve">
+    <value>Custom or unknown provider · enter the mail server details below or explicitly choose your provider.</value>
+  </data>
+  <data name="DotMailSettingsUnsaved" xml:space="preserve">
+    <value>Unsaved changes. Save the new connection before testing.</value>
+  </data>
+  <data name="DotProviderHelpUnavailable" xml:space="preserve">
+    <value>The provider help page could not be opened.</value>
+  </data>
+  <data name="DotMailPasswordRequired" xml:space="preserve">
+    <value>Enter an app password for this mailbox and server configuration.</value>
   </data>
 </root>
