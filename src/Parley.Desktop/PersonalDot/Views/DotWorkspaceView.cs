@@ -483,9 +483,7 @@ internal sealed class DotWorkspaceView : IAsyncDisposable
         }
         _state = await _service.ReadAsync(token);
         _connection.Show(_state, preserveFields: true, busy: true);
-        var sameIdentity = expectedIdentity == DotWorkspaceRules.DraftIdentity(_state);
-        _connection.Status(DotUi.Text(!sameIdentity ? "MailConnectionChanged" :
-            result.Connected && _state.ConnectionVerified ? "ConnectionVerified" : "MailConnectionTestFailed"));
+        _connection.Status(DotUi.Text(DotStatusPresentation.Connection(expectedIdentity, _state, result)));
     }
 
     private void Disconnect()

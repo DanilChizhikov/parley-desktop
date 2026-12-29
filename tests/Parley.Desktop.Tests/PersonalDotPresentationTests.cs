@@ -10,6 +10,30 @@ namespace Parley.Desktop.Tests;
 public sealed class PersonalDotPresentationTests
 {
     [TestMethod]
+    public void ConnectionDiagnosticsDisplayOnlyAllowlistedLocalizedKeysForExactRevision()
+    {
+        var state = new DotWorkspaceState { ConnectionRevision = Guid.NewGuid() };
+        var identity = DotWorkspaceRules.DraftIdentity(state);
+        string[] allowed = ["MailTestInvalidSettings", "MailTestCredentialReadFailed", "MailTestCredentialMissing",
+            "MailTestSmtpTlsFailed", "MailTestSmtpRevocationUnavailable", "MailTestSmtpConnectFailed", "MailTestSmtpAuthFailed",
+            "MailTestImapTlsFailed", "MailTestImapRevocationUnavailable", "MailTestImapConnectFailed", "MailTestImapAuthFailed", "MailTestInboxFailed"];
+        foreach (var key in allowed)
+        {
+            Assert.AreEqual(key, DotStatusPresentation.Connection(identity, state, new DotConnectionResult(false, key)));
+            Assert.AreNotEqual("Dot" + key, DotUi.Text(key));
+            Assert.IsFalse(string.IsNullOrWhiteSpace(DotUi.Text(key)));
+        }
+        Assert.AreEqual("MailConnectionTestFailed", DotStatusPresentation.Connection(identity, state,
+            new DotConnectionResult(false, "raw provider exception with synthetic sensitive detail")));
+        Assert.AreEqual("MailConnectionChanged", DotStatusPresentation.Connection(identity, state with { ConnectionRevision = Guid.NewGuid() },
+            new DotConnectionResult(false, "MailTestSmtpRevocationUnavailable")));
+        Assert.AreEqual("ConnectionVerified", DotStatusPresentation.Connection(identity, state with { ConnectionVerified = true },
+            new DotConnectionResult(true, "MailTestSmtpRevocationUnavailable")));
+        Assert.AreEqual("MailConnectionTestFailed", DotStatusPresentation.Connection(identity, state,
+            new DotConnectionResult(true, "MailTestSmtpRevocationUnavailable")));
+    }
+
+    [TestMethod]
     public void AcceptedMailIsNotReportedWorkingAndOldReportDoesNotDriveNewRequest()
     {
         var previous = Guid.NewGuid();

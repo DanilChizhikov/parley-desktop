@@ -1,4 +1,6 @@
 using System.Net;
+using System.Net.Security;
+using System.Security.Cryptography.X509Certificates;
 using System.Net.Sockets;
 using System.Reflection;
 using MailKit;
@@ -42,6 +44,7 @@ public sealed class DotMailTransportTests
         var settings = Settings() with { CredentialReference = "other-service/key" };
         var result = await transport.TestAsync(settings, CancellationToken.None);
         Assert.IsFalse(result.Connected);
+        Assert.AreEqual(DotConnectionDiagnostics.InvalidSettings, result.Detail);
         Assert.AreEqual(0, secrets.Reads);
         var mail = Outgoing() with { Settings = settings };
         var send = await transport.SendAsync(mail, CancellationToken.None);
@@ -53,6 +56,62 @@ public sealed class DotMailTransportTests
         var reconcile = await transport.ReconcileAsync(new DotReconcileRequest(settings, mail.MessageId), CancellationToken.None);
         Assert.AreEqual(DotDeliveryStatus.Uncertain, reconcile.Status);
         Assert.AreEqual(0, secrets.Reads);
+    }
+
+    [TestMethod]
+    public async Task ConnectionDiagnosticsDistinguishMissingAndUnreadableCredentialsWithoutNetwork()
+    {
+        var secrets = new CountingSecrets();
+        var transport = new MailKitDotMailTransport(secrets);
+        var settings = Settings();
+        var missing = await transport.TestAsync(settings, CancellationToken.None);
+        Assert.IsFalse(missing.Connected);
+        Assert.AreEqual(DotConnectionDiagnostics.CredentialMissing, missing.Detail);
+        Assert.AreEqual(1, secrets.Reads);
+
+        secrets.ReadFailure = new UnauthorizedAccessException("Synthetic private diagnostic that must not be returned.");
+        var failed = await transport.TestAsync(settings, CancellationToken.None);
+        Assert.IsFalse(failed.Connected);
+        Assert.AreEqual(DotConnectionDiagnostics.CredentialReadFailed, failed.Detail);
+        Assert.IsTrue(DotConnectionDiagnostics.IsFailureKey(failed.Detail));
+        Assert.IsFalse(DotConnectionDiagnostics.IsFailureKey(secrets.ReadFailure.Message));
+        Assert.AreEqual(2, secrets.Reads);
+    }
+
+    [TestMethod]
+    public void ConnectionDiagnosticsReportTlsAndAuthenticationAtTheExactStageWithoutRawErrors()
+    {
+        var tls = new System.Security.Authentication.AuthenticationException("Synthetic private TLS detail.");
+        Assert.AreEqual(DotConnectionDiagnostics.SmtpTlsFailed,
+            DotConnectionDiagnostics.ForFailure(DotConnectionDiagnostics.SmtpConnectFailed, tls));
+        Assert.AreEqual(DotConnectionDiagnostics.ImapTlsFailed,
+            DotConnectionDiagnostics.ForFailure(DotConnectionDiagnostics.ImapConnectFailed, tls));
+        Assert.AreEqual(DotConnectionDiagnostics.SmtpAuthFailed,
+            DotConnectionDiagnostics.ForFailure(DotConnectionDiagnostics.SmtpAuthFailed, tls));
+        Assert.AreEqual(DotConnectionDiagnostics.ImapAuthFailed,
+            DotConnectionDiagnostics.ForFailure(DotConnectionDiagnostics.ImapAuthFailed, tls));
+        Assert.AreEqual(DotConnectionDiagnostics.InboxFailed,
+            DotConnectionDiagnostics.ForFailure(DotConnectionDiagnostics.InboxFailed, tls));
+        Assert.IsFalse(DotConnectionDiagnostics.IsFailureKey(tls.Message));
+    }
+
+    [TestMethod]
+    public void RevocationUnavailableIsDiagnosedOnlyWhenNoOtherCertificateErrorExists()
+    {
+        var chainErrors = SslPolicyErrors.RemoteCertificateChainErrors;
+        var unavailable = new X509ChainStatus { Status = X509ChainStatusFlags.RevocationStatusUnknown | X509ChainStatusFlags.OfflineRevocation };
+        var revoked = new X509ChainStatus { Status = X509ChainStatusFlags.Revoked };
+        var expired = new X509ChainStatus { Status = X509ChainStatusFlags.NotTimeValid };
+        Assert.IsTrue(DotConnectionDiagnostics.IsRevocationUnavailable(chainErrors, [unavailable]));
+        Assert.IsFalse(DotConnectionDiagnostics.IsRevocationUnavailable(chainErrors | SslPolicyErrors.RemoteCertificateNameMismatch, [unavailable]));
+        Assert.IsFalse(DotConnectionDiagnostics.IsRevocationUnavailable(chainErrors, [unavailable, revoked]));
+        Assert.IsFalse(DotConnectionDiagnostics.IsRevocationUnavailable(chainErrors, [unavailable, expired]));
+        Assert.IsFalse(DotConnectionDiagnostics.IsRevocationUnavailable(SslPolicyErrors.None, [unavailable]));
+        Assert.IsFalse(DotConnectionDiagnostics.IsRevocationUnavailable(chainErrors, []));
+        var exception = new System.Security.Authentication.AuthenticationException("Synthetic private certificate detail.");
+        Assert.AreEqual(DotConnectionDiagnostics.SmtpRevocationUnavailable, DotConnectionDiagnostics.ForFailure(DotConnectionDiagnostics.SmtpConnectFailed, exception, true));
+        Assert.AreEqual(DotConnectionDiagnostics.ImapRevocationUnavailable, DotConnectionDiagnostics.ForFailure(DotConnectionDiagnostics.ImapConnectFailed, exception, true));
+        Assert.AreEqual(DotConnectionDiagnostics.SmtpAuthFailed, DotConnectionDiagnostics.ForFailure(DotConnectionDiagnostics.SmtpAuthFailed, exception, true));
     }
 
     [TestMethod]
@@ -248,10 +307,13 @@ public sealed class DotMailTransportTests
     private sealed class CountingSecrets : ISecretStore
     {
         public int Reads { get; private set; }
+        public Exception? ReadFailure { get; set; }
 
         public ValueTask<string?> GetAsync(string key, CancellationToken cancellationToken)
         {
             Reads++;
+            if (ReadFailure is { } failure)
+                return ValueTask.FromException<string?>(failure);
             return ValueTask.FromResult<string?>(null);
         }
 

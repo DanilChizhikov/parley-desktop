@@ -1611,4 +1611,40 @@
   <data name="DotMailConnectionChanged" xml:space="preserve">
     <value>The connection settings changed. Review them before testing again.</value>
   </data>
+  <data name="DotMailTestInvalidSettings" xml:space="preserve">
+    <value>Mailbox settings are invalid. Check the sender and recipient addresses, provider hosts and TLS ports.</value>
+  </data>
+  <data name="DotMailTestCredentialReadFailed" xml:space="preserve">
+    <value>Could not access the operating system credential store. Unlock or authorize access and try again.</value>
+  </data>
+  <data name="DotMailTestCredentialMissing" xml:space="preserve">
+    <value>No app password is saved for this configuration. Enter the provider-issued app password and use Save &amp; test connection.</value>
+  </data>
+  <data name="DotMailTestSmtpTlsFailed" xml:space="preserve">
+    <value>SMTP secure connection could not be established before sign-in. Check the provider host, TLS port, system clock and network certificate configuration.</value>
+  </data>
+  <data name="DotMailTestSmtpRevocationUnavailable" xml:space="preserve">
+    <value>SMTP certificate revocation status could not be checked. Sign-in was blocked for security. Retry on a network that permits certificate status (OCSP/CRL) requests; a VPN or network filter may block them. Changing the app password will not fix this.</value>
+  </data>
+  <data name="DotMailTestSmtpConnectFailed" xml:space="preserve">
+    <value>Could not connect to the SMTP server. Check the network and the provider’s SMTP host and TLS port.</value>
+  </data>
+  <data name="DotMailTestSmtpAuthFailed" xml:space="preserve">
+    <value>SMTP sign-in failed. Check the sender mailbox, app password and provider account permissions.</value>
+  </data>
+  <data name="DotMailTestImapTlsFailed" xml:space="preserve">
+    <value>IMAP secure connection could not be established before IMAP sign-in. Check the provider host, TLS port, system clock and network certificate configuration.</value>
+  </data>
+  <data name="DotMailTestImapRevocationUnavailable" xml:space="preserve">
+    <value>IMAP certificate revocation status could not be checked. IMAP sign-in was blocked for security. Retry on a network that permits certificate status (OCSP/CRL) requests; a VPN or network filter may block them. Changing the app password will not fix this.</value>
+  </data>
+  <data name="DotMailTestImapConnectFailed" xml:space="preserve">
+    <value>Could not connect to the IMAP server. Check the network and the provider’s IMAP host and TLS port.</value>
+  </data>
+  <data name="DotMailTestImapAuthFailed" xml:space="preserve">
+    <value>IMAP sign-in failed. Check the app password and whether IMAP access is enabled for the mailbox.</value>
+  </data>
+  <data name="DotMailTestInboxFailed" xml:space="preserve">
+    <value>IMAP sign-in succeeded, but the inbox could not be opened. Check mailbox permissions and provider availability.</value>
+  </data>
 </root>

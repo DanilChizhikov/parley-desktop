@@ -1,3 +1,5 @@
+using Parley.Desktop.PersonalDot.Transport;
+
 namespace Parley.Desktop.PersonalDot.Views;
 
 internal static class DotStatusPresentation
@@ -30,6 +32,16 @@ internal static class DotStatusPresentation
             DotDeliveryStatus.Uncertain => "Uncertain",
             _ => "Ready",
         };
+    }
+
+    internal static string Connection(string expectedIdentity, DotWorkspaceState state, DotConnectionResult result)
+    {
+        if (!string.Equals(expectedIdentity, DotWorkspaceRules.DraftIdentity(state), StringComparison.Ordinal))
+            return "MailConnectionChanged";
+        if (result.Connected && state.ConnectionVerified)
+            return "ConnectionVerified";
+        return !result.Connected && result.Detail is { } detail && DotConnectionDiagnostics.IsFailureKey(detail)
+            ? detail : "MailConnectionTestFailed";
     }
 
     internal static string Tone(string status) => status switch

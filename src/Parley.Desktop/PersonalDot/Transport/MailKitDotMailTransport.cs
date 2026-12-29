@@ -14,12 +14,33 @@ internal sealed class MailKitDotMailTransport(ISecretStore secrets) : IDotMailTr
     {
         token.ThrowIfCancellationRequested();
         using var deadline = Deadline(token);
+        var stage = DotConnectionDiagnostics.InvalidSettings;
         try
         {
+            if (!DotMailIdentity.IsValid(settings))
+            {
+                return new DotConnectionResult(false, stage);
+            }
+
+            stage = DotConnectionDiagnostics.CredentialReadFailed;
+            var password = await secrets.GetAsync(settings.CredentialReference, deadline.Token).ConfigureAwait(false);
+            if (string.IsNullOrEmpty(password))
+            {
+                return new DotConnectionResult(false, DotConnectionDiagnostics.CredentialMissing);
+            }
+
+            var username = DotMailIdentity.UserName(settings);
             using var smtp = new SmtpClient();
-            await ConnectAsync(smtp, settings, deadline.Token).ConfigureAwait(false);
+            stage = DotConnectionDiagnostics.SmtpConnectFailed;
+            var smtpProof = await DotSecureMailConnection.ConnectAsync(smtp, settings, deadline.Token).ConfigureAwait(false);
+            stage = DotConnectionDiagnostics.SmtpAuthFailed;
+            await DotSecureMailConnection.AuthenticateAsync(smtp, smtpProof, new System.Net.NetworkCredential(username, password), deadline.Token).ConfigureAwait(false);
             using var imap = new ImapClient();
-            await ConnectAsync(imap, settings, deadline.Token).ConfigureAwait(false);
+            stage = DotConnectionDiagnostics.ImapConnectFailed;
+            var imapProof = await DotSecureMailConnection.ConnectAsync(imap, settings, deadline.Token).ConfigureAwait(false);
+            stage = DotConnectionDiagnostics.ImapAuthFailed;
+            await DotSecureMailConnection.AuthenticateAsync(imap, imapProof, new System.Net.NetworkCredential(username, password), deadline.Token).ConfigureAwait(false);
+            stage = DotConnectionDiagnostics.InboxFailed;
             await imap.Inbox.OpenAsync(FolderAccess.ReadOnly, deadline.Token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
             return new DotConnectionResult(true, "SMTP and IMAP are authenticated over TLS. No mail was sent.");
@@ -28,10 +49,11 @@ internal sealed class MailKitDotMailTransport(ISecretStore secrets) : IDotMailTr
         {
             throw;
         }
-        catch (Exception exception) when (IsTransportFailure(exception))
+        catch (Exception exception) when (IsTransportFailure(exception) || exception is UnauthorizedAccessException or System.Security.SecurityException)
         {
             token.ThrowIfCancellationRequested();
-            return new DotConnectionResult(false, "Could not verify the mailbox connection. Check TLS endpoints and credentials.");
+            var failure = DotConnectionDiagnostics.ForFailure(stage, exception);
+            return new DotConnectionResult(false, failure);
         }
     }
 
@@ -131,18 +153,9 @@ internal sealed class MailKitDotMailTransport(ISecretStore secrets) : IDotMailTr
     private async Task ConnectAsync(IMailService client, DotConnectionSettings settings, CancellationToken token)
     {
         var password = await PasswordAsync(settings, token).ConfigureAwait(false);
-        var smtp = client is SmtpClient;
-        var host = smtp ? settings.SmtpHost.Trim() : settings.ImapHost.Trim();
-        var port = smtp ? settings.SmtpPort : settings.ImapPort;
-        var security = smtp ? DotMailIdentity.SmtpSecurity(port) : DotMailIdentity.ImapSecurity(port);
-        await client.ConnectAsync(host, port, security, token).ConfigureAwait(false);
-        if (!client.IsSecure)
-        {
-            throw new InvalidOperationException("TLS was not established.");
-        }
-
+        var proof = await DotSecureMailConnection.ConnectAsync(client, settings, token).ConfigureAwait(false);
         var username = DotMailIdentity.UserName(settings);
-        await client.AuthenticateAsync(username, password, token).ConfigureAwait(false);
+        await DotSecureMailConnection.AuthenticateAsync(client, proof, new System.Net.NetworkCredential(username, password), token).ConfigureAwait(false);
     }
 
     private static CancellationTokenSource Deadline(CancellationToken token)
