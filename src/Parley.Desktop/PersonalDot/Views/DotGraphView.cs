@@ -46,22 +46,25 @@ internal sealed class DotGraphView : Grid
     internal DotGraphView()
     {
         RowDefinitions = new RowDefinitions("Auto,*,Auto,Auto");
-        RowSpacing = 8;
-        var minus = DotUi.Button("ZoomOut", "compact");
-        var plus = DotUi.Button("ZoomIn", "compact");
-        var fit = DotUi.Button("Fit", "compact");
-        var reset = DotUi.Button("Reset", "compact");
-        _zoom.MinWidth = 42;
+        RowSpacing = 12;
+        var minus = DotUi.Button("ZoomOut", "dot-zoom");
+        var plus = DotUi.Button("ZoomIn", "dot-zoom");
+        var fit = DotUi.Button("Fit", "dot-zoom");
+        var reset = DotUi.Icon("Reset", IconGeometry.Reload);
+        _zoom.Width = 48;
+        _zoom.FontSize = 11.5;
         _zoom.TextAlignment = TextAlignment.Center;
         _zoom.VerticalAlignment = VerticalAlignment.Center;
-        var toolbar = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, Children = { minus, _zoom, plus, fit, reset } };
-        var hint = DotUi.Body(DotUi.Text("GraphHint"), "muted small");
-        var title = DotUi.Body(DotUi.Text("GraphTitle"), "heading");
-        var caption = new StackPanel { Spacing = 2, Children = { title, _subtitle } };
-        var badge = Badge((DotUi.Text("GraphAsync"), "muted"));
+        var toolbar = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Spacing = 4, Children = { minus, _zoom, plus, fit, reset } };
+        var hint = DotUi.Body(DotUi.Text("GraphHint"), "dot-meta");
+        hint.FontSize = 11.5;
+        var title = DotUi.Label("GraphTitle", "dot-heading");
+        var caption = new StackPanel { Spacing = 4, Children = { title, _subtitle } };
+        var badge = DotUi.Tag(DotUi.Text("GraphAsync"));
+        badge.VerticalAlignment = VerticalAlignment.Top;
         var heading = DotUi.Row(caption, badge);
         _tools = DotUi.Row(hint, toolbar);
-        var head = new StackPanel { Spacing = 8, Children = { heading, _tools } };
+        var head = new StackPanel { Spacing = 12, Children = { heading, _tools } };
         Children.Add(head);
 
         var transform = new TransformGroup();
@@ -74,7 +77,7 @@ internal sealed class DotGraphView : Grid
         _viewport[!Border.BackgroundProperty] = new DynamicResourceExtension("ParleyCardBrush");
         _viewport[!Border.BorderBrushProperty] = new DynamicResourceExtension("ParleyBorderBrush");
         _viewport.BorderThickness = new Thickness(1);
-        _viewport.CornerRadius = new CornerRadius(9);
+        _viewport.CornerRadius = new CornerRadius(10);
         AutomationProperties.SetName(_viewport, "Draggable agent graph");
         ActualThemeVariantChanged += (_, _) => dots.InvalidateVisual();
         Grid.SetRow(_viewport, 1);
@@ -83,10 +86,11 @@ internal sealed class DotGraphView : Grid
         _legend = new WrapPanel { Orientation = Orientation.Horizontal, Children = { Legend(false), Legend(true) } };
         Grid.SetRow(_legend, 2);
         Children.Add(_legend);
-        _detailsScroll = new ScrollViewer { Content = _details, MaxHeight = 136 };
+        _detailsScroll = new ScrollViewer { Content = _details, VerticalContentAlignment = VerticalAlignment.Top };
+        SizeChanged += (_, _) => _detailsScroll.Height = Math.Clamp(Bounds.Height - 340, 90, 214);
         Grid.SetRow(_detailsScroll, 3);
         Children.Add(_detailsScroll);
-        _empty.Content = DotUi.Card(new StackPanel { Spacing = 5, Children = { DotUi.Label("NoGraphTitle", "strong"), DotUi.Body(DotUi.Text("NoGraph"), "muted small") } });
+        _empty.Content = DotUi.Card(new StackPanel { Spacing = 9, Children = { DotUi.Label("NoGraphTitle", "dot-section"), DotUi.Body(DotUi.Text("NoGraph"), "muted small") } });
         Grid.SetRow(_empty, 1);
         Children.Add(_empty);
 
@@ -100,6 +104,8 @@ internal sealed class DotGraphView : Grid
         };
         _viewport.PointerWheelChanged += (_, args) =>
         {
+            if (args.Delta.Y == 0)
+                return;
             ZoomAt(args.Delta.Y > 0 ? 1.18 : 1 / 1.18, args.GetPosition(_viewport));
             args.Handled = true;
         };
@@ -116,6 +122,7 @@ internal sealed class DotGraphView : Grid
         if (_shown && sameConversation && _reportStatus == reportStatus && DotGraphReportPresentation.SameTasks(_tasks, tasks))
             return;
         _shown = true;
+        var initialSelection = !sameConversation || _tasks.Count == 0;
         _layout = layout;
         _tasks = tasks;
         _reportStatus = reportStatus;
@@ -126,8 +133,8 @@ internal sealed class DotGraphView : Grid
             _fit = true;
             ClearDrag();
         }
-        if (_selected is not null && !_tasks.Any(task => task.TaskId == _selected))
-            _selected = null;
+        if (initialSelection || _selected is not null && !_tasks.Any(task => task.TaskId == _selected))
+            _selected = tasks.FirstOrDefault()?.TaskId;
         if (_draggingNode && _dragNode is { } dragged && !_tasks.Any(task => task.TaskId == dragged))
             ClearDrag();
         Draw();
@@ -203,21 +210,23 @@ internal sealed class DotGraphView : Grid
     private Button CreateNode(NodePresentation presentation)
     {
         var title = DotUi.Body(presentation.Title, "strong");
+        title.FontSize = 12;
+        title.FontWeight = FontWeight.SemiBold;
         title.MaxLines = 1;
         title.TextWrapping = TextWrapping.NoWrap;
         title.TextTrimming = TextTrimming.CharacterEllipsis;
-        var icon = new LineIcon { Data = presentation.Id is null ? IconGeometry.CircleDot : IconGeometry.Bot, Width = 14, Height = 14 };
+        Control icon = presentation.Id is null ? DotUi.Mark(14) : new LineIcon { Data = IconGeometry.Bot, Width = 14, Height = 14 };
         var header = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 6, Children = { icon, title } };
         Grid.SetColumn(title, 1);
-        var agent = DotUi.Body(presentation.Agent, "muted small");
+        var agent = DotUi.Body(presentation.Agent, "dot-meta");
         agent.MaxLines = 1;
         agent.TextWrapping = TextWrapping.NoWrap;
         agent.TextTrimming = TextTrimming.CharacterEllipsis;
-        var chip = Badge(presentation.State);
+        var chip = DotUi.Tag(presentation.State.Label, presentation.State.Tone);
         var content = new StackPanel { Spacing = 4, Children = { header, agent, chip } };
         var button = new Button { Content = content, Width = DotGraphLayout.NodeWidth, Height = DotGraphLayout.NodeHeight,
             HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Center,
-            CornerRadius = new CornerRadius(9), Padding = new Thickness(11, 6), ClipToBounds = true };
+            CornerRadius = new CornerRadius(10), Padding = new Thickness(11, 6), ClipToBounds = true };
         button.Classes.Add("graph-node");
         AutomationProperties.SetName(button, presentation.Title);
         ToolTip.SetTip(button, presentation.Title);
@@ -227,36 +236,16 @@ internal sealed class DotGraphView : Grid
         return button;
     }
 
-    private static Border Badge((string Label, string Tone) state)
-    {
-        var label = DotUi.Body(state.Label, "small");
-        label.TextWrapping = TextWrapping.NoWrap;
-        label.TextTrimming = TextTrimming.CharacterEllipsis;
-        var chip = new Border { Child = label, HorizontalAlignment = HorizontalAlignment.Left, CornerRadius = new CornerRadius(5), Padding = new Thickness(6, 1) };
-        chip.Classes.Add("badge");
-        if (state.Tone == "working")
-        {
-            chip[!Border.BackgroundProperty] = new DynamicResourceExtension("ParleyWorkingTintBrush");
-            chip[!Border.BorderBrushProperty] = new DynamicResourceExtension("ParleyWorkingTintBrush");
-            label[!TextBlock.ForegroundProperty] = new DynamicResourceExtension("ParleyWorkingTextBrush");
-        }
-        else if (state.Tone != "muted")
-            chip.Classes.Add(state.Tone);
-        else
-            label.Classes.Add("muted");
-        return chip;
-    }
-
     private static Control Legend(bool working)
     {
         var line = new Avalonia.Controls.Shapes.Line { StartPoint = new Point(0, 7), EndPoint = new Point(20, 7), Width = 22, Height = 14,
             StrokeThickness = 1.5, VerticalAlignment = VerticalAlignment.Center };
-        var resource = working ? "ParleyWorkingBrush" : "ParleyInputBrush";
+        var resource = working ? "ParleyWorkingBrush" : "ParleyLine2Brush";
         line[!Avalonia.Controls.Shapes.Shape.StrokeProperty] = new DynamicResourceExtension(resource);
         if (working)
             line.StrokeDashArray = [4, 4];
         var text = working ? DotUi.Text("GraphWorkingLegend") : DotUi.Text("GraphDependencyLegend");
-        var label = DotUi.Body(text, "muted small");
+        var label = DotUi.Body(text, "dot-meta");
         return new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, Margin = new Thickness(0, 0, 16, 0), Children = { line, label } };
     }
 
@@ -331,16 +320,17 @@ internal sealed class DotGraphView : Grid
     private static void SetSelected(Button button, bool selected)
     {
         button.Classes.Set("selected", selected);
-        var brush = selected ? "ParleyFocusBrush" : "ParleyInputBrush";
+        var brush = selected ? "ParleyTextBrush" : "ParleyLine2Brush";
         button[!Button.BorderBrushProperty] = new DynamicResourceExtension(brush);
-        button.BorderThickness = new Thickness(selected ? 1.5 : 1);
+        button.BorderThickness = new Thickness(selected ? 2 : 1);
     }
 
     private void UpdateDetails()
     {
+        _detailsScroll.Offset = default;
         if (_selected is null)
         {
-            var title = DotUi.Body("OpenAI Dot · Lead Agent", "heading");
+            var title = DotUi.Body("OpenAI Dot · Lead Agent", "dot-section");
             var detail = DotUi.Body(DotUi.Text("GraphLeadDetail"), "muted small");
             var content = new StackPanel { Spacing = 5, Children = { title, detail } };
             _details.Content = DotUi.Card(content);
@@ -349,15 +339,7 @@ internal sealed class DotGraphView : Grid
         var task = _tasks.FirstOrDefault(task => task.TaskId == _selected);
         if (task is null)
             return;
-        var taskTitle = DotUi.Body(task.Title, "heading");
-        var status = DotGraphReportPresentation.TaskStatus(task.State);
-        var agent = DotUi.Body($"{task.Agent} · {task.Model ?? DotUi.Text("NotReported")} · {status.Label}", "muted small");
-        var dependencies = task.DependsOn.Count == 0 ? DotUi.Text("NoDependencies") : string.Join(", ", task.DependsOn);
-        var dependency = DotUi.Body($"{DotUi.Text("Dependencies")}: {dependencies}", "small");
-        var taskContent = new StackPanel { Spacing = 5, Children = { taskTitle, agent, dependency } };
-        if (!string.IsNullOrWhiteSpace(task.Notes))
-            taskContent.Children.Add(DotUi.Body(task.Notes));
-        _details.Content = DotUi.Card(taskContent);
+        _details.Content = DotUi.TaskDetail(task, _tasks);
     }
 
     private void BeginPan(object? sender, PointerPressedEventArgs args)
@@ -465,7 +447,7 @@ internal sealed class DotGraphView : Grid
                 return;
             for (var x = 9d; x < Bounds.Width; x += 18)
                 for (var y = 9d; y < Bounds.Height; y += 18)
-                    context.DrawEllipse(dots, null, new Point(x, y), 0.75, 0.75);
+                    context.DrawEllipse(dots, null, new Point(x, y), 1, 1);
         }
     }
 }

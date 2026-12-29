@@ -21,6 +21,7 @@ internal sealed class DotConnectionView : UserControl
     private readonly ComboBox _providerChoice = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
     private readonly TextBlock _provider = DotUi.Body("", "info small");
     private readonly TextBlock _passwordCleared = DotUi.Body(DotUi.Text("PasswordCleared"), "warning small");
+    private readonly ContentControl _connectionStatus = new();
     private readonly TextBlock _status = DotUi.Body("", "muted small");
     private readonly TextBlock _passwordInstructions = DotUi.Body("", "muted small");
     private readonly Button _providerHelp = DotUi.Button("ProviderPasswordHelp", "quiet compact", IconGeometry.ArrowUpRight);
@@ -46,12 +47,16 @@ internal sealed class DotConnectionView : UserControl
 
     internal DotConnectionView()
     {
-        var title = DotUi.Label("ConnectionSettings", "title");
+        var title = DotUi.Label("SettingsTitle", "title");
         var back = DotUi.Button("Back", "quiet compact");
         back.Click += (_, _) => BackRequested?.Invoke();
         var heading = DotUi.Row(title, back);
         var description = DotUi.Body(DotUi.Text("ConnectionHelp"), "muted");
-        var notice = DotUi.Card(DotUi.Body(DotUi.Text("MailTrustHelp"), "info small"));
+        var shield = new LineIcon { Data = IconGeometry.Shield, Width = 14, Height = 14, VerticalAlignment = VerticalAlignment.Top };
+        shield.Classes.Add("muted");
+        var notice = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 6,
+            Children = { shield, DotUi.Body(DotUi.Text("MailTrustHelp"), "dot-meta") } };
+        Grid.SetColumn(notice.Children[1], 1);
         _sender.PlaceholderText = "you@example.com";
         _recipient.PlaceholderText = "your-dot@dotmail.com";
         _password.PlaceholderText = DotUi.Text("AppPasswordPlaceholder");
@@ -66,11 +71,15 @@ internal sealed class DotConnectionView : UserControl
             ServerFields(("SmtpHost", _smtp), ("SmtpPort", _smtpPort)),
             ServerFields(("ImapHost", _imap), ("ImapPort", _imapPort))
         }};
-        var fieldGroup = new StackPanel { Spacing = 12, Children =
+        var name = DotUi.Label("Name", "heading");
+        name.FontSize = 14;
+        var identity = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { DotUi.Mark(), name } };
+        var fieldGroup = new StackPanel { Spacing = 8, Children =
         {
+            DotUi.Row(identity, _connectionStatus),
             Field("Sender", _sender),
             Field("Recipient", _recipient),
-            new StackPanel { Spacing = 5, Children = { DotUi.Label("MailProvider", "label"), _providerChoice } },
+            new StackPanel { Spacing = 5, Children = { DotUi.Label("MailProvider", "small muted"), _providerChoice } },
             _provider,
             Field("Password", _password),
             DotUi.Body(DotUi.Text("PasswordHelp"), "muted small"),
@@ -78,17 +87,19 @@ internal sealed class DotConnectionView : UserControl
             _passwordInstructions,
             _providerHelp,
             _advancedToggle,
-            _advanced
+            _advanced,
+            notice
         }};
-        var body = new StackPanel { Margin = new Thickness(24, 24, 24, 28), MaxWidth = 610, HorizontalAlignment = HorizontalAlignment.Stretch, Spacing = 14, Children =
+        var body = new StackPanel { Margin = new Thickness(16, 28, 16, 16), MaxWidth = 690, HorizontalAlignment = HorizontalAlignment.Stretch, Spacing = 6, Children =
         {
-            heading, description, notice, DotUi.Card(fieldGroup)
+            heading, description, DotUi.Card(fieldGroup)
         }};
         var scroll = new ScrollViewer { Content = body, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         var actions = new WrapPanel { Children = { _save, _test, _disconnect } };
+        _disconnect.Classes.Remove("compact");
         _save.Margin = _test.Margin = _disconnect.Margin = new Thickness(0, 0, 8, 6);
-        var footerBody = new StackPanel { MaxWidth = 610, Spacing = 5, Children = { _status, actions } };
-        var footer = new Border { Padding = new Thickness(24, 10, 24, 15), BorderThickness = new Thickness(0, 1, 0, 0), Child = footerBody };
+        var footerBody = new StackPanel { MaxWidth = 690, Spacing = 5, Children = { _status, actions } };
+        var footer = new Border { Padding = new Thickness(16, 10, 16, 9), BorderThickness = new Thickness(0, 1, 0, 0), Child = footerBody };
         footer[!Border.BorderBrushProperty] = new DynamicResourceExtension("ParleyBorderBrush");
         footer[!Border.BackgroundProperty] = new DynamicResourceExtension("ParleyCardBrush");
         var page = new Grid { RowDefinitions = new RowDefinitions("*,Auto"), Children = { scroll, footer } };
@@ -139,6 +150,8 @@ internal sealed class DotConnectionView : UserControl
             _resultMessage = null;
         _loadedIdentity = identity;
         _verified = state.ConnectionVerified;
+        var connection = !settings.Enabled ? "NotConnected" : _verified ? "ConnectionVerified" : "ConnectionUnverified";
+        _connectionStatus.Content = DotUi.Tag(DotUi.Text(connection), _verified ? "success" : "muted");
         if (!preserveFields || settings != _loaded)
         {
             _loaded = settings;
@@ -179,7 +192,9 @@ internal sealed class DotConnectionView : UserControl
 
     private static Control Field(string key, TextBox input)
     {
-        var label = DotUi.Label(key, "label");
+        var label = DotUi.Label(key, "small muted");
+        input.FontSize = 12.5;
+        input[!TextBox.BackgroundProperty] = new DynamicResourceExtension("ParleyCardBrush");
         AutomationProperties.SetName(input, label.Text);
         input.HorizontalAlignment = HorizontalAlignment.Stretch;
         return new StackPanel { Spacing = 5, Children = { label, input } };
@@ -303,6 +318,7 @@ internal sealed class DotConnectionView : UserControl
         var needsSave = !_loaded.Enabled || dirty;
         var draft = _mailbox.Build(_recipient.Text ?? "", _loaded);
         var problem = Validation(draft);
+        _connectionStatus.IsVisible = !dirty && problem is null;
         _save.IsVisible = needsSave;
         _test.IsVisible = !needsSave;
         _save.IsEnabled = !_busy && needsSave && problem is null;

@@ -123,9 +123,9 @@ internal sealed class DotGraphLayout
             return (1, default);
         var width = maxX - minX + NodeWidth;
         var height = maxY - minY + NodeHeight;
-        var availableWidth = viewport.Width - Math.Min(40, viewport.Width / 2);
-        var availableHeight = viewport.Height - Math.Min(40, viewport.Height / 2);
-        var scale = Math.Clamp(Math.Min(availableWidth / width, availableHeight / height), double.Epsilon, 1);
+        var availableWidth = viewport.Width - Math.Min(32, viewport.Width / 2);
+        var availableHeight = viewport.Height - Math.Min(32, viewport.Height / 2);
+        var scale = Math.Clamp(Math.Min(availableWidth / width, availableHeight / height), double.Epsilon, 1.35);
         return (scale, new Vector((viewport.Width - width * scale) / 2 - minX * scale, (viewport.Height - height * scale) / 2 - minY * scale));
     }
 

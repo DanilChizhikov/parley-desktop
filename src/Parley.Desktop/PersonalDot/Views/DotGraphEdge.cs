@@ -23,10 +23,10 @@ internal sealed class DotGraphEdge
         var geometry = new PathGeometry();
         geometry.Figures!.Add(_figure);
         Visual = new ShapePath { Data = geometry, StrokeThickness = 1.5, IsHitTestVisible = false };
-        var brush = working ? "ParleyWorkingBrush" : "ParleyInputBrush";
+        var brush = working ? "ParleyWorkingBrush" : "ParleyLine2Brush";
         Visual[!Shape.StrokeProperty] = new DynamicResourceExtension(brush);
         if (working)
-            Visual.StrokeDashArray = [4, 4];
+            Visual.StrokeDashArray = [5, 4];
     }
 
     internal void Update(DotGraphLayout layout)

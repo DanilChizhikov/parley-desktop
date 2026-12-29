@@ -12,8 +12,8 @@ namespace Parley.Desktop.PersonalDot.Views;
 
 internal sealed class DotTasksPane : UserControl
 {
-    private const double MinimumTableWidth = 612;
-    private readonly StackPanel _body = new() { Margin = new Thickness(16, 20), Spacing = 14 };
+    private const double MinimumTableWidth = 480;
+    private readonly StackPanel _body = new() { Spacing = 12 };
     private readonly WrapPanel _filters = new() { Orientation = Orientation.Horizontal };
     private readonly Grid _filterHeader;
     private readonly StackPanel _rows = new();
@@ -26,13 +26,16 @@ internal sealed class DotTasksPane : UserControl
     private string _filter = "all";
     private string? _selected;
 
+    internal event Action? BackRequested;
+
     internal DotTasksPane()
     {
+        SizeChanged += (_, _) => _body.Margin = new Thickness(Bounds.Width <= 520 ? 10 : 15);
         _filters.HorizontalAlignment = HorizontalAlignment.Right;
-        _filterHeader = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 8, Children = { DotUi.Label("ReportedTasks", "strong"), _filters } };
+        _filterHeader = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 8, Children = { DotUi.Label("ReportedTasks", "dot-section"), _filters } };
         Grid.SetColumn(_filters, 1);
         _table = new StackPanel { Width = MinimumTableWidth, Children = { Header(), _rows } };
-        var border = new Border { Child = _table, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), ClipToBounds = true };
+        var border = new Border { Child = _table, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), ClipToBounds = true };
         border[!Border.BorderBrushProperty] = new DynamicResourceExtension("ParleyBorderBrush");
         _tableScroll = new ScrollViewer
         {
@@ -65,7 +68,7 @@ internal sealed class DotTasksPane : UserControl
     private void Render()
     {
         _body.Children.Clear();
-        var heading = new StackPanel { Spacing = 4, Children = { DotUi.Label("TaskBreakdown", "title") } };
+        var heading = new StackPanel { Spacing = 4, Children = { DotUi.Label("TaskBreakdown", "dot-heading") } };
         if (_report is { Summary.Length: > 0 } report)
             heading.Children.Add(DotUi.Body(report.Summary, "muted small"));
         else
@@ -73,17 +76,27 @@ internal sealed class DotTasksPane : UserControl
         var source = new StackPanel { Spacing = 4, HorizontalAlignment = HorizontalAlignment.Right };
         if (_report is not null)
         {
-            source.Children.Add(DotUi.Label("LatestReport", "caption muted"));
+            source.Children.Add(DotUi.Tag(DotUi.Text("LatestReport")));
             if (_trust is DotMessageTrust.Authenticated or DotMessageTrust.UserAccepted)
             {
                 var trust = _trust == DotMessageTrust.UserAccepted ? "UserAccepted" : "Authenticated";
-                source.Children.Add(DotUi.Label(trust, "caption muted"));
+                source.Children.Add(DotUi.Label(trust, "dot-meta"));
             }
         }
-        _body.Children.Add(DotUi.Row(heading, source));
+        var head = DotUi.Row(heading, source);
+        head.SizeChanged += (_, _) =>
+        {
+            var stacked = head.Bounds.Width < 510;
+            head.RowDefinitions = new RowDefinitions(stacked ? "Auto,Auto" : "Auto");
+            head.RowSpacing = 6;
+            Grid.SetColumn(source, stacked ? 0 : 1);
+            Grid.SetRow(source, stacked ? 1 : 0);
+            source.HorizontalAlignment = stacked ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+        };
+        _body.Children.Add(head);
         var tasks = _report?.Tasks ?? [];
         var counts = DotTaskProjection.Count(tasks);
-        var metrics = new UniformGrid { Columns = 4 };
+        var metrics = new UniformGrid { Columns = 4, Margin = new Thickness(-4) };
         metrics.Children.Add(Metric("AllTasks", counts.Total, "strong"));
         metrics.Children.Add(Metric("InProgress", counts.InProgress, "working"));
         metrics.Children.Add(Metric("TaskCompleted", counts.Completed, "success"));
@@ -94,7 +107,10 @@ internal sealed class DotTasksPane : UserControl
         _body.Children.Add(metrics);
         if (tasks.Count == 0)
         {
-            var empty = new StackPanel { Spacing = 7, Children = { DotUi.Mark(20), DotUi.Label("NoTasks", "heading"), DotUi.Label("ReportedOnly", "muted small") } };
+            var clock = new LineIcon { Data = IconGeometry.Clock, Width = 20, Height = 20, HorizontalAlignment = HorizontalAlignment.Left };
+            var back = DotUi.Button("Back", "compact");
+            back.Click += (_, _) => BackRequested?.Invoke();
+            var empty = new StackPanel { Spacing = 9, Children = { clock, DotUi.Label("NoTasks", "dot-section"), DotUi.Body(DotUi.Text("ReportedOnly"), "muted small"), back } };
             _body.Children.Add(DotUi.Card(empty));
             return;
         }
@@ -109,12 +125,18 @@ internal sealed class DotTasksPane : UserControl
     private static Border Metric(string label, int count, string tone)
     {
         var text = DotUi.Body(count.ToString(System.Globalization.CultureInfo.CurrentCulture), $"heading {tone}");
-        text.FontSize = 22;
-        var content = new StackPanel { Spacing = 5, Children = { DotUi.Label(label, "muted small"), text } };
+        text.FontSize = 20;
+        text.LineHeight = 29;
+        var caption = DotUi.Label(label, "muted small");
+        caption.FontSize = 10.5;
+        caption.LineHeight = 15;
+        var content = new StackPanel { Spacing = 4, Children = { caption, text } };
         var card = DotUi.Card(content, "ParleySurfaceBrush");
         if (tone == "working")
             text[!TextBlock.ForegroundProperty] = new DynamicResourceExtension("ParleyWorkingTextBrush");
-        card.Margin = new Thickness(0, 0, 8, 4);
+        card.Margin = new Thickness(4);
+        card.Padding = new Thickness(10, 9);
+        card.CornerRadius = new CornerRadius(9);
         return card;
     }
 
@@ -133,7 +155,7 @@ internal sealed class DotTasksPane : UserControl
 
     private void AddFilter(string id, string title)
     {
-        var button = new Button { Content = title, Margin = new Thickness(0, 0, 6, 5) };
+        var button = new Button { Content = title, Margin = new Thickness(4, 0, 0, 0), Height = 24, MinHeight = 24, FontWeight = FontWeight.Normal };
         button.Classes.AddRange(["quiet", "pill", "dot-task-filter"]);
         button.Classes.Set("selected", _filter == id);
         AutomationProperties.SetName(button, title);
@@ -151,8 +173,8 @@ internal sealed class DotTasksPane : UserControl
     {
         var cells = Cells((DotUi.Label("TaskColumn", "caption muted"), DotUi.Label("AgentColumn", "caption muted"),
             DotUi.Label("StateColumn", "caption muted"), DotUi.Label("LastReport", "caption muted")));
-        var border = new Border { Child = cells, Padding = new Thickness(12, 9) };
-        border[!Border.BackgroundProperty] = new DynamicResourceExtension("ParleyRaisedBrush");
+        var border = new Border { Child = cells, Padding = new Thickness(10, 9) };
+        border[!Border.BackgroundProperty] = new DynamicResourceExtension("ParleySurface2Brush");
         return border;
     }
 
@@ -172,23 +194,23 @@ internal sealed class DotTasksPane : UserControl
         for (var index = 0; index < filtered.Count; index++)
         {
             var task = filtered[index];
-            var title = Truncated(task.Title, "strong");
-            var agent = Truncated(task.Agent, "body");
+            var title = Truncated(task.Title, "label");
+            var agent = Truncated(task.Agent, "label");
             var notes = Truncated(task.Notes ?? DotUi.Text("NotReported"), "muted small");
-            var state = Badge(task.State);
+            var state = DotUi.Tag(DotUi.Text(DotTaskProjection.Label(task.State)), DotTaskProjection.Tone(task.State));
             var cells = Cells((title, agent, state, notes));
             var row = new Button
             {
                 Content = cells,
-                Padding = new Thickness(12, 10),
+                Padding = new Thickness(10, 9),
                 BorderThickness = new Thickness(0),
                 CornerRadius = new CornerRadius(0),
-                MinHeight = 48,
+                MinHeight = 53,
                 HorizontalAlignment = HorizontalAlignment.Stretch,
                 HorizontalContentAlignment = HorizontalAlignment.Stretch,
                 VerticalContentAlignment = VerticalAlignment.Center
             };
-            row.Classes.AddRange(["quiet"]);
+            row.Classes.AddRange(["quiet", "dot-task-row"]);
             row.Classes.Set("selected", task.TaskId == _selected);
             AutomationProperties.SetName(row, task.Title);
             row.Click += (_, _) => Select(task.TaskId);
@@ -206,7 +228,7 @@ internal sealed class DotTasksPane : UserControl
     private static Grid Cells((Control Task, Control Agent, Control Status, Control Report) cells)
     {
         var (task, agent, status, report) = cells;
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("1.4*,1.05*,132,1.4*"), ColumnSpacing = 12, Children = { task, agent, status, report } };
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("1.3*,1*,96,2*"), ColumnSpacing = 12, Children = { task, agent, status, report } };
         Grid.SetColumn(agent, 1);
         Grid.SetColumn(status, 2);
         Grid.SetColumn(report, 3);
@@ -216,26 +238,13 @@ internal sealed class DotTasksPane : UserControl
     private static TextBlock Truncated(string value, string classes)
     {
         var text = DotUi.Body(value, classes);
-        text.MaxLines = 2;
+        text.MaxLines = 3;
+        text.LineHeight = 17;
+        if (classes == "muted small")
+            text.FontWeight = FontWeight.Normal;
         text.TextTrimming = TextTrimming.CharacterEllipsis;
         ToolTip.SetTip(text, value);
         return text;
-    }
-
-    private static Border Badge(string state)
-    {
-        var tone = DotTaskProjection.Tone(state);
-        var text = DotUi.Label(DotTaskProjection.Label(state), $"caption {tone}");
-        text.TextWrapping = TextWrapping.Wrap;
-        var badge = new Border { Child = text, Padding = new Thickness(7, 3), CornerRadius = new CornerRadius(10), HorizontalAlignment = HorizontalAlignment.Left };
-        if (tone == "working")
-            text[!TextBlock.ForegroundProperty] = new DynamicResourceExtension("ParleyWorkingTextBrush");
-        var brush = tone switch
-        {
-            "success" => "ParleySuccessTintBrush", "working" => "ParleyWorkingTintBrush", "warning" => "ParleyWarningTintBrush", _ => "ParleyRaisedBrush"
-        };
-        badge[!Border.BackgroundProperty] = new DynamicResourceExtension(brush);
-        return badge;
     }
 
     private void Select(string id)
@@ -258,27 +267,7 @@ internal sealed class DotTasksPane : UserControl
             _details.Content = null;
             return;
         }
-        var title = new StackPanel { Spacing = 4, Children = { DotUi.Body(selected.Title, "heading"), DotUi.Body(selected.Agent, "muted small") } };
-        var fields = new WrapPanel { Orientation = Orientation.Horizontal };
-        var model = selected.Model ?? DotUi.Text("NotReported");
-        var dependencies = selected.DependsOn.Count == 0 ? DotUi.Text("NoDependencies") : string.Join(", ", selected.DependsOn.Select(id => tasks.FirstOrDefault(task => task.TaskId == id)?.Title ?? id));
-        fields.Children.Add(Field("Model", model));
-        fields.Children.Add(Field("Dependencies", dependencies));
-        var body = new StackPanel { Spacing = 12, Children =
-        {
-            DotUi.Row(title, Badge(selected.State)), fields, DotUi.Label("LastReport", "caption muted"),
-            DotUi.Body(selected.Notes ?? DotUi.Text("NotReported")), DotUi.Label("ReportedOnly", "muted small")
-        }};
-        _details.Content = DotUi.Card(body);
-    }
-
-    private static Control Field(string label, string value)
-    {
-        var content = new StackPanel { Spacing = 4, MaxWidth = 330, Margin = new Thickness(0, 0, 24, 8), Children =
-        {
-            DotUi.Label(label, "caption muted"), DotUi.Body(value, "strong")
-        }};
-        return content;
+        _details.Content = DotUi.TaskDetail(selected, tasks);
     }
 }
 

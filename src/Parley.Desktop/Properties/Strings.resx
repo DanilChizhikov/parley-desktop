@@ -1063,10 +1063,10 @@
     <value>No automatic project sharing. Choose a project or files explicitly for this request.</value>
   </data>
   <data name="DotProjectBrief" xml:space="preserve">
-    <value>Project brief &amp; instructions</value>
+    <value>Project brief</value>
   </data>
   <data name="DotSelectedFiles" xml:space="preserve">
-    <value>Project + selected files</value>
+    <value>Selected files</value>
   </data>
   <data name="DotChooseFiles" xml:space="preserve">
     <value>Choose files</value>
@@ -1102,7 +1102,7 @@
     <value>Edit</value>
   </data>
   <data name="DotPrompt" xml:space="preserve">
-    <value>Message your personal Dot…</value>
+    <value>Message your Dot</value>
   </data>
   <data name="DotSend" xml:space="preserve">
     <value>Send</value>
@@ -1189,7 +1189,7 @@
     <value>External assistant · updates are based on received messages, not token streaming. Parley does not manage Dot’s hidden agents.</value>
   </data>
   <data name="DotEmptyConversation" xml:space="preserve">
-    <value>Start a conversation. Your chats are independent of coding projects.</value>
+    <value>Send a task and optionally attach project context. Dot can coordinate work and report results asynchronously.</value>
   </data>
   <data name="DotPreviewOnly" xml:space="preserve">
     <value>Preview only</value>
@@ -1291,7 +1291,7 @@
     <value>Latest received task report only. Hidden agents are never inferred.</value>
   </data>
   <data name="DotNoTasks" xml:space="preserve">
-    <value>No reported tasks yet. Tasks appear only after an accepted update.</value>
+    <value>Waiting for the first task report</value>
   </data>
   <data name="DotNoGraph" xml:space="preserve">
     <value>The graph appears after a task update has been accepted. Parley does not infer hidden agents.</value>
@@ -1647,6 +1647,22 @@
   <data name="DotMailTestInboxFailed" xml:space="preserve">
     <value>IMAP sign-in succeeded, but the inbox could not be opened. Check mailbox permissions and provider availability.</value>
   </data>
+  <data name="DotIdleTitle" xml:space="preserve"><value>Ask your Dot to coordinate work</value></data>
+  <data name="DotTryExample" xml:space="preserve"><value>Try an example request</value></data>
+  <data name="DotExample" xml:space="preserve"><value>Review the composer layout, delegate independent checks for the three themes, and return a report before any changes.</value></data>
+  <data name="DotConnectFirst" xml:space="preserve"><value>Connect your Dot first</value></data>
+  <data name="DotSettingsTitle" xml:space="preserve"><value>Dot connection</value></data>
+  <data name="DotAsyncRelay" xml:space="preserve"><value>Async relay</value></data>
+  <data name="DotWaitingToSend" xml:space="preserve"><value>Waiting to send</value></data>
+  <data name="DotNotDelivered" xml:space="preserve"><value>Not yet delivered</value></data>
+  <data name="DotTransport" xml:space="preserve"><value>Transport</value></data>
+  <data name="DotEmailRelay" xml:space="preserve"><value>Email relay</value></data>
+  <data name="DotScopeSent" xml:space="preserve"><value>Request context</value></data>
+  <data name="DotUpdates" xml:space="preserve"><value>Updates</value></data>
+  <data name="DotAsyncReplies" xml:space="preserve"><value>Asynchronous replies</value></data>
+  <data name="DotExecution" xml:space="preserve"><value>Execution</value></data>
+  <data name="DotManaged" xml:space="preserve"><value>Managed by Dot</value></data>
+  <data name="DotExternalTask" xml:space="preserve"><value>External task</value></data>
   <data name="DotContextHeader" xml:space="preserve"><value>Context</value></data>
   <data name="DotSeparateConversations" xml:space="preserve"><value>· Separate conversations</value></data>
   <data name="DotRelayConnected" xml:space="preserve"><value>Relay connected</value></data>
