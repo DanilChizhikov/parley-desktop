@@ -14,11 +14,13 @@
         <Button x:Name="WorkspaceRailButton" Classes="quiet icon rail-item selected">
           <ui:LineIcon Data="{x:Static ui:IconGeometry.MessageSquareText}" Width="18" Height="18" />
         </Button>
-        <Button x:Name="PersonalDotRailButton" Classes="quiet icon rail-item">
-          <ui:LineIcon Data="{x:Static ui:IconGeometry.CircleDot}" Width="18" Height="18" />
-        </Button>
         <Button x:Name="AgentsRailButton" Classes="quiet icon rail-item">
           <ui:LineIcon Data="{x:Static ui:IconGeometry.Network}" Width="18" Height="18" />
+        </Button>
+        <Button x:Name="PersonalDotRailButton" Classes="quiet icon rail-item">
+          <Border Width="20" Height="20" CornerRadius="5" Background="{DynamicResource ParleyTextBrush}">
+            <Border Width="7" Height="7" CornerRadius="3.5" Background="{DynamicResource ParleyFrameBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          </Border>
         </Button>
       </StackPanel>
       <StackPanel Grid.Row="2" Spacing="4" HorizontalAlignment="Center">

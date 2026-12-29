@@ -20,6 +20,10 @@ internal sealed class DotGraphView : Grid
     private readonly TextBlock _zoom = DotUi.Body("100%", "mono muted");
     private readonly TextBlock _subtitle = DotUi.Body("", "muted small");
     private readonly ContentControl _details = new();
+    private readonly ContentControl _empty = new() { VerticalAlignment = VerticalAlignment.Top };
+    private readonly Grid _tools;
+    private readonly WrapPanel _legend;
+    private readonly ScrollViewer _detailsScroll;
     private readonly Dictionary<string, Button> _buttons = new(StringComparer.Ordinal);
     private readonly Dictionary<string, List<DotGraphEdge>> _incident = new(StringComparer.Ordinal);
     private readonly List<DotGraphEdge> _rootEdges = [];
@@ -31,6 +35,7 @@ internal sealed class DotGraphView : Grid
     private string? _selected;
     private string? _dragNode;
     private Point? _start;
+    private IPointer? _dragPointer;
     private Vector _startPan;
     private Point _startNode;
     private bool _draggingNode;
@@ -55,8 +60,8 @@ internal sealed class DotGraphView : Grid
         var caption = new StackPanel { Spacing = 2, Children = { title, _subtitle } };
         var badge = Badge((DotUi.Text("GraphAsync"), "muted"));
         var heading = DotUi.Row(caption, badge);
-        var tools = new WrapPanel { Orientation = Orientation.Horizontal, Children = { hint, toolbar } };
-        var head = new StackPanel { Spacing = 8, Children = { heading, tools } };
+        _tools = DotUi.Row(hint, toolbar);
+        var head = new StackPanel { Spacing = 8, Children = { heading, _tools } };
         Children.Add(head);
 
         var transform = new TransformGroup();
@@ -66,7 +71,7 @@ internal sealed class DotGraphView : Grid
         var dots = new DotGrid { IsHitTestVisible = false };
         _viewport.Child = new Grid { Children = { dots, canvas } };
         _viewport.Classes.Add("agent-canvas");
-        _viewport[!Border.BackgroundProperty] = new DynamicResourceExtension("ParleyCanvasBrush");
+        _viewport[!Border.BackgroundProperty] = new DynamicResourceExtension("ParleyCardBrush");
         _viewport[!Border.BorderBrushProperty] = new DynamicResourceExtension("ParleyBorderBrush");
         _viewport.BorderThickness = new Thickness(1);
         _viewport.CornerRadius = new CornerRadius(9);
@@ -75,23 +80,30 @@ internal sealed class DotGraphView : Grid
         Grid.SetRow(_viewport, 1);
         Children.Add(_viewport);
 
-        var legend = new WrapPanel { Orientation = Orientation.Horizontal, Children = { Legend(false), Legend(true) } };
-        Grid.SetRow(legend, 2);
-        Children.Add(legend);
-        var detailsScroll = new ScrollViewer { Content = _details, MaxHeight = 136 };
-        Grid.SetRow(detailsScroll, 3);
-        Children.Add(detailsScroll);
+        _legend = new WrapPanel { Orientation = Orientation.Horizontal, Children = { Legend(false), Legend(true) } };
+        Grid.SetRow(_legend, 2);
+        Children.Add(_legend);
+        _detailsScroll = new ScrollViewer { Content = _details, MaxHeight = 136 };
+        Grid.SetRow(_detailsScroll, 3);
+        Children.Add(_detailsScroll);
+        _empty.Content = DotUi.Card(new StackPanel { Spacing = 5, Children = { DotUi.Label("NoGraphTitle", "strong"), DotUi.Body(DotUi.Text("NoGraph"), "muted small") } });
+        Grid.SetRow(_empty, 1);
+        Children.Add(_empty);
 
         _viewport.PointerPressed += BeginPan;
         _viewport.PointerMoved += MovePointer;
         _viewport.PointerReleased += EndPointer;
-        _viewport.PointerCaptureLost += (_, _) => ClearDrag();
+        _viewport.PointerCaptureLost += (_, args) =>
+        {
+            if (ReferenceEquals(_dragPointer, args.Pointer))
+                ClearDrag();
+        };
         _viewport.PointerWheelChanged += (_, args) =>
         {
             ZoomAt(args.Delta.Y > 0 ? 1.18 : 1 / 1.18, args.GetPosition(_viewport));
             args.Handled = true;
         };
-        _viewport.SizeChanged += (_, _) => { if (_fit) Fit(); };
+        _viewport.SizeChanged += (_, _) => { if (_fit && _tasks.Count > 0) Fit(); };
         minus.Click += (_, _) => CenterZoom(1 / 1.18);
         plus.Click += (_, _) => CenterZoom(1.18);
         fit.Click += (_, _) => Fit();
@@ -116,8 +128,10 @@ internal sealed class DotGraphView : Grid
         }
         if (_selected is not null && !_tasks.Any(task => task.TaskId == _selected))
             _selected = null;
+        if (_draggingNode && _dragNode is { } dragged && !_tasks.Any(task => task.TaskId == dragged))
+            ClearDrag();
         Draw();
-        if (_fit)
+        if (_fit && _tasks.Count > 0)
             Fit();
     }
 
@@ -141,9 +155,13 @@ internal sealed class DotGraphView : Grid
         _subtitle.Text = _tasks.Count == 0
             ? DotUi.Text("GraphEmptySubtitle")
             : DotUi.Text("GraphSnapshot");
-        if (_tasks.Count == 0)
+        var populated = _tasks.Count > 0;
+        _empty.IsVisible = !populated;
+        _tools.IsVisible = _viewport.IsVisible = _legend.IsVisible = _detailsScroll.IsVisible = populated;
+        if (!populated)
         {
-            _details.Content = DotUi.Card(DotUi.Body(DotUi.Text("NoGraph"), "muted"));
+            _details.Content = null;
+            ClearDrag();
             return;
         }
 
@@ -344,30 +362,32 @@ internal sealed class DotGraphView : Grid
 
     private void BeginPan(object? sender, PointerPressedEventArgs args)
     {
-        if (!args.GetCurrentPoint(_viewport).Properties.IsLeftButtonPressed || _draggingNode)
+        if (_dragPointer is not null || !args.GetCurrentPoint(_viewport).Properties.IsLeftButtonPressed || _draggingNode)
             return;
         _start = args.GetPosition(_viewport);
         _startPan = new Vector(_pan.X, _pan.Y);
         _moved = false;
-        args.Pointer.Capture(_viewport);
+        _dragPointer = args.Pointer;
+        _dragPointer.Capture(_viewport);
     }
 
     private void BeginNode(string? id, PointerPressedEventArgs args)
     {
-        if (!args.GetCurrentPoint(_viewport).Properties.IsLeftButtonPressed || !_layout.TryGetPosition(id, out _startNode))
+        if (_dragPointer is not null || !args.GetCurrentPoint(_viewport).Properties.IsLeftButtonPressed || !_layout.TryGetPosition(id, out _startNode))
             return;
         Select(id);
         _dragNode = id;
         _draggingNode = true;
         _start = args.GetPosition(_viewport);
         _moved = false;
-        args.Pointer.Capture(_viewport);
+        _dragPointer = args.Pointer;
+        _dragPointer.Capture(_viewport);
         args.Handled = true;
     }
 
     private void MovePointer(object? sender, PointerEventArgs args)
     {
-        if (_start is not { } start)
+        if (!ReferenceEquals(_dragPointer, args.Pointer) || _start is not { } start)
             return;
         var point = args.GetPosition(_viewport);
         var delta = new Vector(point.X - start.X, point.Y - start.Y);
@@ -389,18 +409,21 @@ internal sealed class DotGraphView : Grid
 
     private void EndPointer(object? sender, PointerReleasedEventArgs args)
     {
-        if (_start is null)
+        if (!ReferenceEquals(_dragPointer, args.Pointer))
             return;
         ClearDrag();
-        args.Pointer.Capture(null);
         args.Handled = true;
     }
 
     private void ClearDrag()
     {
+        var pointer = _dragPointer;
+        _dragPointer = null;
         _start = null;
         _dragNode = null;
         _draggingNode = false;
+        if (pointer?.Captured == _viewport)
+            pointer.Capture(null);
     }
 
     private void CenterZoom(double factor) => ZoomAt(factor, new Point(_viewport.Bounds.Width / 2, _viewport.Bounds.Height / 2));

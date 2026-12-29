@@ -69,23 +69,44 @@ internal sealed class DotContextChooser : Border
             _projectButtons.Children.Add(button);
             _projectsShown.Add(button);
         }
-        var heading = DotUi.Label("ContextToShare", "heading");
+        var heading = new StackPanel { Spacing = 3, Children = { DotUi.Label("ContextToShare", "strong"), DotUi.Body(DotUi.Text("ContextHelp"), "muted small") } };
+        var close = DotUi.Icon("CloseContext", IconGeometry.Close);
+        close.VerticalAlignment = VerticalAlignment.Top;
+        var headingIcon = new LineIcon { Data = IconGeometry.Layers, Width = 16, Height = 16, Margin = new Thickness(0, 2, 0, 0), VerticalAlignment = VerticalAlignment.Top };
+        var headerContent = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), ColumnSpacing = 8, Children = { headingIcon, heading, close } };
+        Grid.SetColumn(heading, 1);
+        Grid.SetColumn(close, 2);
+        var header = new Border { Child = headerContent, Padding = new Thickness(14, 12), BorderThickness = new Thickness(0, 0, 0, 1) };
+        header[!Border.BorderBrushProperty] = new DynamicResourceExtension("ParleyBorderBrush");
         var cancel = DotUi.Button("Cancel", "quiet compact");
         var actions = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, Children = { cancel, _apply } };
+        var shield = new LineIcon { Data = IconGeometry.Shield, Width = 14, Height = 14, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 0, 0) };
+        shield.Classes.Add("muted");
+        var notice = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 6, Children = { shield, _notice } };
+        Grid.SetColumn(_notice, 1);
+        var footer = new Border { Child = DotUi.Row(notice, actions), Padding = new Thickness(12, 10), BorderThickness = new Thickness(0, 1, 0, 0) };
+        footer[!Border.BorderBrushProperty] = new DynamicResourceExtension("ParleyBorderBrush");
         _projectCard = DotUi.Card(_projectChoices);
-        var body = new StackPanel { Spacing = 8, Children =
+        var body = new StackPanel { Spacing = 5, Margin = new Thickness(9), Children =
         {
-            heading, DotUi.Body(DotUi.Text("ContextHelp"), "muted small"),
-            _scopeCards[0], _scopeCards[1], _scopeCards[2], _projectCard, _briefPreview, _choose, _fileRows, _notice, actions
+            _scopeCards[0], _scopeCards[1], _scopeCards[2], _projectCard, _briefPreview, _choose, _fileRows
         }};
         var scroller = new ScrollViewer { Content = body, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
-        Child = DotUi.Card(scroller, "ParleyPopoverBrush");
-        Width = 398;
+        var panel = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto"), Children = { header, scroller, footer } };
+        Grid.SetRow(scroller, 1);
+        Grid.SetRow(footer, 2);
+        var surface = DotUi.Card(panel, "ParleyPopoverBrush");
+        surface.Padding = new Thickness(0);
+        surface.CornerRadius = new CornerRadius(12);
+        surface.ClipToBounds = true;
+        Child = surface;
+        MaxWidth = 438;
         MaxHeight = 525;
         ClipToBounds = true;
         _message.IsCheckedChanged += (_, _) => Refresh();
         _brief.IsCheckedChanged += (_, _) => Refresh();
         _files.IsCheckedChanged += (_, _) => Refresh();
+        close.Click += (_, _) => Cancelled?.Invoke();
         cancel.Click += (_, _) => Cancelled?.Invoke();
         _apply.Click += (_, _) => Apply();
         _choose.Click += async (_, _) => await ChooseAsync();
@@ -100,9 +121,9 @@ internal sealed class DotContextChooser : Border
         icon.HorizontalAlignment = HorizontalAlignment.Center;
         icon.VerticalAlignment = VerticalAlignment.Center;
         var text = new StackPanel { Spacing = 4, Children = { DotUi.Label(title, "strong"), DotUi.Body(DotUi.Text(description), "muted small") } };
-        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 8, Children = { frame, text } };
+        var row = new Grid { FlowDirection = FlowDirection.LeftToRight, ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 8, Children = { frame, text } };
         Grid.SetColumn(text, 1);
-        var button = new RadioButton { Content = row, GroupName = "dot-context-message", HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+        var button = new RadioButton { Content = row, FlowDirection = FlowDirection.RightToLeft, GroupName = "dot-context-message", HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
         AutomationProperties.SetName(button, DotUi.Text(title));
         return button;
     }

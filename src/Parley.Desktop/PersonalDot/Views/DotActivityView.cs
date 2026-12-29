@@ -8,15 +8,22 @@ namespace Parley.Desktop.PersonalDot.Views;
 
 internal static class DotActivityView
 {
-    internal static Control Relay(DotWorkspaceState state, string status)
+    internal static Control Relay(DotWorkspaceState state, string status, Action configure)
     {
-        var relay = DotUi.Label("Relay", "strong");
-        var identity = DotUi.Body(state.Settings.Enabled ? $"{DotUi.Text("Dotmail")} · {DotUi.Text(state.ConnectionVerified ? "ConnectionVerified" : "ConnectionUnverified")}" : DotUi.Text("NotConnected"), "small muted");
-        var label = DotUi.Label(status, DotStatusPresentation.Tone(status) + " small");
-        var body = new StackPanel { Spacing = 5, Children = { DotUi.Row(relay, label), identity } };
-        if (state.Settings.Enabled && !string.IsNullOrWhiteSpace(state.Settings.Recipient))
-            body.Children.Add(DotUi.Body(state.Settings.Recipient, "mono muted"));
-        return DotUi.Card(body);
+        var subtitle = DotUi.Label("ExternalRelay", "faint small");
+        var identity = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center,
+            Children = { DotUi.Mark(16), DotUi.Label("Name", "strong small"), subtitle } };
+        var connected = DotUi.Label(state.ConnectionVerified ? "RelayConnected" : "NotConnected", "small muted");
+        var settings = DotUi.Icon("ConnectionSettings", IconGeometry.Settings);
+        settings.Click += (_, _) => configure();
+        var details = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center,
+            Children = { Marker(state.ConnectionVerified ? "success" : "warning"), connected, settings } };
+        ToolTip.SetTip(details, DotUi.Text(status));
+        var row = DotUi.Row(identity, details);
+        var strip = new Border { Child = row, Padding = new Thickness(12, 5), MinHeight = 34, BorderThickness = new Thickness(0, 0, 0, 1) };
+        strip[!Border.BorderBrushProperty] = new DynamicResourceExtension("ParleyBorderBrush");
+        strip.SizeChanged += (_, _) => subtitle.IsVisible = strip.Bounds.Width >= 470;
+        return strip;
     }
 
     internal static Control Timeline(DotConversation? conversation)
@@ -51,7 +58,7 @@ internal static class DotActivityView
             var status = DotStatusPresentation.For(conversation);
             AddEvent(body, ("LatestReport", $"{DotUi.Text(status)} · {when}", DotStatusPresentation.Tone(status)));
             if (report.Status == DotReportStatus.Working)
-                AddEvent(body, ("NextReplyPending", DotUi.Text("NoLiveTelemetry"), "info"));
+                AddEvent(body, ("NextReplyPending", DotUi.Text("NoLiveTelemetry"), "working"));
             if (report.Status == DotReportStatus.Question)
                 AddEvent(body, ("DecisionRequested", DotUi.Text("ReplyInConversation"), "warning"));
         }
@@ -69,7 +76,7 @@ internal static class DotActivityView
         var waiting = tasks.Count(task => task.State is "queued" or "waiting" or "blocked");
         var row = new WrapPanel { Children =
         {
-            Metric(tasks.Count, "Tasks", "strong"), Metric(running, "InProgress", "info"),
+            Metric(tasks.Count, "Tasks", "strong"), Metric(running, "InProgress", "working"),
             Metric(completed, "Completed", "success"), Metric(waiting, "Waiting", "muted")
         }};
         var buttons = new WrapPanel();
@@ -81,9 +88,9 @@ internal static class DotActivityView
         buttons.Children.Add(graphButton);
         var when = conversation.ReportAt?.LocalDateTime.ToString("g") ?? DotUi.Text("NotReported");
         var detail = DotUi.Body($"{DotUi.Text("LastReport")}: {when}", "caption");
-        var title = DotUi.Label("Orchestration", "strong");
+        var title = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { new LineIcon { Data = IconGeometry.Network, Width = 14, Height = 14 }, DotUi.Label("Orchestration", "strong") } };
         var label = DotUi.Label("ReportedSnapshot", "caption");
-        var body = new StackPanel { Spacing = 8, Children = { DotUi.Row(title, label), row, detail, buttons } };
+        var body = new StackPanel { Spacing = 8, Children = { DotUi.Row(title, label), row, DotUi.Row(detail, buttons) } };
         return DotUi.Card(body);
     }
 
@@ -96,6 +103,7 @@ internal static class DotActivityView
             "warning" => "ParleyWarningBrush",
             "danger" => "ParleyDangerBrush",
             "info" => "ParleyInfoBrush",
+            "working" => "ParleyWorkingBrush",
             _ => "ParleyMutedBrush",
         };
         marker[!Border.BackgroundProperty] = new DynamicResourceExtension(key);
@@ -119,6 +127,8 @@ internal static class DotActivityView
     private static Control Metric(int count, string key, string tone)
     {
         var number = DotUi.Body(count.ToString(), tone);
+        if (tone == "working")
+            number[!TextBlock.ForegroundProperty] = new DynamicResourceExtension("ParleyWorkingTextBrush");
         var text = DotUi.Label(key, "small muted");
         return new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Margin = new Thickness(0, 0, 14, 4), Children = { number, text } };
     }

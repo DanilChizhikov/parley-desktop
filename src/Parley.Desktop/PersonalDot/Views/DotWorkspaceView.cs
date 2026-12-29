@@ -27,6 +27,9 @@ internal sealed class DotWorkspaceView : IAsyncDisposable
     private readonly TextBox _search = new() { PlaceholderText = DotUi.Text("Search") };
     private readonly StackPanel _rows = new() { Spacing = 3 };
     private readonly TextBlock _sidebarConnection = DotUi.Body("", "muted small");
+    private readonly ContentControl _sidebarMarker = new();
+    private readonly ContentControl _relay = new();
+    private readonly Button _headerContext = DotUi.Button("ContextHeader", "compact", IconGeometry.Layers);
     private readonly DotTasksPane _tasks = new();
     private readonly Button _new = DotUi.Button("NewConversation", "primary", IconGeometry.Add);
     private readonly Button _settings = DotUi.Icon("ConnectionSettings", IconGeometry.Settings);
@@ -35,26 +38,28 @@ internal sealed class DotWorkspaceView : IAsyncDisposable
     private readonly Button _graphTab = DotUi.Button("Graph", "quiet compact", IconGeometry.Network);
     private readonly TextBlock _heading = DotUi.Body("", "strong");
     private readonly TextBlock _headingContext = DotUi.Body("", "muted small");
-    private readonly TextBlock _status = DotUi.Body("", "small");
     private readonly TextBlock _error = DotUi.Body("", "warning small");
     private readonly ContentControl _body = new();
     private readonly ContentControl _details = new();
     private readonly DotConnectionView _connection = new();
     private readonly DotGraphView _graph = new();
-    private readonly StackPanel _messages = new() { Spacing = 18, MaxWidth = 736, HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(22, 16) };
+    private readonly StackPanel _messages = new() { Spacing = 16, MaxWidth = 736, HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(24, 16) };
     private readonly ScrollViewer _transcript;
     private readonly TextBox _prompt = new() { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, PlaceholderText = DotUi.Text("Prompt"), MinHeight = 66, MaxHeight = 154 };
     private readonly StackPanel _draftReview = new() { Spacing = 5, IsVisible = false };
     private readonly Button _reconfirm = DotUi.Button("ReconfirmDraft", "compact");
-    private readonly Button _send = DotUi.Button("Send", "primary compact", IconGeometry.Send);
+    private readonly Button _send = DotUi.Icon("Send", IconGeometry.Send);
     private readonly Button _context = DotUi.Button("MessageOnly", "quiet compact", IconGeometry.Layers);
     private readonly ContentControl _contextHost = new() { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom };
     private readonly Grid _chat;
     private readonly Grid _page;
     private readonly Grid _main;
     private readonly Border _detailRail;
-    private readonly Button _detailsButton = DotUi.Icon("Details", IconGeometry.PanelRight);
+    private readonly Button _detailsButton = DotUi.Icon("Activity", IconGeometry.Activity);
     private readonly TextBlock _footer = DotUi.Body("", "muted small");
+    private readonly TextBlock _footerContext = DotUi.Body("", "mono faint");
+    private readonly ContentControl _footerMarker = new();
+    private readonly TextBlock _footerTelemetry = DotUi.Label("NoLiveTelemetry", "faint small");
 
     private DotWorkspaceState _state = new();
     private Guid? _selected;
@@ -64,7 +69,7 @@ internal sealed class DotWorkspaceView : IAsyncDisposable
     private bool _busy;
     private bool _editingConnection;
     private bool _updatingDraft;
-    private bool _detailsOpen = true;
+    private bool _detailsOpen;
     private bool _preview;
     private bool _sending;
     private string? _messageRevision;
@@ -75,7 +80,7 @@ internal sealed class DotWorkspaceView : IAsyncDisposable
     internal Control Sidebar { get; }
     internal Control Main { get; }
     internal Control Title { get; }
-    internal Control Footer => _footer;
+    internal Control Footer { get; }
     internal IReadOnlyList<DotConversation> Conversations => _state.Conversations;
 
     internal DotWorkspaceView(DotWorkspaceService service, ISecretStore secrets, Func<IReadOnlyList<WorkspaceProject>> projects)
@@ -89,12 +94,25 @@ internal sealed class DotWorkspaceView : IAsyncDisposable
         _page = new Grid { ColumnDefinitions = new ColumnDefinitions("*,300"), Children = { _body, _detailRail } };
         Grid.SetColumn(_detailRail, 1);
         var tabs = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, Children = { _chatTab, _tasksTab, _graphTab } };
-        var titles = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center, Children = { _heading, _headingContext } };
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Children = { _status, _detailsButton } };
-        var head = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), ColumnSpacing = 12, Margin = new Thickness(10, 7), Children = { tabs, titles, actions } };
+        var segment = DotUi.Card(tabs, "ParleySurfaceBrush");
+        segment.Padding = new Thickness(3);
+        segment.CornerRadius = new CornerRadius(8);
+        _heading.TextWrapping = TextWrapping.NoWrap;
+        _heading.TextTrimming = TextTrimming.CharacterEllipsis;
+        _heading.MaxWidth = 250;
+        _heading.VerticalAlignment = VerticalAlignment.Center;
+        _headingContext.VerticalAlignment = VerticalAlignment.Center;
+        var labels = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 5, VerticalAlignment = VerticalAlignment.Center, ClipToBounds = true, Children = { _heading, _headingContext } };
+        Grid.SetColumn(_headingContext, 1);
+        var titles = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 6, Children = { DotUi.Mark(14), labels } };
+        Grid.SetColumn(labels, 1);
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Children = { _headerContext, _detailsButton } };
+        var head = new Grid { Height = 42, ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), ColumnSpacing = 10, Margin = new Thickness(10, 0), Children = { segment, titles, actions } };
+        var header = new Border { Child = head, BorderThickness = new Thickness(0, 0, 0, 1) };
+        header[!Border.BorderBrushProperty] = new DynamicResourceExtension("ParleyBorderBrush");
         Grid.SetColumn(titles, 1);
         Grid.SetColumn(actions, 2);
-        var card = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto"), Children = { head, _page, _error } };
+        var card = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto"), Children = { header, _page, _error } };
         Grid.SetRow(_page, 1);
         Grid.SetRow(_error, 2);
         _error.Margin = new Thickness(14, 0, 14, 6);
@@ -104,8 +122,12 @@ internal sealed class DotWorkspaceView : IAsyncDisposable
         _main = new Grid { Children = { border } };
         Main = _main;
         Sidebar = CreateSidebar();
+        var footerLeft = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center, Children = { _footerMarker, _footer, DotUi.Mark(12), DotUi.Label("PersonalDot", "muted small"), _footerContext } };
+        var footerRight = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center, Children = { DotUi.Label("AsyncShort", "muted small"), _footerTelemetry } };
+        Footer = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8, Margin = new Thickness(10, 0), ClipToBounds = true, Children = { footerLeft, footerRight } };
+        Grid.SetColumn(footerRight, 1);
         var title = DotUi.Label("PersonalDot", "strong");
-        var caption = DotUi.Label("ExternalAssistant", "muted small");
+        var caption = DotUi.Label("SeparateConversations", "faint small");
         Title = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center, Children = { DotUi.Mark(16), title, caption } };
         _new.Click += (_, _) => NewConversation();
         _settings.Click += (_, _) => OpenConnection();
@@ -114,6 +136,7 @@ internal sealed class DotWorkspaceView : IAsyncDisposable
         _tasksTab.Click += (_, _) => SelectTab("Tasks");
         _graphTab.Click += (_, _) => SelectTab("Graph");
         _detailsButton.Click += (_, _) => { _detailsOpen = !_detailsOpen; UpdateLayout(); };
+        _headerContext.Click += (_, _) => { if (_tab == "Chat" && !_editingConnection && CanShowChat()) OpenContext(); };
         _prompt.TextChanged += (_, _) => RememberDraft();
         _prompt.KeyDown += (_, args) =>
         {
@@ -219,8 +242,11 @@ internal sealed class DotWorkspaceView : IAsyncDisposable
         var settings = DotUi.Button("ConnectionSettings", "quiet compact", IconGeometry.Settings);
         settings.HorizontalAlignment = HorizontalAlignment.Stretch;
         settings.Click += (_, _) => OpenConnection();
-        var bottom = new StackPanel { Spacing = 4, Children = { _sidebarConnection, settings } };
-        var grid = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,Auto,*,Auto"), RowSpacing = 8, Margin = new Thickness(6, 8, 8, 8) };
+        var connection = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 7, Margin = new Thickness(6, 0), Children = { _sidebarMarker, _sidebarConnection } };
+        var footer = new StackPanel { Spacing = 6, Children = { connection, settings } };
+        var bottom = new Border { Child = footer, BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(0, 9, 0, 0) };
+        bottom[!Border.BorderBrushProperty] = new DynamicResourceExtension("ParleyBorderBrush");
+        var grid = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,Auto,*,Auto"), RowSpacing = 10, Margin = new Thickness(12, 10, 12, 8) };
         Control[] controls = [header, _new, _search, scroll, bottom];
         for (var index = 0; index < controls.Length; index++)
         {
@@ -228,6 +254,9 @@ internal sealed class DotWorkspaceView : IAsyncDisposable
             grid.Children.Add(controls[index]);
         }
         _new.HorizontalAlignment = HorizontalAlignment.Stretch;
+        _new.HorizontalContentAlignment = HorizontalAlignment.Center;
+        _search.Classes.AddRange(["search", "dot-search"]);
+        _search.InnerLeftContent = new LineIcon { Data = IconGeometry.Search, Width = 14, Height = 14, Margin = new Thickness(8, 0, 0, 0) };
         AutomationProperties.SetName(_search, DotUi.Text("Search"));
         return grid;
     }
@@ -235,19 +264,36 @@ internal sealed class DotWorkspaceView : IAsyncDisposable
     private Grid CreateChat()
     {
         AutomationProperties.SetName(_prompt, DotUi.Text("Prompt"));
-        var buttons = DotUi.Row(_context, _send);
+        _prompt.Classes.Add("dot-composer-input");
+        _prompt.MinHeight = 48;
+        _prompt.Padding = new Thickness(3, 5);
+        _send.Classes.Remove("compact");
+        _send.Classes.Remove("quiet");
+        _send.Classes.AddRange(["primary", "round"]);
+        var attachment = DotUi.Icon("ContextToShare", IconGeometry.Attach);
+        attachment.Click += (_, _) => OpenContext();
+        var identity = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, VerticalAlignment = VerticalAlignment.Center, Children = { DotUi.Mark(14), DotUi.Label("DotShort", "muted small") } };
+        var left = new WrapPanel { Children = { attachment, identity, _context, DotUi.Label("AsyncShort", "faint small") } };
+        var buttons = DotUi.Row(left, _send);
         _draftReview.Children.Add(DotUi.Body(DotUi.Text("StaleDraft"), "warning small"));
         _draftReview.Children.Add(_reconfirm);
-        var composer = new StackPanel { Spacing = 6, Children = { _draftReview, _prompt, buttons } };
+        var composer = new StackPanel { Spacing = 5, Children = { _draftReview, _prompt, buttons, DotUi.Label("ComposerRelayHint", "faint caption") } };
         var frame = DotUi.Card(composer);
-        frame.Margin = new Thickness(14, 0, 14, 10);
+        frame.CornerRadius = new CornerRadius(16);
+        frame.Classes.Add("dot-composer");
+        frame.ClearValue(Border.BorderBrushProperty);
+        frame.Padding = new Thickness(13, 10);
+        frame.Margin = new Thickness(24, 0, 24, 14);
         frame.MaxWidth = 736;
         frame.HorizontalAlignment = HorizontalAlignment.Stretch;
-        var grid = new Grid { RowDefinitions = new RowDefinitions("*,Auto"), Children = { _transcript, frame } };
-        Grid.SetRow(frame, 1);
-        grid.Children.Add(_contextHost);
-        Grid.SetRowSpan(_contextHost, 2);
-        _contextHost.Margin = new Thickness(8, 8, 12, 110);
+        var grid = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto"), Children = { _relay, _transcript, frame } };
+        Grid.SetRow(_transcript, 1);
+        Grid.SetRow(frame, 2);
+        _contextHost.HorizontalAlignment = HorizontalAlignment.Left;
+        var overlay = new Grid { MaxWidth = 736, HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(24, 0), Children = { _contextHost } };
+        grid.Children.Add(overlay);
+        Grid.SetRowSpan(overlay, 3);
+        _contextHost.Margin = new Thickness(0, 8, 0, 125);
         return grid;
     }
 
@@ -292,6 +338,11 @@ internal sealed class DotWorkspaceView : IAsyncDisposable
     {
         if (_busy)
             return;
+        if (_detailsOpen && _main.Bounds.Width > 0 && _main.Bounds.Width < 800)
+        {
+            _detailsOpen = false;
+            UpdateLayout();
+        }
         if (_contextHost.Content is not null)
         {
             CloseContext();
@@ -535,20 +586,20 @@ internal sealed class DotWorkspaceView : IAsyncDisposable
             var isToday = conversation.UpdatedAt.LocalDateTime.Date == DateTime.Today;
             if (isToday && !today)
             {
-                _rows.Children.Add(DotUi.Label("Today", "section-label"));
+                _rows.Children.Add(Section("Today"));
                 today = true;
             }
             if (!isToday && !earlier)
             {
-                _rows.Children.Add(DotUi.Label("Earlier", "section-label"));
+                _rows.Children.Add(Section("Earlier"));
                 earlier = true;
             }
             count++;
-            var title = DotUi.Body(conversation.Title, "label");
+            var title = DotUi.Body(conversation.Title, "body");
             title.TextTrimming = TextTrimming.CharacterEllipsis;
             title.MaxLines = 1;
             var status = DotStatusPresentation.For(conversation);
-            var info = DotUi.Body($"{DotUi.Text(status)} · {conversation.UpdatedAt.LocalDateTime:g}", "caption");
+            var info = DotUi.Body($"{DotUi.Text(status)} · {conversation.UpdatedAt.LocalDateTime:t}", "caption faint");
             info.MaxLines = 1;
             info.TextTrimming = TextTrimming.CharacterEllipsis;
             var body = new StackPanel { Spacing = 2, Children = { title, info } };
@@ -557,6 +608,8 @@ internal sealed class DotWorkspaceView : IAsyncDisposable
             Grid.SetColumn(body, 1);
             var button = new Button { Content = row, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
             button.Classes.AddRange(["quiet", "navigation"]);
+            button.Padding = new Thickness(10, 8);
+            button.MinHeight = 47;
             button.Classes.Set("selected", conversation.Id == _selected);
             AutomationProperties.SetName(button, conversation.Title);
             button.Click += (_, _) => Select(conversation.Id);
@@ -566,29 +619,42 @@ internal sealed class DotWorkspaceView : IAsyncDisposable
             _rows.Children.Add(DotUi.Body(DotUi.Text(conversations.Length == 0 ? "NoConversations" : "NoMatches"), "muted small"));
     }
 
+    private static TextBlock Section(string key)
+    {
+        var label = DotUi.Label(key, "section-label faint");
+        label.Margin = new Thickness(8, 9, 0, 4);
+        return label;
+    }
+
     private void Render()
     {
         RenderRows();
         var current = Current();
         var context = Draft().Context;
         var status = !_state.Settings.Enabled ? "NotConnected" : !_state.ConnectionVerified ? "ConnectionUnverified" : current is null ? "Ready" : DotStatusPresentation.For(current);
-        _sidebarConnection.Text = $"{DotUi.Text("Dotmail")} · {DotUi.Text(_state.ConnectionVerified ? "ConnectionVerified" : "NotConnected")}";
+        _sidebarConnection.Text = DotUi.Text(_state.ConnectionVerified ? "RelayConnected" : "NotConnected");
+        _sidebarMarker.Content = DotActivityView.Marker(_state.ConnectionVerified ? "success" : "warning");
+        _relay.Content = DotActivityView.Relay(_state, status, OpenConnection);
         _heading.Text = current?.Title ?? DotUi.Text("PersonalDot");
-        _headingContext.Text = context.Project is null ? DotUi.Text("PersonalConversation") : $"{Path.GetFileName(context.Project)} · {DotUi.Text("OptionalContext")}";
+        _headingContext.Text = "· " + (context.Project is null ? DotUi.Text("PersonalConversation") : $"{Path.GetFileName(context.Project)} · {DotUi.Text("OptionalContext")}");
         _headingContext.MaxLines = 1;
         _headingContext.TextTrimming = TextTrimming.CharacterEllipsis;
-        _status.Text = DotUi.Text(status);
-        _status.Classes.Clear();
-        _status.Classes.AddRange(["small", DotStatusPresentation.Tone(status)]);
-        var footerStatus = _preview ? "PreviewOnly" : _state.PollError is not null ? "PollFailed" : status;
-        _footer.Text = $"{DotUi.Text(footerStatus)}  ·  {DotUi.Text("PersonalDot")}  ·  {DotUi.Text("AsynchronousChannel")}";
-        _footer.Margin = new Thickness(10, 0);
+        var footerStatus = _state.PollError is not null ? "PollFailed" : status;
+        _footer.Text = (_preview ? DotUi.Text("PreviewOnly") + " · " : "") + DotUi.Text(footerStatus);
+        _footerMarker.Content = DotActivityView.Marker(DotStatusPresentation.Tone(footerStatus));
+        _footerContext.Text = context.Project is null ? DotUi.Text("NoProject") : $"{Path.GetFileName(context.Project)} · {DotUi.Text("OptionalContext")}";
         _new.IsEnabled = !_busy && !_preview;
         _send.IsEnabled = CanSend();
         _draftReview.IsVisible = IsStaleDraft();
         _reconfirm.IsEnabled = !_busy && !_preview && _state.ConnectionVerified;
         _context.IsEnabled = current is not null && !_busy;
-        _context.Content = context.Project is null ? DotUi.Text("MessageOnly") : $"{Path.GetFileName(context.Project)} · {context.Label}";
+        var contextLabel = context.Project is null ? DotUi.Text("MessageOnly") : $"{Path.GetFileName(context.Project)} · {context.Label}";
+        var contextText = DotUi.Body(contextLabel, "muted small");
+        contextText.MaxWidth = 180;
+        contextText.TextWrapping = TextWrapping.NoWrap;
+        contextText.TextTrimming = TextTrimming.CharacterEllipsis;
+        _context.Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Children = { new LineIcon { Data = IconGeometry.Layers, Width = 14, Height = 14 }, contextText, new LineIcon { Data = IconGeometry.ChevronDown, Width = 12, Height = 12 } } };
+        _headerContext.IsEnabled = _context.IsEnabled && IsContextHeaderAvailable();
         _prompt.IsEnabled = current is not null && !_sending && !_preview;
         _chatTab.Classes.Set("selected", _tab == "Chat" && !_editingConnection);
         _tasksTab.Classes.Set("selected", _tab == "Tasks" && !_editingConnection);
@@ -627,14 +693,27 @@ internal sealed class DotWorkspaceView : IAsyncDisposable
         UpdateLayout();
     }
 
+    private bool CanShowChat() => _state.Settings.Enabled || Current()?.Messages.Count is > 0;
+
+    private bool IsContextHeaderAvailable() => _tab == "Chat" && !_editingConnection && CanShowChat();
+
     private void UpdateLayout()
     {
         var showChatDetails = !_editingConnection && _tab == "Chat";
-        var details = _detailsOpen && showChatDetails && (_main.Bounds.Width <= 0 || _main.Bounds.Width >= 800);
+        var details = _detailsOpen && showChatDetails;
+        var compact = _main.Bounds.Width > 0 && _main.Bounds.Width < 800;
         _detailsButton.IsVisible = showChatDetails;
+        _detailsButton.Classes.Set("selected", details);
+        _headerContext.IsVisible = IsContextHeaderAvailable();
+        _heading.IsVisible = _main.Bounds.Width <= 0 || _main.Bounds.Width >= 490;
+        _heading.MaxWidth = _main.Bounds.Width > 0 && _main.Bounds.Width < 700 ? 150 : 250;
         _detailRail.IsVisible = details;
-        _page.ColumnDefinitions[1].Width = details ? new GridLength(292) : new GridLength(0);
+        _body.IsVisible = !details || !compact;
+        _page.ColumnDefinitions[0].Width = details && compact ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
+        _page.ColumnDefinitions[1].Width = details ? compact ? new GridLength(1, GridUnitType.Star) : new GridLength(292) : new GridLength(0);
         _headingContext.IsVisible = _main.Bounds.Width <= 0 || _main.Bounds.Width >= 700;
+        _footerContext.IsVisible = _main.Bounds.Width <= 0 || _main.Bounds.Width >= 640;
+        _footerTelemetry.IsVisible = _main.Bounds.Width <= 0 || _main.Bounds.Width >= 640;
     }
 
     private void RenderMessages(DotConversation? current)
@@ -650,10 +729,8 @@ internal sealed class DotWorkspaceView : IAsyncDisposable
         _shownConversation = current?.Id;
         _shownMessageCount = current?.Messages.Count ?? 0;
         _messages.Children.Clear();
-        var banner = DotUi.Card(DotUi.Body(DotUi.Text(_preview ? "PreviewHelp" : "ExternalHelp"), "info small"));
-        _messages.Children.Add(banner);
-        var relayStatus = !_state.Settings.Enabled ? "NotConnected" : current is null ? "Ready" : DotStatusPresentation.For(current);
-        _messages.Children.Add(DotActivityView.Relay(_state, relayStatus));
+        if (_preview)
+            _messages.Children.Add(DotUi.Body(DotUi.Text("PreviewHelp"), "faint caption"));
         if (!_state.Settings.Enabled)
         {
             var action = DotUi.Button("ConfigureConnection", "primary");
@@ -667,10 +744,12 @@ internal sealed class DotWorkspaceView : IAsyncDisposable
         {
             for (var index = 0; index < current.Messages.Count; index++)
                 _messages.Children.Add(Message(current.Messages[index]));
+            if (current.Messages.Any(message => message.Role == DotMessageRole.User))
+                _messages.Children.Add(DotActivityView.Timeline(current));
             if (current.LatestReport is { } report)
             {
-                _messages.Children.Add(ReportCard(current, report));
                 _messages.Children.Add(DotActivityView.Orchestration(current, SelectTab));
+                _messages.Children.Add(ReportCard(current, report));
             }
             RenderQuarantine(current);
         }
@@ -684,7 +763,8 @@ internal sealed class DotWorkspaceView : IAsyncDisposable
         var title = DotUi.Body($"{DotUi.Text(own ? "You" : "Name")}  ·  {message.At.LocalDateTime:g}", "caption");
         var text = new SelectableTextBlock { Text = message.Text, TextWrapping = TextWrapping.Wrap };
         text.Classes.Add("body");
-        var content = new StackPanel { Spacing = 7, Children = { title, text } };
+        Control header = own ? title : new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { DotUi.Mark(14), title } };
+        var content = new StackPanel { Spacing = 7, Children = { header, text } };
         if (own)
         {
             var deliveryText = message.UncertaintyAbandoned ? DotUi.Text("UncertaintySetAside") : DotUi.Text("Delivery" + message.Delivery);

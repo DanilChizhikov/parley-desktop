@@ -15,11 +15,12 @@ internal sealed class DotTasksPane : UserControl
     private const double MinimumTableWidth = 612;
     private readonly StackPanel _body = new() { Margin = new Thickness(16, 20), Spacing = 14 };
     private readonly WrapPanel _filters = new() { Orientation = Orientation.Horizontal };
+    private readonly Grid _filterHeader;
     private readonly StackPanel _rows = new();
     private readonly ContentControl _details = new();
     private readonly ScrollViewer _tableScroll;
     private readonly StackPanel _table;
-    private readonly Dictionary<string, Button> _rowButtons = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (Button Button, Border Accent)> _rowButtons = new(StringComparer.Ordinal);
     private DotReport? _report;
     private DotMessageTrust? _trust;
     private string _filter = "all";
@@ -27,6 +28,9 @@ internal sealed class DotTasksPane : UserControl
 
     internal DotTasksPane()
     {
+        _filters.HorizontalAlignment = HorizontalAlignment.Right;
+        _filterHeader = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 8, Children = { DotUi.Label("ReportedTasks", "strong"), _filters } };
+        Grid.SetColumn(_filters, 1);
         _table = new StackPanel { Width = MinimumTableWidth, Children = { Header(), _rows } };
         var border = new Border { Child = _table, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), ClipToBounds = true };
         border[!Border.BorderBrushProperty] = new DynamicResourceExtension("ParleyBorderBrush");
@@ -79,13 +83,14 @@ internal sealed class DotTasksPane : UserControl
         _body.Children.Add(DotUi.Row(heading, source));
         var tasks = _report?.Tasks ?? [];
         var counts = DotTaskProjection.Count(tasks);
-        var metrics = new WrapPanel { Orientation = Orientation.Horizontal };
+        var metrics = new UniformGrid { Columns = 4 };
         metrics.Children.Add(Metric("AllTasks", counts.Total, "strong"));
-        metrics.Children.Add(Metric("InProgress", counts.InProgress, "info"));
+        metrics.Children.Add(Metric("InProgress", counts.InProgress, "working"));
         metrics.Children.Add(Metric("TaskCompleted", counts.Completed, "success"));
-        metrics.Children.Add(Metric("Waiting", counts.Waiting, "warning"));
+        metrics.Children.Add(Metric("Waiting", counts.Waiting, "strong"));
         if (counts.Retired > 0)
             metrics.Children.Add(Metric("Retired", counts.Retired, "muted"));
+        metrics.SizeChanged += (_, _) => metrics.Columns = metrics.Bounds.Width < 500 ? 2 : metrics.Children.Count;
         _body.Children.Add(metrics);
         if (tasks.Count == 0)
         {
@@ -94,8 +99,7 @@ internal sealed class DotTasksPane : UserControl
             return;
         }
 
-        _body.Children.Add(DotUi.Label("ReportedTasks", "heading"));
-        _body.Children.Add(_filters);
+        _body.Children.Add(_filterHeader);
         _body.Children.Add(_tableScroll);
         _body.Children.Add(_details);
         RenderFilters(counts);
@@ -108,8 +112,9 @@ internal sealed class DotTasksPane : UserControl
         text.FontSize = 22;
         var content = new StackPanel { Spacing = 5, Children = { DotUi.Label(label, "muted small"), text } };
         var card = DotUi.Card(content, "ParleySurfaceBrush");
-        card.MinWidth = 110;
-        card.Margin = new Thickness(0, 0, 8, 8);
+        if (tone == "working")
+            text[!TextBlock.ForegroundProperty] = new DynamicResourceExtension("ParleyWorkingTextBrush");
+        card.Margin = new Thickness(0, 0, 8, 4);
         return card;
     }
 
@@ -129,7 +134,7 @@ internal sealed class DotTasksPane : UserControl
     private void AddFilter(string id, string title)
     {
         var button = new Button { Content = title, Margin = new Thickness(0, 0, 6, 5) };
-        button.Classes.AddRange(["quiet", "compact"]);
+        button.Classes.AddRange(["quiet", "pill", "dot-task-filter"]);
         button.Classes.Set("selected", _filter == id);
         AutomationProperties.SetName(button, title);
         button.Click += (_, _) =>
@@ -187,8 +192,11 @@ internal sealed class DotTasksPane : UserControl
             row.Classes.Set("selected", task.TaskId == _selected);
             AutomationProperties.SetName(row, task.Title);
             row.Click += (_, _) => Select(task.TaskId);
-            _rowButtons[task.TaskId] = row;
-            var line = new Border { Child = row, BorderThickness = new Thickness(0, 1, 0, 0) };
+            var accent = new Border { Width = 2, HorizontalAlignment = HorizontalAlignment.Left, IsHitTestVisible = false, IsVisible = task.TaskId == _selected };
+            accent[!Border.BackgroundProperty] = new DynamicResourceExtension("ParleyInfoBrush");
+            _rowButtons[task.TaskId] = (row, accent);
+            var rowLayer = new Grid { Children = { row, accent } };
+            var line = new Border { Child = rowLayer, BorderThickness = new Thickness(0, 1, 0, 0) };
             line[!Border.BorderBrushProperty] = new DynamicResourceExtension("ParleyBorderBrush");
             _rows.Children.Add(line);
         }
@@ -220,9 +228,11 @@ internal sealed class DotTasksPane : UserControl
         var text = DotUi.Label(DotTaskProjection.Label(state), $"caption {tone}");
         text.TextWrapping = TextWrapping.Wrap;
         var badge = new Border { Child = text, Padding = new Thickness(7, 3), CornerRadius = new CornerRadius(10), HorizontalAlignment = HorizontalAlignment.Left };
+        if (tone == "working")
+            text[!TextBlock.ForegroundProperty] = new DynamicResourceExtension("ParleyWorkingTextBrush");
         var brush = tone switch
         {
-            "success" => "ParleySuccessTintBrush", "info" => "ParleyInfoTintBrush", "warning" => "ParleyWarningTintBrush", _ => "ParleyRaisedBrush"
+            "success" => "ParleySuccessTintBrush", "working" => "ParleyWorkingTintBrush", "warning" => "ParleyWarningTintBrush", _ => "ParleyRaisedBrush"
         };
         badge[!Border.BackgroundProperty] = new DynamicResourceExtension(brush);
         return badge;
@@ -232,7 +242,10 @@ internal sealed class DotTasksPane : UserControl
     {
         _selected = id;
         foreach (var (key, row) in _rowButtons)
-            row.Classes.Set("selected", key == id);
+        {
+            row.Button.Classes.Set("selected", key == id);
+            row.Accent.IsVisible = key == id;
+        }
         UpdateDetail();
     }
 
@@ -298,6 +311,6 @@ internal static class DotTaskProjection
 
     internal static string Tone(string state) => state switch
     {
-        "running" => "info", "review" or "waiting" or "blocked" => "warning", "completed" => "success", _ => "muted"
+        "running" => "working", "review" or "waiting" or "blocked" => "warning", "completed" => "success", _ => "muted"
     };
 }

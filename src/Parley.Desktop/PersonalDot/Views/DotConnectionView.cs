@@ -70,7 +70,7 @@ internal sealed class DotConnectionView : UserControl
         {
             Field("Sender", _sender),
             Field("Recipient", _recipient),
-            _providerChoice,
+            new StackPanel { Spacing = 5, Children = { DotUi.Label("MailProvider", "label"), _providerChoice } },
             _provider,
             Field("Password", _password),
             DotUi.Body(DotUi.Text("PasswordHelp"), "muted small"),
@@ -82,7 +82,7 @@ internal sealed class DotConnectionView : UserControl
         }};
         var body = new StackPanel { Margin = new Thickness(24, 24, 24, 28), MaxWidth = 610, HorizontalAlignment = HorizontalAlignment.Stretch, Spacing = 14, Children =
         {
-            heading, description, notice, fieldGroup
+            heading, description, notice, DotUi.Card(fieldGroup)
         }};
         var scroll = new ScrollViewer { Content = body, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         var actions = new WrapPanel { Children = { _save, _test, _disconnect } };

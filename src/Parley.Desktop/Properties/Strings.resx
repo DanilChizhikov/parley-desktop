@@ -1285,7 +1285,7 @@
     <value>Reply in composer</value>
   </data>
   <data name="DotTaskBreakdown" xml:space="preserve">
-    <value>Reported tasks</value>
+    <value>Dot tasks</value>
   </data>
   <data name="DotReportedOnly" xml:space="preserve">
     <value>Latest received task report only. Hidden agents are never inferred.</value>
@@ -1294,7 +1294,7 @@
     <value>No reported tasks yet. Tasks appear only after an accepted update.</value>
   </data>
   <data name="DotNoGraph" xml:space="preserve">
-    <value>No reported subagents yet. The graph appears after a task update has been accepted.</value>
+    <value>The graph appears after a task update has been accepted. Parley does not infer hidden agents.</value>
   </data>
   <data name="DotNotReported" xml:space="preserve">
     <value>Not reported</value>
@@ -1647,4 +1647,13 @@
   <data name="DotMailTestInboxFailed" xml:space="preserve">
     <value>IMAP sign-in succeeded, but the inbox could not be opened. Check mailbox permissions and provider availability.</value>
   </data>
+  <data name="DotContextHeader" xml:space="preserve"><value>Context</value></data>
+  <data name="DotSeparateConversations" xml:space="preserve"><value>· Separate conversations</value></data>
+  <data name="DotRelayConnected" xml:space="preserve"><value>Relay connected</value></data>
+  <data name="DotExternalRelay" xml:space="preserve"><value>· External relay</value></data>
+  <data name="DotDotShort" xml:space="preserve"><value>Dot</value></data>
+  <data name="DotAsyncShort" xml:space="preserve"><value>Async</value></data>
+  <data name="DotComposerRelayHint" xml:space="preserve"><value>Async relay · no live model or token telemetry</value></data>
+  <data name="DotCloseContext" xml:space="preserve"><value>Close context</value></data>
+  <data name="DotNoGraphTitle" xml:space="preserve"><value>No reported subagents yet</value></data>
 </root>

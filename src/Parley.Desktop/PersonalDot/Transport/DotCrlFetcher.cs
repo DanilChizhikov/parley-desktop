@@ -12,7 +12,7 @@ internal static class DotCrlFetcher
     {
         uri = null!;
         if (address.Length > 250 || !Uri.TryCreate(address, UriKind.Absolute, out var parsed) || parsed.Scheme != Uri.UriSchemeHttp ||
-            !AllowedHost(parsed.Host) || !parsed.IsDefaultPort || parsed.UserInfo.Length != 0 || parsed.Query.Length != 0 || parsed.Fragment.Length != 0 ||
+            !DotCrlDns.IsAllowedHost(parsed.Host) || !parsed.IsDefaultPort || parsed.UserInfo.Length != 0 || parsed.Query.Length != 0 || parsed.Fragment.Length != 0 ||
             !string.Equals(address, parsed.AbsoluteUri, StringComparison.Ordinal) || !parsed.AbsolutePath.EndsWith(".crl", StringComparison.Ordinal))
             return false;
         var path = parsed.AbsolutePath.AsSpan(1, parsed.AbsolutePath.Length - 5);
@@ -70,8 +70,6 @@ internal static class DotCrlFetcher
         return output.ToArray();
     }
 
-    private static bool AllowedHost(string host) => host is "c.pki.goog" or "crl.pki.goog";
-
     private static HttpClient CreateClient()
     {
         var handler = new SocketsHttpHandler
@@ -86,11 +84,9 @@ internal static class DotCrlFetcher
 
     private static async ValueTask<Stream> ConnectAsync(SocketsHttpConnectionContext context, CancellationToken token)
     {
-        if (!AllowedHost(context.DnsEndPoint.Host) || context.DnsEndPoint.Port != 80)
+        if (!DotCrlDns.IsAllowedHost(context.DnsEndPoint.Host) || context.DnsEndPoint.Port != 80)
             throw new IOException("Unsupported certificate revocation list endpoint.");
-        var addresses = await Dns.GetHostAddressesAsync(context.DnsEndPoint.Host, AddressFamily.InterNetwork, token).ConfigureAwait(false);
-        if (addresses.Length is 0 or > 16 || addresses.Any(address => !IsPublicAddress(address)))
-            throw new IOException("Certificate revocation list endpoint did not resolve to public addresses.");
+        var addresses = await DotCrlDns.ResolveAsync(context.DnsEndPoint.Host, token).ConfigureAwait(false);
         for (var index = 0; index < addresses.Length; index++)
         {
             token.ThrowIfCancellationRequested();

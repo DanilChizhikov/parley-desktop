@@ -1,5 +1,8 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Media;
 using ShapePath = Avalonia.Controls.Shapes.Path;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -144,6 +147,54 @@ public sealed class PersonalDotGraphTests
             Assert.IsTrue(paths.SequenceEqual(edgeCanvas.Children.OfType<ShapePath>()));
             Assert.AreEqual(position, layout.Positions["first"]);
             return Task.FromResult(true);
+        }, timeout.Token);
+    }
+
+    [TestMethod]
+    public async Task EmptyReportAndConversationSwitchReleaseCapturedGraphPointer()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        await DialogTests.RunAsync(() =>
+        {
+            var graph = new DotGraphView();
+            var task = new DotTaskReport { TaskId = "first", Title = "First", State = "running" };
+            var layout = new DotGraphLayout();
+            graph.Show([task], layout, DotReportStatus.Working);
+            var window = new Window { Width = 640, Height = 440, Content = graph };
+            try
+            {
+                window.Show();
+                window.UpdateLayout();
+                var viewport = graph.Children.OfType<Border>().Single();
+                IPointer? pointer = null;
+                viewport.AddHandler(InputElement.PointerPressedEvent, (_, args) => pointer = args.Pointer, RoutingStrategies.Bubble, handledEventsToo: true);
+                Point BeginDrag()
+                {
+                    var point = viewport.TranslatePoint(new Point(12, 12), window)!.Value;
+                    window.MouseDown(point, MouseButton.Left);
+                    Assert.IsNotNull(pointer);
+                    Assert.AreSame(viewport, pointer.Captured);
+                    window.MouseMove(point + new Vector(20, 10));
+                    return point;
+                }
+
+                var original = BeginDrag();
+                graph.Show([], layout);
+                Assert.IsNull(pointer!.Captured);
+                window.MouseUp(original, MouseButton.Left);
+                graph.Show([task], layout, DotReportStatus.Working);
+                window.UpdateLayout();
+                var switched = BeginDrag();
+                graph.Show([task], new DotGraphLayout(), DotReportStatus.Working);
+                Assert.IsNull(pointer!.Captured);
+                window.MouseUp(switched, MouseButton.Left);
+                window.UpdateLayout();
+                var next = BeginDrag();
+                window.MouseUp(next, MouseButton.Left);
+                Assert.IsNull(pointer!.Captured);
+                return Task.FromResult(true);
+            }
+            finally { window.Close(); }
         }, timeout.Token);
     }
 

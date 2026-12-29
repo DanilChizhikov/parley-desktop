@@ -49,9 +49,11 @@ internal static class DotUi
 
     internal static Control Mark(double size = 18)
     {
-        var icon = new LineIcon { Data = IconGeometry.CircleDot, Width = size, Height = size };
-        icon.Classes.Add("info");
-        return icon;
+        var center = new Border { Width = size * .35, Height = size * .35, CornerRadius = new CornerRadius(size * .175), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        center[!Border.BackgroundProperty] = new DynamicResourceExtension("ParleyFrameBrush");
+        var mark = new Border { Width = size, Height = size, CornerRadius = new CornerRadius(size * .25), Child = center, VerticalAlignment = VerticalAlignment.Center };
+        mark[!Border.BackgroundProperty] = new DynamicResourceExtension("ParleyTextBrush");
+        return mark;
     }
 
     internal static Border Card(Control content, string background = "ParleySurfaceBrush")

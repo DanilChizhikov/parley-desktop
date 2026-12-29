@@ -46,7 +46,8 @@ internal static class DotStatusPresentation
 
     internal static string Tone(string status) => status switch
     {
-        "Working" or "Sending" or "Acknowledged" or "AwaitingReply" or "Queued" => "info",
+        "Working" or "Sending" or "AwaitingReply" => "working",
+        "Acknowledged" or "Queued" => "info",
         "Blocked" or "NeedsInput" or "Uncertain" or "UncertaintySetAside" => "warning",
         "Completed" or "ReplyReceived" => "success",
         "Rejected" => "danger",

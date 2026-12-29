@@ -143,6 +143,23 @@
     <Setter Property="Padding" Value="8,0" />
     <Setter Property="FontSize" Value="{StaticResource ParleyTextSmall}" />
   </Style>
+  <Style Selector="Button.dot-task-filter">
+    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ParleyBorderBrush}" />
+    <Setter Property="Padding" Value="7,0" />
+    <Setter Property="FontSize" Value="{StaticResource ParleyTextCaption}" />
+    <Setter Property="Foreground" Value="{DynamicResource ParleyMutedBrush}" />
+  </Style>
+  <Style Selector="Button.dot-task-filter.selected">
+    <Setter Property="Background" Value="{DynamicResource ParleyPrimaryBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ParleyPrimaryBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource ParleyOnPrimaryBrush}" />
+  </Style>
+  <Style Selector="Button.dot-task-filter.selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource ParleyPrimaryBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ParleyPrimaryBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource ParleyOnPrimaryBrush}" />
+  </Style>
   <Style Selector="Button.small, ToggleButton.small">
     <Setter Property="MinHeight" Value="24" />
     <Setter Property="Padding" Value="8,2" />
