@@ -380,6 +380,8 @@ public sealed partial class MainWindow
         (BackendProfile Profile, PermissionMode Mode, string Prompt) draft, (RolePreset? Role, WorktreeStart? Start, SavedSession? Pending) request)
     {
         var (role, start, pending) = request;
+        if (pending is not null && _chats.Find(pending.Id)?.AutoApprovalRevocationPending == true)
+            throw new AgentBackendException("chat_auto_approval_save_failed", UiText.Get("ChatAutoApproveSaveFailed"));
         var token = _lifetime.Token;
         var configuration = await _configurations.LoadAsync(project.Root, token);
         var persistence = new ChatPersistence(project.Root, _locks, _worktrees);
@@ -393,6 +395,7 @@ public sealed partial class MainWindow
             Mode = draft.Mode, Draft = draft.Prompt, Options = options,
             PendingAutoSkills = pending?.PendingAutoSkills ?? AutoSkillQueue.FromOptions(options),
             PendingContext = pending?.PendingContext,
+            ChatAutoApprove = pending?.ChatAutoApprove == true, ChatAutoApproveRevision = pending?.ChatAutoApproveRevision ?? Guid.Empty,
             Title = role is null ? null : RoleLabel(role), Role = role?.Name, RolePreset = role
         };
         var selected = (project.Root, saved, configuration);
@@ -404,7 +407,8 @@ public sealed partial class MainWindow
             {
                 var current = state.Find(project.Root) ?? throw ChatOwnershipLost();
                 if (pending is not null && !current.Sessions.Any(item => item.Id == pending.Id &&
-                    item.DraftWorktree == pending.DraftWorktree && item.IsOpen))
+                    item.DraftWorktree == pending.DraftWorktree && item.IsOpen &&
+                    item.ChatAutoApprove == pending.ChatAutoApprove && item.ChatAutoApproveRevision == pending.ChatAutoApproveRevision))
                 {
                     throw ChatOwnershipLost();
                 }
@@ -471,6 +475,7 @@ public sealed partial class MainWindow
                 {
                     Draft = session.Draft, Title = session.Title, NextMode = session.NextMode, NextProfile = session.NextProfile, SelectionRevision = session.SelectionRevision,
                     Options = session.Options, AutoMerge = session.AutoMerge, IsOpen = session.IsOpen,
+                    ChatAutoApprove = session.ChatAutoApprove, ChatAutoApproveRevision = session.ChatAutoApproveRevision,
                     PendingAutoSkills = session.PendingAutoSkills ?? saved.PendingAutoSkills
                 }
                 : session).ToArray();

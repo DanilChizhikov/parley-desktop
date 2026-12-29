@@ -51,7 +51,7 @@ public sealed partial class MainWindow : Window
     private readonly WorktreeMerge _merge;
     private InstalledUpdates? _updates;
     private readonly string? _previewDirectory;
-    private WorkspaceState _workspace = new();
+    private volatile WorkspaceState _workspace = new();
     private ChatTranscript? _shownTranscript;
     private ProjectChat? _shownChat;
     private string? _shownProject;
@@ -566,6 +566,24 @@ public sealed partial class MainWindow : Window
             ConfigureLaunch(chat, root);
             chat.RunDelegations = RunDelegationsAsync;
             chat.ReadAllowRules = () => _workspace.Find(root)?.AllowRules ?? [];
+            chat.ReadAutoApprovalPolicy = () =>
+            {
+                var preferences = _workspace.Preferences;
+                return (preferences.AutoApprovalPolicy, preferences.AutoApprovalPolicyRevision);
+            };
+            chat.VerifyAutoApproval = (expected, policy, admit, cancellation) => _store.AuthorizeApprovalAsync(state =>
+            {
+                var project = state.Find(root);
+                var actual = project?.Sessions.FirstOrDefault(session => session.Id == expected.Id);
+                if (project is null || actual is not { IsOpen: true } ||
+                    actual.ActiveRuntime != expected.ActiveRuntime || actual.Profile != expected.Profile ||
+                    actual.Mode != expected.Mode)
+                    return false;
+                var durableOptIn = actual.ChatAutoApprove && actual.ChatAutoApproveRevision == expected.ChatAutoApproveRevision &&
+                    policy is { } chosen && state.Preferences.AutoApprovalPolicy == chosen.Policy &&
+                    state.Preferences.AutoApprovalPolicyRevision == chosen.Revision;
+                return admit(project.AllowRules, durableOptIn);
+            }, chat.EnsureWritableAsync, cancellation);
             chat.ReadMaxDelegationHops = () => Math.Clamp(_workspace.Preferences.MaxDelegationHops, 1, 12);
             return chat;
         }
@@ -1009,6 +1027,12 @@ public sealed partial class MainWindow : Window
         var chat = Chat;
         if (chat is null || chat.IsDraft)
         {
+            if (chat?.AutoApprovalRevocationPending == true)
+            {
+                WorkspaceError.Text = UiText.Get("ChatAutoApproveSaveFailed");
+                WorkspaceError.IsVisible = true;
+                return;
+            }
             var pending = chat?.Session;
             chat = await OpenDraftCoreAsync(project, (profile, mode, draft), (pending?.RolePreset, null, pending));
         }

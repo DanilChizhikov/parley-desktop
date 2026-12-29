@@ -82,6 +82,10 @@ The workspace rail switches between chats and the agent graph. Filter projects w
 
 Open **Details → Usage** to see the current chat's token counts and a breakdown by model, agent, or turn when available. The panel also shows context window usage and provider session and weekly limits, including reset times when reported.
 
+**Chat auto-approve.** Enable the shield switch next to Preset for the selected chat, including before its first message. Confirm the scope; the switch starts off in new, duplicated and delegated chats. Disabling it stops new automatic decisions immediately, without changing provider permission modes or existing project rules. A request already waiting for your answer is not retroactively approved.
+
+In Project preferences, **Chat auto-approve policy** defaults to existing project rules. The separate **Allow all ordinary tools** setting requires explicit confirmation and applies only to chats with the switch enabled. It can approve recognized ordinary commands, edits, patches and other supported tools; arbitrary commands and changes may be destructive, and their safety is not assessed. Plan review, user questions, permission grants, diagnostics, lead/handoff decisions and unrecognized or malformed requests remain outside this feature. Provider and platform enforcement still applies. The policy and each chat's switch persist independently.
+
 Choose **Preset → Add preset…** to save the current chat's skills, MCP servers and auto-run skills for reuse. This action is available even before you create your first preset.
 
 Open a second chat with **Split view**, **Ctrl/Command+\\**, or a chat tab's context menu. Each pane keeps its own draft, attachments and scroll position. Focus a pane to control its chat and show its Details. Closing a pane keeps the chat tab open.

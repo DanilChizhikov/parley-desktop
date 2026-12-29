@@ -313,6 +313,23 @@
     <Setter Property="CornerRadius" Value="7" />
     <Setter Property="Padding" Value="6,0" />
   </Style>
+  <Style Selector="Button.auto-approval.enabled">
+    <Setter Property="Foreground" Value="{DynamicResource ParleyWorkingTextBrush}" />
+    <Setter Property="Background" Value="{DynamicResource ParleyWorkingTintBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ParleyWorkingBrush}" />
+  </Style>
+  <Style Selector="Border.approval-track">
+    <Setter Property="Background" Value="{DynamicResource ParleyLine2Brush}" />
+  </Style>
+  <Style Selector="Border.approval-track.enabled">
+    <Setter Property="Background" Value="{DynamicResource ParleyWorkingBrush}" />
+  </Style>
+  <Style Selector="Border.approval-thumb">
+    <Setter Property="Background" Value="{DynamicResource ParleyTextBrush}" />
+  </Style>
+  <Style Selector="Border.approval-thumb.enabled">
+    <Setter Property="Background" Value="{DynamicResource ParleyOnPrimaryBrush}" />
+  </Style>
   <Style Selector="ComboBox.mode-picker">
     <Setter Property="VerticalAlignment" Value="Center" />
     <Setter Property="BorderBrush" Value="{DynamicResource ParleyLine2Brush}" />

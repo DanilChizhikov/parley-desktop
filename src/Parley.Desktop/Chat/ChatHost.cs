@@ -10,6 +10,7 @@ internal sealed class ChatHost(
     /// <summary>Receives work the backend does between turns. Called on a background thread.</summary>
     internal IBackgroundActivityHost? Activity { get; init; }
     internal bool DenyPlanExit { get; init; }
+    internal Func<ApprovalRequest, CancellationToken, ValueTask<bool>>? ChatAutoApprove { get; init; }
 
     public ValueTask PublishAsync(SessionEvent message) => publish(message);
 
@@ -21,6 +22,13 @@ internal sealed class ChatHost(
             return new ApprovalDecision(false);
         }
 
+        if (ChatAutoApprove is { } chatApproval && await chatApproval(request, token))
+        {
+            token.ThrowIfCancellationRequested();
+            return new ApprovalDecision(true);
+        }
+
+        token.ThrowIfCancellationRequested();
         if (automaticallyApprove?.Invoke(request.Call) == true)
         {
             return new ApprovalDecision(true);

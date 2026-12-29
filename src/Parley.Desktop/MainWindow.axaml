@@ -244,6 +244,15 @@
                   <MenuFlyout Placement="BottomEdgeAlignedRight" />
                 </Button.Flyout>
               </Button>
+              <Button x:Name="ChatAutoApproveButton" Classes="quiet pill subtle header-action auto-approval">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                  <ui:LineIcon x:Name="ChatAutoApproveIcon" Data="{x:Static ui:IconGeometry.ShieldCheck}" Width="14" Height="14" />
+                  <TextBlock x:Name="ChatAutoApproveLabel" VerticalAlignment="Center"/>
+                  <Border x:Name="ChatAutoApproveTrack" Classes="approval-track" Width="28" Height="16" CornerRadius="8" Padding="2">
+                    <Border x:Name="ChatAutoApproveThumb" Classes="approval-thumb" Width="12" Height="12" CornerRadius="6" HorizontalAlignment="Left" />
+                  </Border>
+                </StackPanel>
+              </Button>
               <Button x:Name="SendContextButton" Classes="quiet icon subtle">
                 <ui:LineIcon Data="{x:Static ui:IconGeometry.ArrowUpRight}" />
               </Button>

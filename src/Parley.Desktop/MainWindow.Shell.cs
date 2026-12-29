@@ -81,6 +81,8 @@ public sealed partial class MainWindow
         LineIcon.Label(McpQuickButton, UiText.Get("DetailsMcp"));
         LineIcon.Label(SkillsQuickButton, UiText.Get("DetailsSkills"));
         LineIcon.Label(PresetQuickButton, UiText.Get("DetailsPresets"));
+        ChatAutoApproveLabel.Text = UiText.Get("ChatAutoApprove");
+        ChatAutoApproveButton.Click += (_, _) => RunAsync(ToggleChatAutoApprovalAsync);
         CloseSettingsLabel.Text = UiText.Get("BackToWorkspace");
         EmptyStateHint.Text = UiText.Get("EmptyWorkspaceHint");
         EmptyChatHint.Text = UiText.Get("EmptyChatHint");
@@ -248,7 +250,11 @@ public sealed partial class MainWindow
         var left = right + 12;
         ProjectHeader.Margin = new Thickness(left, 0, 8, 0);
         var hasSpace = width >= 610;
-        McpQuickLabel.IsVisible = SkillsQuickLabel.IsVisible = PresetQuickLabel.IsVisible = hasSpace;
+        McpQuickLabel.IsVisible = SkillsQuickLabel.IsVisible = hasSpace;
+        PresetQuickLabel.IsVisible = width >= 700;
+        ChatAutoApproveLabel.IsVisible = width >= 770;
+        ChatAutoApproveIcon.IsVisible = width >= 455;
+        SendContextButton.IsVisible = width >= 545;
         ProjectLocation.IsVisible = width >= 740 && !ReferenceEquals(ProjectPane.SelectedItem, LeadTab);
         ProjectTitle.MaxWidth = Math.Clamp(width - left - ChatHeaderActions.DesiredSize.Width - 16, 0, 220);
     }
@@ -380,6 +386,7 @@ public sealed partial class MainWindow
         SkillsQuickButton.IsEnabled = chat is not null;
         SendContextButton.IsEnabled = chat is not null && !_busyVisible;
         RenderPresetLabel(chat);
+        RenderChatAutoApproval(chat);
     }
 
     private int CountRelatedChats(ProjectChat chat)
