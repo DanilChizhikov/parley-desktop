@@ -271,6 +271,11 @@ public sealed partial class MainWindow
         {
             controls.Add(EmptyDetail(IconGeometry.Inbox, UiText.Get("NoItems")));
         }
+
+        if (section == ChatDetailsSection.Mcp)
+        {
+            EnsureMcpLibraryLoaded();
+        }
     }
 
     private static string BackgroundRevision(ProjectChat chat) =>
