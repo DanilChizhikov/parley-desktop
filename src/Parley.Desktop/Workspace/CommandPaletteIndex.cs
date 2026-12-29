@@ -1,4 +1,5 @@
 using Parley.Desktop.Chat;
+using Parley.Desktop.PersonalDot;
 using Parley.Desktop.Properties;
 using Parley.Desktop.Settings;
 
@@ -45,6 +46,16 @@ internal sealed class CommandPaletteIndex
     {
         var terms = query?.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries) ?? [];
         return _items.Where(item => terms.All(term => Matches(item, term))).ToArray();
+    }
+
+    internal void AddDotConversations(IReadOnlyList<DotConversation> conversations)
+    {
+        for (var index = 0; index < conversations.Count; index++)
+        {
+            var conversation = conversations[index];
+            var item = new CommandPaletteItem(conversation.Title, UiText.Get("DotPersonalDot")) { DotConversation = conversation.Id };
+            _items.Add(item);
+        }
     }
 
     internal void AddCommand(string resource, string? shortcut = null)

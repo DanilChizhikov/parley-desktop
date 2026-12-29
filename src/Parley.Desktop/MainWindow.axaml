@@ -14,6 +14,9 @@
         <Button x:Name="WorkspaceRailButton" Classes="quiet icon rail-item selected">
           <ui:LineIcon Data="{x:Static ui:IconGeometry.MessageSquareText}" Width="18" Height="18" />
         </Button>
+        <Button x:Name="PersonalDotRailButton" Classes="quiet icon rail-item">
+          <ui:LineIcon Data="{x:Static ui:IconGeometry.CircleDot}" Width="18" Height="18" />
+        </Button>
         <Button x:Name="AgentsRailButton" Classes="quiet icon rail-item">
           <ui:LineIcon Data="{x:Static ui:IconGeometry.Network}" Width="18" Height="18" />
         </Button>
@@ -99,6 +102,8 @@
       </Grid>
     </Border>
 
+    <ContentControl x:Name="DotSidebarHost" Grid.Row="1" Grid.Column="1" IsVisible="False" Width="{StaticResource ParleySidebarWidth}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+
     <Grid x:Name="TitleBar" Grid.ColumnSpan="3" ColumnDefinitions="Auto,*,Auto,Auto">
       <Border x:Name="TitleBarDrag" Grid.ColumnSpan="4" Background="Transparent" />
       <Border x:Name="SidebarTitleBar" Width="316" Background="Transparent" Padding="14,0,0,0">
@@ -116,6 +121,7 @@
         </Grid>
       </Border>
       <TextBlock Grid.Column="1" x:Name="PreferencesTitle" Classes="muted" IsVisible="False" VerticalAlignment="Center" />
+      <ContentControl Grid.Column="1" x:Name="DotTitleHost" IsVisible="False" VerticalContentAlignment="Center" />
       <Grid Grid.Column="1" ColumnDefinitions="*,Auto" HorizontalAlignment="Left">
         <ScrollViewer x:Name="SessionTabsScroll" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled"
                       VerticalAlignment="Center">
@@ -305,6 +311,8 @@
       </Grid>
     </Grid>
 
+    <ContentControl x:Name="DotViewHost" Grid.Row="1" Grid.Column="2" IsVisible="False" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+
     <Grid x:Name="SettingsView" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" ColumnDefinitions="Auto,*" IsVisible="False">
       <Border x:Name="SettingsSidebar" Width="{StaticResource ParleySidebarWidth}">
         <ScrollViewer HorizontalScrollBarVisibility="Disabled">
@@ -348,6 +356,7 @@
 
     <shell:ToastHost Grid.Row="1" Grid.ColumnSpan="3" x:Name="Toasts" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,18,18" />
     <shell:StatusBar Grid.Row="2" Grid.ColumnSpan="3" x:Name="AppStatusBar" />
+    <ContentControl Grid.Row="2" Grid.ColumnSpan="3" x:Name="DotStatusHost" IsVisible="False" VerticalContentAlignment="Center" />
   </Grid>
   <shell:DialogHost x:Name="Dialogs" />
   </Panel>

@@ -16,6 +16,7 @@ public sealed partial class MainWindow
 
     private void ShowAgentGraph()
     {
+        LeavePersonalDot();
         if (SettingsView.IsVisible)
         {
             CloseSettings();
@@ -55,6 +56,7 @@ public sealed partial class MainWindow
 
     private void ShowWorkspaceScreen()
     {
+        LeavePersonalDot();
         if (SettingsView.IsVisible)
         {
             CloseSettings();

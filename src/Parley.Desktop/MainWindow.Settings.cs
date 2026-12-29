@@ -138,9 +138,14 @@ public sealed partial class MainWindow
         ProviderSave.Content = null;
         _settingsRestartUpdate = null;
         SettingsView.IsVisible = false;
-        WorkspaceView.IsVisible = true;
+        WorkspaceView.IsVisible = !_personalDotMode;
         UpdateScreenChrome();
         RenderStatusBar(Project, Chat);
+        if (_personalDotMode)
+        {
+            PersonalDotRailButton.Focus();
+            return;
+        }
         if (!PromptInput.Focus())
         {
             PreferencesButton.Focus();

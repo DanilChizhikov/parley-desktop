@@ -27,6 +27,7 @@
 - **Files and code navigation.** Browse and edit source files, inspect syntax-highlighted diffs, and find C# symbol usages across the active worktree.
 - **Rich chat.** Write Markdown, attach files and images, inspect tool results, and open images returned by agents in a gallery.
 - **Agent orchestration.** Follow delegated work in the agent graph, start role-based chats, or enable Lead Agent to coordinate parallel tasks, dependencies and independent reviews.
+- **Personal Dot.** Reach your personal Dot through Dotmail in a separate workspace with independent conversations, optional project context and reported task updates.
 - **Tools and permissions.** Choose when to approve actions, connect MCP servers, share skills and reuse presets across projects. Inspect an explicitly authorized running Unity editor from Plan mode.
 
 The screenshots use the built-in preview with sample project data. See the [changelog](CHANGELOGS.md) for features included in each release. To regenerate the screenshots, run `./scripts/capture-readme.sh` (see [script options](scripts/README.md)).
@@ -44,6 +45,26 @@ Choose **Lead Agent** in the composer, select an available supervisor profile, a
 The lead uses the normal parent chat with Claude Code, Codex or a configured OpenAI-compatible profile. It delegates by default but can act directly when explicitly asked, using the parent chat’s normal permissions and tools. Direct requests use one parent turn; parent turns wait for active workers in the same scope, while blocked tasks do not prevent new requests. Workers support Claude Code and Codex. OpenAI-compatible models can directly use only the tools exposed by their configured session. Lead runs share the parent project's working directory or verified worktree; unrelated worktrees remain independent. Stop pauses new dispatch without killing active workers; interrupted work is marked for explicit retry after restart.
 
 ![Lead Agent task ledger showing an accepted layout task, a blocked decision and a dependent queued task](docs/parley-lead.png)
+
+### Personal Dot
+
+Open **Personal Dot** from the left workspace rail, then select **New conversation**. These conversations have their own local history and do not require a coding project. They use the same personal Dot in ChatGPT, not a coding model provider or a new assistant identity. Dot retains its own memory, permissions and connected services.
+
+#### Connect your mailbox
+
+1. Set up your personal Dotmail address in ChatGPT and confirm which email address is authorized to contact it.
+2. In Parley, open **Personal Dot → Connection settings**. Enter that authorized sender address, the same address as your mailbox login, and your personal Dotmail recipient address.
+3. Enter your sender mailbox provider's SMTP and IMAP hosts. SMTP uses port 465 (implicit TLS) or 587 (required STARTTLS); IMAP uses port 993 (implicit TLS) or 143 (required STARTTLS). Choose the ports your provider supports. Enter a provider-issued credential in **Mailbox app password** where supported; OAuth-only mailboxes are not supported by this relay.
+4. Select **Save connection**, then **Test connection**. A successful test authenticates to SMTP and IMAP over TLS without sending mail. Credentials are stored in the operating system credential store. Select **Disconnect** to disable the relay without removing conversation history.
+
+The test verifies mailbox access, not delivery to Dot or the authenticity of individual replies. Parley exchanges email through the configured provider; it does not connect to a private Dot API or provide end-to-end encryption.
+
+#### Send a message and review updates
+
+- **Message only** is the default. Open the context selector to share a reviewed project name and instructions, or that brief plus explicitly selected regular files inside the project. File selection allows up to eight files, 1 MiB per file and 4 MiB combined. Review the file list and instructions before sending; Parley does not automatically scan or attach a project. Messages and selected material are sent through your mailbox and retained in the local conversation history. If your mailbox configuration changes while a draft is open, select **Review destination** before sending it separately.
+- SMTP acceptance does not prove that Dot received or started the request. Replies are polled asynchronously and must match the expected Dotmail From address and the original email thread; unmatched mail is kept separate. Generic IMAP does not supply trustworthy sender authentication to Parley. Inspect a matching unverified reply and select **Accept this reply** to add that individual message. Acceptance does not verify the sender or grant trust to future mail.
+- If delivery is uncertain, use **Check status** and check the original request before sending again. **Set aside uncertain delivery** explicitly allows a separate new request; it neither cancels nor retries the original, which may still receive a reply. Parley never automatically resends uncertain mail.
+- Plain-text replies are supported. **Tasks** and **Graph** show the latest accepted structured report, when Dot supplies one, rather than inferred or live subagent activity. Inspect reported task details and dependencies, filter tasks, and pan, zoom, move nodes or fit the graph. Reported updates do not expose live tool events, token counts, context usage, model selection or guaranteed remote cancellation.
 
 ## Installation
 

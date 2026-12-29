@@ -1002,4 +1002,517 @@
   <data name="CodeUsageDeclaration" xml:space="preserve"><value>Go to Declaration</value></data>
   <data name="PreviewLead" xml:space="preserve"><value>Lead Agent</value></data>
   <data name="PreviewLeadSetup" xml:space="preserve"><value>Lead Agent setup</value></data>
+  <data name="DotName" xml:space="preserve">
+    <value>OpenAI Dot</value>
+  </data>
+  <data name="DotPersonalDot" xml:space="preserve">
+    <value>Personal Dot</value>
+  </data>
+  <data name="DotPersonalWorkspace" xml:space="preserve">
+    <value>Personal workspace</value>
+  </data>
+  <data name="DotExternalAssistant" xml:space="preserve">
+    <value>External assistant</value>
+  </data>
+  <data name="DotNewConversation" xml:space="preserve">
+    <value>New conversation</value>
+  </data>
+  <data name="DotNewConversationTitle" xml:space="preserve">
+    <value>New conversation</value>
+  </data>
+  <data name="DotSearch" xml:space="preserve">
+    <value>Search conversations</value>
+  </data>
+  <data name="DotConversations" xml:space="preserve">
+    <value>CONVERSATIONS</value>
+  </data>
+  <data name="DotNoConversations" xml:space="preserve">
+    <value>No conversations yet. Start a personal chat.</value>
+  </data>
+  <data name="DotNoMatches" xml:space="preserve">
+    <value>No matching conversations.</value>
+  </data>
+  <data name="DotChat" xml:space="preserve">
+    <value>Chat</value>
+  </data>
+  <data name="DotTasks" xml:space="preserve">
+    <value>Tasks</value>
+  </data>
+  <data name="DotGraph" xml:space="preserve">
+    <value>Graph</value>
+  </data>
+  <data name="DotDetails" xml:space="preserve">
+    <value>Details</value>
+  </data>
+  <data name="DotPersonalConversation" xml:space="preserve">
+    <value>Personal conversation</value>
+  </data>
+  <data name="DotOptionalContext" xml:space="preserve">
+    <value>optional context</value>
+  </data>
+  <data name="DotMessageOnly" xml:space="preserve">
+    <value>Message only</value>
+  </data>
+  <data name="DotContextToSend" xml:space="preserve">
+    <value>Context to send</value>
+  </data>
+  <data name="DotContextToShare" xml:space="preserve">
+    <value>Context to share</value>
+  </data>
+  <data name="DotContextHelp" xml:space="preserve">
+    <value>No automatic project sharing. Choose a project or files explicitly for this request.</value>
+  </data>
+  <data name="DotProjectBrief" xml:space="preserve">
+    <value>Project brief &amp; instructions</value>
+  </data>
+  <data name="DotSelectedFiles" xml:space="preserve">
+    <value>Project + selected files</value>
+  </data>
+  <data name="DotChooseFiles" xml:space="preserve">
+    <value>Choose files</value>
+  </data>
+  <data name="DotApplyContext" xml:space="preserve">
+    <value>Apply context</value>
+  </data>
+  <data name="DotCancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="DotRemove" xml:space="preserve">
+    <value>Remove</value>
+  </data>
+  <data name="DotFiles" xml:space="preserve">
+    <value>files</value>
+  </data>
+  <data name="DotNoSourceFiles" xml:space="preserve">
+    <value>No source files attached</value>
+  </data>
+  <data name="DotNoProjectData" xml:space="preserve">
+    <value>No project data</value>
+  </data>
+  <data name="DotNoProject" xml:space="preserve">
+    <value>No project attached</value>
+  </data>
+  <data name="DotFilesRefused" xml:space="preserve">
+    <value>The selected files were refused. Choose regular files inside this project within the size limit.</value>
+  </data>
+  <data name="DotBriefRefused" xml:space="preserve">
+    <value>The project brief is too large. Choose message only or reduce the project instructions.</value>
+  </data>
+  <data name="DotEditContext" xml:space="preserve">
+    <value>Edit</value>
+  </data>
+  <data name="DotPrompt" xml:space="preserve">
+    <value>Message your personal Dot…</value>
+  </data>
+  <data name="DotSend" xml:space="preserve">
+    <value>Send</value>
+  </data>
+  <data name="DotConfigureConnection" xml:space="preserve">
+    <value>Configure connection</value>
+  </data>
+  <data name="DotConnectPersonalDot" xml:space="preserve">
+    <value>Connect your personal Dot</value>
+  </data>
+  <data name="DotConnectHelp" xml:space="preserve">
+    <value>Link your authorized mailbox to your own Dot. Your existing memory and permissions stay with Dot.</value>
+  </data>
+  <data name="DotConnection" xml:space="preserve">
+    <value>Connection</value>
+  </data>
+  <data name="DotConnectionSettings" xml:space="preserve">
+    <value>Connection settings</value>
+  </data>
+  <data name="DotConnectionHelp" xml:space="preserve">
+    <value>Configure the verified sender mailbox and your personal Dotmail recipient. This is not a coding model provider.</value>
+  </data>
+  <data name="DotMailTrustHelp" xml:space="preserve">
+    <value>Mail transport is asynchronous. Matched but unverified replies require your explicit acceptance before they appear in the conversation.</value>
+  </data>
+  <data name="DotConnectionVerified" xml:space="preserve">
+    <value>Mailbox connected</value>
+  </data>
+  <data name="DotConnectionUnverified" xml:space="preserve">
+    <value>Connection not verified</value>
+  </data>
+  <data name="DotNotConnected" xml:space="preserve">
+    <value>Not connected</value>
+  </data>
+  <data name="DotSender" xml:space="preserve">
+    <value>Verified sender email</value>
+  </data>
+  <data name="DotRecipient" xml:space="preserve">
+    <value>Personal Dotmail recipient</value>
+  </data>
+  <data name="DotUserName" xml:space="preserve">
+    <value>Mailbox login (same sender address)</value>
+  </data>
+  <data name="DotSmtpHost" xml:space="preserve">
+    <value>SMTP host</value>
+  </data>
+  <data name="DotSmtpPort" xml:space="preserve">
+    <value>SMTP port (465 or 587)</value>
+  </data>
+  <data name="DotImapHost" xml:space="preserve">
+    <value>IMAP host</value>
+  </data>
+  <data name="DotImapPort" xml:space="preserve">
+    <value>IMAP port (993 or 143 with TLS)</value>
+  </data>
+  <data name="DotPassword" xml:space="preserve">
+    <value>Mailbox app password</value>
+  </data>
+  <data name="DotPasswordHelp" xml:space="preserve">
+    <value>Stored only in the operating system credential store, not in the Dot conversation. Leave blank to keep the saved credential.</value>
+  </data>
+  <data name="DotInvalidPorts" xml:space="preserve">
+    <value>Use SMTP 465 or 587 and IMAP 993 or 143 with explicit TLS.</value>
+  </data>
+  <data name="DotSaveConnection" xml:space="preserve">
+    <value>Save connection</value>
+  </data>
+  <data name="DotTestConnection" xml:space="preserve">
+    <value>Test connection</value>
+  </data>
+  <data name="DotDisconnect" xml:space="preserve">
+    <value>Disconnect</value>
+  </data>
+  <data name="DotBack" xml:space="preserve">
+    <value>Back to chat</value>
+  </data>
+  <data name="DotCheckStatus" xml:space="preserve">
+    <value>Check status</value>
+  </data>
+  <data name="DotAsynchronousChannel" xml:space="preserve">
+    <value>Reported · asynchronous mail</value>
+  </data>
+  <data name="DotExternalHelp" xml:space="preserve">
+    <value>External assistant · updates are based on received messages, not token streaming. Parley does not manage Dot’s hidden agents.</value>
+  </data>
+  <data name="DotEmptyConversation" xml:space="preserve">
+    <value>Start a conversation. Your chats are independent of coding projects.</value>
+  </data>
+  <data name="DotPreviewOnly" xml:space="preserve">
+    <value>Preview only</value>
+  </data>
+  <data name="DotPreviewHelp" xml:space="preserve">
+    <value>Preview only · synthetic conversation and task updates. No real mailbox or message is used.</value>
+  </data>
+  <data name="DotOperationFailed" xml:space="preserve">
+    <value>The Dot operation could not be completed. Check the saved status and connection before trying again.</value>
+  </data>
+  <data name="DotQuarantine" xml:space="preserve">
+    <value>Unverified replies</value>
+  </data>
+  <data name="DotQuarantineHelp" xml:space="preserve">
+    <value>Unmatched or unverified mail remains separate.</value>
+  </data>
+  <data name="DotUnverifiedReply" xml:space="preserve">
+    <value>Unverified matching reply</value>
+  </data>
+  <data name="DotAcceptHelp" xml:space="preserve">
+    <value>Review the complete text. Accepting this one reply attributes it to this conversation; it does not verify the sender or trust future mail.</value>
+  </data>
+  <data name="DotAcceptReply" xml:space="preserve">
+    <value>Accept this reply</value>
+  </data>
+  <data name="DotUserAccepted" xml:space="preserve">
+    <value>Manually accepted · sender not verified</value>
+  </data>
+  <data name="DotAuthenticated" xml:space="preserve">
+    <value>Authenticated reply</value>
+  </data>
+  <data name="DotYou" xml:space="preserve">
+    <value>You</value>
+  </data>
+  <data name="DotDelivery" xml:space="preserve">
+    <value>Delivery</value>
+  </data>
+  <data name="DotDeliveryQueued" xml:space="preserve">
+    <value>queued locally</value>
+  </data>
+  <data name="DotDeliverySending" xml:space="preserve">
+    <value>sending</value>
+  </data>
+  <data name="DotDeliveryAccepted" xml:space="preserve">
+    <value>delivery status resolved</value>
+  </data>
+  <data name="DotDeliveryRejected" xml:space="preserve">
+    <value>rejected</value>
+  </data>
+  <data name="DotDeliveryUncertain" xml:space="preserve">
+    <value>delivery not confirmed</value>
+  </data>
+  <data name="DotReady" xml:space="preserve">
+    <value>Ready</value>
+  </data>
+  <data name="DotQueued" xml:space="preserve">
+    <value>Queued locally</value>
+  </data>
+  <data name="DotSending" xml:space="preserve">
+    <value>Sending</value>
+  </data>
+  <data name="DotAwaitingReply" xml:space="preserve">
+    <value>Awaiting reply</value>
+  </data>
+  <data name="DotAcknowledged" xml:space="preserve">
+    <value>Acknowledged by Dot</value>
+  </data>
+  <data name="DotWorking" xml:space="preserve">
+    <value>Reported working</value>
+  </data>
+  <data name="DotNeedsInput" xml:space="preserve">
+    <value>Needs input</value>
+  </data>
+  <data name="DotCompleted" xml:space="preserve">
+    <value>Reported completed</value>
+  </data>
+  <data name="DotBlocked" xml:space="preserve">
+    <value>Reported blocked</value>
+  </data>
+  <data name="DotUncertain" xml:space="preserve">
+    <value>Delivery unknown</value>
+  </data>
+  <data name="DotRejected" xml:space="preserve">
+    <value>Rejected</value>
+  </data>
+  <data name="DotReplyReceived" xml:space="preserve">
+    <value>Reply received</value>
+  </data>
+  <data name="DotDecisionRequested" xml:space="preserve">
+    <value>Decision requested by Dot</value>
+  </data>
+  <data name="DotReply" xml:space="preserve">
+    <value>Reply in composer</value>
+  </data>
+  <data name="DotTaskBreakdown" xml:space="preserve">
+    <value>Reported tasks</value>
+  </data>
+  <data name="DotReportedOnly" xml:space="preserve">
+    <value>Latest received task report only. Hidden agents are never inferred.</value>
+  </data>
+  <data name="DotNoTasks" xml:space="preserve">
+    <value>No reported tasks yet. Tasks appear only after an accepted update.</value>
+  </data>
+  <data name="DotNoGraph" xml:space="preserve">
+    <value>No reported subagents yet. The graph appears after a task update has been accepted.</value>
+  </data>
+  <data name="DotNotReported" xml:space="preserve">
+    <value>Not reported</value>
+  </data>
+  <data name="DotDependencies" xml:space="preserve">
+    <value>Dependencies</value>
+  </data>
+  <data name="DotNoDependencies" xml:space="preserve">
+    <value>None reported</value>
+  </data>
+  <data name="DotGraphHint" xml:space="preserve">
+    <value>Drag canvas to pan · drag nodes to move · scroll to zoom</value>
+  </data>
+  <data name="DotZoomIn" xml:space="preserve">
+    <value>+</value>
+  </data>
+  <data name="DotZoomOut" xml:space="preserve">
+    <value>−</value>
+  </data>
+  <data name="DotFit" xml:space="preserve">
+    <value>Fit</value>
+  </data>
+  <data name="DotReset" xml:space="preserve">
+    <value>Reset</value>
+  </data>
+  <data name="DotRename" xml:space="preserve">
+    <value>Rename conversation</value>
+  </data>
+  <data name="DotApply" xml:space="preserve">
+    <value>Apply</value>
+  </data>
+  <data name="DotRenamePrompt" xml:space="preserve">
+    <value>Conversation title</value>
+  </data>
+  <data name="DotNoReplyYet" xml:space="preserve">
+    <value>No reply yet</value>
+  </data>
+  <data name="DotPollFailed" xml:space="preserve">
+    <value>Mailbox check failed</value>
+  </data>
+  <data name="DotUncertaintySetAside" xml:space="preserve">
+    <value>Delivery unresolved · set aside</value>
+  </data>
+  <data name="DotSetAside" xml:space="preserve">
+    <value>Set aside uncertain delivery</value>
+  </data>
+  <data name="DotSetAsideWarning" xml:space="preserve">
+    <value>The original message may already have reached Dot and could still receive a reply. This does not cancel or resend it. Set it aside only if you want to allow a separate new request afterwards.</value>
+  </data>
+  <data name="DotStaleDraft" xml:space="preserve">
+    <value>Connection changed since this draft was prepared. Review the new destination before sending.</value>
+  </data>
+  <data name="DotReconfirmDraft" xml:space="preserve">
+    <value>Review destination</value>
+  </data>
+  <data name="DotReconfirmDraftWarning" xml:space="preserve">
+    <value>Allow this existing draft and its explicitly selected context to use the following mailbox connection? No message is sent by this confirmation. You must send separately.</value>
+  </data>
+  <data name="DotAllTasks" xml:space="preserve">
+    <value>All tasks</value>
+  </data>
+  <data name="DotInProgress" xml:space="preserve">
+    <value>In progress</value>
+  </data>
+  <data name="DotWaiting" xml:space="preserve">
+    <value>Waiting</value>
+  </data>
+  <data name="DotReviewing" xml:space="preserve">
+    <value>Reviewing</value>
+  </data>
+  <data name="DotRetired" xml:space="preserve">
+    <value>Retired</value>
+  </data>
+  <data name="DotReportedTasks" xml:space="preserve">
+    <value>Reported tasks</value>
+  </data>
+  <data name="DotTaskColumn" xml:space="preserve">
+    <value>Task</value>
+  </data>
+  <data name="DotAgentColumn" xml:space="preserve">
+    <value>Agent</value>
+  </data>
+  <data name="DotStateColumn" xml:space="preserve">
+    <value>Status</value>
+  </data>
+  <data name="DotLastReport" xml:space="preserve">
+    <value>Last report</value>
+  </data>
+  <data name="DotNoFilteredTasks" xml:space="preserve">
+    <value>No reported tasks match this filter.</value>
+  </data>
+  <data name="DotLatestReport" xml:space="preserve">
+    <value>Latest received report</value>
+  </data>
+  <data name="DotModel" xml:space="preserve">
+    <value>Model</value>
+  </data>
+  <data name="DotGraphTitle" xml:space="preserve">
+    <value>Dot agent graph</value>
+  </data>
+  <data name="DotGraphSnapshot" xml:space="preserve">
+    <value>Reported delegation and dependencies · latest received snapshot</value>
+  </data>
+  <data name="DotGraphEmptySubtitle" xml:space="preserve">
+    <value>Reported delegation and dependencies · no agent report yet</value>
+  </data>
+  <data name="DotGraphAsync" xml:space="preserve">
+    <value>Reported · async</value>
+  </data>
+  <data name="DotGraphDependencyLegend" xml:space="preserve">
+    <value>Reported task / dependency</value>
+  </data>
+  <data name="DotGraphWorkingLegend" xml:space="preserve">
+    <value>Last reported in progress</value>
+  </data>
+  <data name="DotGraphLead" xml:space="preserve">
+    <value>External Lead Agent</value>
+  </data>
+  <data name="DotGraphLeadDetail" xml:space="preserve">
+    <value>Coordinates reported tasks. Native live telemetry is not available through the relay.</value>
+  </data>
+  <data name="DotGraphRunning" xml:space="preserve">
+    <value>In progress</value>
+  </data>
+  <data name="DotGraphReviewing" xml:space="preserve">
+    <value>Reviewing</value>
+  </data>
+  <data name="DotGraphTaskCompleted" xml:space="preserve">
+    <value>Completed</value>
+  </data>
+  <data name="DotGraphTaskBlocked" xml:space="preserve">
+    <value>Blocked</value>
+  </data>
+  <data name="DotGraphTaskQueued" xml:space="preserve">
+    <value>Queued</value>
+  </data>
+  <data name="DotGraphTaskWaiting" xml:space="preserve">
+    <value>Waiting</value>
+  </data>
+  <data name="DotGraphTaskRetired" xml:space="preserve">
+    <value>Retired</value>
+  </data>
+  <data name="DotRelay" xml:space="preserve">
+    <value>Dot relay</value>
+  </data>
+  <data name="DotDotmail" xml:space="preserve">
+    <value>Dotmail</value>
+  </data>
+  <data name="DotActivity" xml:space="preserve">
+    <value>Activity</value>
+  </data>
+  <data name="DotNoRequestSent" xml:space="preserve">
+    <value>No request sent in this conversation.</value>
+  </data>
+  <data name="DotQueuedLocally" xml:space="preserve">
+    <value>Queued in Parley</value>
+  </data>
+  <data name="DotRequestPrepared" xml:space="preserve">
+    <value>Request prepared locally</value>
+  </data>
+  <data name="DotDeliveryConfirmed" xml:space="preserve">
+    <value>Delivery status resolved</value>
+  </data>
+  <data name="DotDeliveryResolvedHelp" xml:space="preserve">
+    <value>See received replies for any acknowledgment from Dot.</value>
+  </data>
+  <data name="DotBeforeResend" xml:space="preserve">
+    <value>Check the original delivery before allowing a new request.</value>
+  </data>
+  <data name="DotNotSent" xml:space="preserve">
+    <value>Mail rejected before confirmed delivery.</value>
+  </data>
+  <data name="DotNextReplyPending" xml:space="preserve">
+    <value>Next reply pending</value>
+  </data>
+  <data name="DotNoLiveTelemetry" xml:space="preserve">
+    <value>No live tool telemetry</value>
+  </data>
+  <data name="DotReplyInConversation" xml:space="preserve">
+    <value>Reply in this conversation</value>
+  </data>
+  <data name="DotNoStatusReceived" xml:space="preserve">
+    <value>No status received yet</value>
+  </data>
+  <data name="DotOrchestration" xml:space="preserve">
+    <value>Dot orchestration</value>
+  </data>
+  <data name="DotReportedSnapshot" xml:space="preserve">
+    <value>Reported snapshot</value>
+  </data>
+  <data name="DotToday" xml:space="preserve">
+    <value>TODAY</value>
+  </data>
+  <data name="DotEarlier" xml:space="preserve">
+    <value>EARLIER</value>
+  </data>
+  <data name="DotMessageOnlyHelp" xml:space="preserve">
+    <value>Send just your message. No paths, source files, or project instructions.</value>
+  </data>
+  <data name="DotProjectBriefHelp" xml:space="preserve">
+    <value>Include the project name and explicitly reviewed instructions. No source file contents.</value>
+  </data>
+  <data name="DotSelectedFilesHelp" xml:space="preserve">
+    <value>Include only files you select, with the project brief. Review the list first.</value>
+  </data>
+  <data name="DotChooseProject" xml:space="preserve">
+    <value>Choose a project</value>
+  </data>
+  <data name="DotProjectNone" xml:space="preserve">
+    <value>No local projects available. Message-only conversations still work.</value>
+  </data>
+  <data name="DotTaskCompleted" xml:space="preserve">
+    <value>Completed</value>
+  </data>
+  <data name="DotTaskQueued" xml:space="preserve">
+    <value>Queued</value>
+  </data>
+  <data name="DotTaskBlocked" xml:space="preserve">
+    <value>Blocked</value>
+  </data>
 </root>

@@ -98,6 +98,7 @@ public sealed partial class MainWindow : Window
         _merge = new WorktreeMerge(git, _worktrees, _locks);
         ISecretStore secrets = preview ? new PreviewSecretStore() : OsSecretStore.Create(processes);
         _secrets = secrets;
+        _personalDot = CreatePersonalDot(directory, preview);
         _backend = new BackendFactory(processes, _http, secrets, preview);
         _settings = new BackendSettings(secrets);
         var home = _previewDirectory ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
@@ -133,6 +134,7 @@ public sealed partial class MainWindow : Window
         BindChatDetails();
         DelegationBarButton.Click += (_, _) => ShowDetails(ChatDetailsSection.Agents);
         BindShell();
+        BindPersonalDot();
         BindSplit();
         FilePane.FileSaved += () => RefreshWorktreeChanges(Chat, invalidate: true);
         BindPreview();
@@ -201,7 +203,12 @@ public sealed partial class MainWindow : Window
         AutomationProperties.SetName(PromptInput, UiText.Get("Prompt"));
     }
 
-    private void OnOpened(object? sender, EventArgs args) => RunAsync(LoadAsync);
+    private void OnOpened(object? sender, EventArgs args)
+    {
+        if (_previewDirectory is null)
+            _personalDot.Start();
+        RunAsync(LoadAsync);
+    }
 
     private async Task LoadAsync()
     {
@@ -705,6 +712,11 @@ public sealed partial class MainWindow : Window
         {
             return;
         }
+        if (_personalDotMode && !SettingsView.IsVisible)
+        {
+            HandlePersonalDotShortcut(args, primary);
+            return;
+        }
         if (args.Key == Key.Enter && args.KeyModifiers == primary && WorkspaceView.IsVisible &&
             ActiveChatPane.InteractionCard.IsVisible && ActiveChatPane.Interaction.Children.FirstOrDefault() is QuestionCard question)
         {
@@ -804,6 +816,9 @@ public sealed partial class MainWindow : Window
         index.AddCommand("AddProject");
         index.AddCommand("Preferences", mod + ",");
         index.AddCommand("AgentGraph");
+        index.AddCommand("DotPersonalDot");
+        if (!projectsOnly)
+            index.AddDotConversations(_personalDot.Conversations);
         index.AddCommand("ChatHistory");
         if (canCreate)
         {
@@ -842,6 +857,9 @@ public sealed partial class MainWindow : Window
                 case "AgentGraph":
                     ShowAgentGraph();
                     break;
+                case "DotPersonalDot":
+                    ShowPersonalDot();
+                    break;
                 case "Preferences":
                     OpenSettings(SettingsCategory.Appearance);
                     break;
@@ -852,6 +870,12 @@ public sealed partial class MainWindow : Window
             return;
         }
 
+        if (choice.DotConversation is { } dotConversation)
+        {
+            ShowPersonalDot();
+            _personalDot.Select(dotConversation);
+            return;
+        }
         if (choice.Project is not { } root)
         {
             await NewSessionAsync();
@@ -1734,6 +1758,7 @@ public sealed partial class MainWindow : Window
             }
             await SaveDraftsAsync();
             _lifetime.Cancel();
+            await _personalDot.DisposeAsync();
             await _updateCheck;
             await FinishLeadRunsAsync();
             var disposals = _chats.Values.ToArray().Select(chat => chat.DisposeAsync().AsTask());
@@ -1752,6 +1777,7 @@ public sealed partial class MainWindow : Window
         finally
         {
             _lifetime.Cancel();
+            await _personalDot.DisposeAsync();
             FilePane.Dispose();
             _http.Dispose();
             _lifetime.Dispose();
