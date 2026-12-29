@@ -63,21 +63,31 @@ internal sealed class DotWorkspaceService(DotWorkspaceStore store, IDotMailTrans
         finally { _operations.Release(); }
     }
 
-    internal async Task<DotConnectionResult> TestConnectionAsync(CancellationToken token)
+    internal Task<DotConnectionResult> TestConnectionAsync(CancellationToken token) =>
+        TestConnectionAsync(null, token);
+
+    internal async Task<DotConnectionResult> TestConnectionAsync(string? expectedDraftIdentity, CancellationToken token)
     {
         await _operations.WaitAsync(token).ConfigureAwait(false);
         try
         {
             using var lease = await store.AcquireOperationAsync(token).ConfigureAwait(false);
             var state = await store.ReadAsync(token).ConfigureAwait(false);
+            if (expectedDraftIdentity is not null && expectedDraftIdentity != DotWorkspaceRules.DraftIdentity(state))
+                return new DotConnectionResult(false, "Connection settings changed.");
             var settings = state.Settings;
             DotWorkspaceRules.RequireSettings(settings);
+            var identity = DotWorkspaceRules.DraftIdentity(state);
+            var revoked = await store.UpdateAsync(current => DotWorkspaceRules.DraftIdentity(current) == identity
+                ? current with { ConnectionVerified = false } : current, token).ConfigureAwait(false);
+            if (DotWorkspaceRules.DraftIdentity(revoked) != identity)
+                return new DotConnectionResult(false, "Connection settings changed.");
             var result = await transport.TestAsync(settings, token).ConfigureAwait(false);
-            var updated = await store.UpdateAsync(current => current.Settings == settings ? current with
+            var updated = await store.UpdateAsync(current => DotWorkspaceRules.DraftIdentity(current) == identity ? current with
             {
                 ConnectionVerified = result.Connected && settings.Enabled
             } : current, token).ConfigureAwait(false);
-            return updated.Settings == settings ? result : new DotConnectionResult(false, "Connection settings changed.");
+            return DotWorkspaceRules.DraftIdentity(updated) == identity ? result : new DotConnectionResult(false, "Connection settings changed.");
         }
         finally { _operations.Release(); }
     }

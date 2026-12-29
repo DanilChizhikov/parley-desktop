@@ -130,6 +130,57 @@ public sealed class PersonalDotConnectionViewTests
         await DialogTests.RunAsync(VerifyFormAsync, timeout.Token);
     }
 
+    [TestMethod]
+    public async Task SavedConnectionRecheckUsesDisplayedRevisionAndBusyOrInvalidDraftCannotTest()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        await DialogTests.RunAsync(VerifyRecheckAsync, timeout.Token);
+    }
+
+    private static Task<bool> VerifyRecheckAsync()
+    {
+        var settings = DotMailboxConfiguration.Load(new DotConnectionSettings()).WithSender("fixture@gmail.com").Build("dot@example.com")!;
+        var state = new DotWorkspaceState { Settings = settings, ConnectionRevision = Guid.NewGuid(), ConnectionVerified = true };
+        var view = new DotConnectionView();
+        var window = new Window { Width = 520, Height = 460, Content = view };
+        window.Show();
+        try
+        {
+            view.Show(state, preserveFields: false);
+            window.UpdateLayout();
+            Button FindButton(string name) => view.GetVisualDescendants().OfType<Button>().Single(item => AutomationProperties.GetName(item) == name);
+            var test = FindButton("Test connection");
+            var save = FindButton("Save & test connection");
+            Assert.IsTrue(test.IsEffectivelyVisible && test.IsEnabled);
+            Assert.IsFalse(save.IsEffectivelyVisible);
+            string? expected = null;
+            view.TestRequested += value => expected = value;
+            test.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.AreEqual(DotWorkspaceRules.DraftIdentity(state), expected);
+            view.Status(DotUi.Text("ConnectionVerified"));
+            var lostVerification = state with { ConnectionRevision = Guid.NewGuid(), ConnectionVerified = false };
+            view.Show(lostVerification, preserveFields: true);
+            Assert.IsTrue(view.GetVisualDescendants().OfType<TextBlock>().Any(text => text.Text == DotUi.Text("ConnectionUnverified")));
+            Assert.IsFalse(view.GetVisualDescendants().OfType<TextBlock>().Any(text => text.Text == DotUi.Text("ConnectionVerified")));
+            view.Show(state, preserveFields: true, busy: true);
+            Assert.IsFalse(test.IsEnabled);
+            expected = null;
+            test.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.IsNull(expected);
+            view.Show(state, preserveFields: true);
+            var recipient = view.GetVisualDescendants().OfType<TextBox>().Single(field => AutomationProperties.GetName(field) == "Personal Dotmail recipient");
+            recipient.Text = "invalid";
+            Assert.IsFalse(test.IsEffectivelyVisible);
+            Assert.IsTrue(save.IsEffectivelyVisible);
+            Assert.IsFalse(save.IsEnabled);
+            Assert.IsTrue(view.GetVisualDescendants().OfType<TextBlock>().Any(text => text.Text == "Enter the personal Dotmail email address."));
+            recipient.Text = "another@example.com";
+            Assert.IsTrue(save.IsEnabled);
+            return Task.FromResult(true);
+        }
+        finally { window.Close(); }
+    }
+
     private static Task<bool> VerifyFormAsync()
     {
         const string synthetic = "synthetic-second-password";
@@ -153,12 +204,14 @@ public sealed class PersonalDotConnectionViewTests
             Assert.IsFalse(smtp.IsEffectivelyVisible);
             Assert.AreEqual("smtp.gmail.com", smtp.Text);
             Assert.IsFalse(fields.Any(field => AutomationProperties.GetName(field) == "Mailbox login (same sender address)"));
-            var save = view.GetVisualDescendants().OfType<Button>().Single(button => AutomationProperties.GetName(button) == "Save connection");
-            Assert.IsTrue(save.IsEffectivelyVisible);
+            var save = view.GetVisualDescendants().OfType<Button>().Single(button => AutomationProperties.GetName(button) == "Save & test connection");
+            Assert.IsTrue(save.IsEffectivelyVisible && save.IsEnabled);
             var position = save.TranslatePoint(new Point(0, 0), window);
             Assert.IsTrue(position is { } top && top.Y + save.Bounds.Height < window.Bounds.Height);
             sender.Text = "another@gmail.com";
             Assert.AreEqual("", password.Text);
+            Assert.IsFalse(save.IsEnabled);
+            Assert.IsTrue(view.GetVisualDescendants().OfType<TextBlock>().Any(text => text.Text == "Enter an app password for this mailbox and server configuration."));
             password.Text = synthetic;
             DotConnectionSettings? submitted = null;
             string? secret = null;

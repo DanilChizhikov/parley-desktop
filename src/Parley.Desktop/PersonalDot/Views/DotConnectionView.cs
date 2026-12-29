@@ -5,6 +5,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Markup.Xaml.MarkupExtensions;
 using Parley.Desktop.Appearance;
+using Parley.Desktop.PersonalDot.Transport;
 
 namespace Parley.Desktop.PersonalDot.Views;
 
@@ -25,18 +26,21 @@ internal sealed class DotConnectionView : UserControl
     private readonly Button _providerHelp = DotUi.Button("ProviderPasswordHelp", "quiet compact", IconGeometry.ArrowUpRight);
     private readonly CheckBox _advancedToggle = new() { Content = DotUi.Text("AdvancedMailSettings") };
     private readonly StackPanel _advanced;
-    private readonly Button _save = DotUi.Button("SaveConnection", "primary");
-    private readonly Button _test = DotUi.Button("TestConnection", "compact");
+    private readonly Button _save = DotUi.Button("SaveAndTestConnection", "primary");
+    private readonly Button _test = DotUi.Button("TestConnection", "primary");
     private readonly Button _disconnect = DotUi.Button("Disconnect", "compact");
 
     private DotConnectionSettings _loaded = new();
     private DotMailboxConfiguration _mailbox = DotMailboxConfiguration.Load(new DotConnectionSettings());
     private bool _verified;
+    private bool _busy;
+    private string _loadedIdentity = "";
+    private string? _resultMessage;
     private bool _loading;
     private bool _clearingPassword;
 
     internal event Action<DotConnectionSettings, string>? SaveRequested;
-    internal event Action? TestRequested;
+    internal event Action<string>? TestRequested;
     internal event Action? DisconnectRequested;
     internal event Action? BackRequested;
 
@@ -94,13 +98,19 @@ internal sealed class DotConnectionView : UserControl
         ObserveText(_recipient, () =>
         {
             if (!_loading)
+            {
+                _resultMessage = null;
                 ClearPassword();
+            }
             Refresh();
         });
         ObserveText(_password, () =>
         {
-            if (!_clearingPassword && !string.IsNullOrEmpty(_password.Text))
+            if (!_loading && !_clearingPassword && !string.IsNullOrEmpty(_password.Text))
+            {
+                _resultMessage = null;
                 _passwordCleared.IsVisible = false;
+            }
             Refresh();
         });
         ObserveText(_smtp, EndpointsChanged);
@@ -111,18 +121,28 @@ internal sealed class DotConnectionView : UserControl
         _providerChoice.SelectionChanged += (_, _) => ProviderChanged();
         _providerHelp.Click += async (_, _) => await OpenProviderHelpAsync();
         _save.Click += (_, _) => Save();
-        _test.Click += (_, _) => TestRequested?.Invoke();
+        _test.Click += (_, _) =>
+        {
+            if (!_busy && _loaded.Enabled && !IsDirty())
+                TestRequested?.Invoke(_loadedIdentity);
+        };
         _disconnect.Click += (_, _) => DisconnectRequested?.Invoke();
         Show(new DotWorkspaceState(), preserveFields: false);
     }
 
-    internal void Show(DotWorkspaceState state, bool preserveFields)
+    internal void Show(DotWorkspaceState state, bool preserveFields, bool busy = false)
     {
         var settings = state.Settings;
+        _busy = busy;
+        var identity = DotWorkspaceRules.DraftIdentity(state);
+        if (_loadedIdentity != identity || _verified != state.ConnectionVerified)
+            _resultMessage = null;
+        _loadedIdentity = identity;
         _verified = state.ConnectionVerified;
         if (!preserveFields || settings != _loaded)
         {
             _loaded = settings;
+            _resultMessage = null;
             _loading = true;
             try
             {
@@ -142,7 +162,11 @@ internal sealed class DotConnectionView : UserControl
         Refresh();
     }
 
-    internal void Status(string message) => _status.Text = message;
+    internal void Status(string message)
+    {
+        _resultMessage = message;
+        Refresh();
+    }
 
     private static void ObserveText(TextBox input, Action changed)
     {
@@ -174,6 +198,7 @@ internal sealed class DotConnectionView : UserControl
     {
         if (_loading)
             return;
+        _resultMessage = null;
         ClearPassword();
         _mailbox = _mailbox.WithSender(_sender.Text ?? "");
         UpdateEndpoints();
@@ -196,6 +221,7 @@ internal sealed class DotConnectionView : UserControl
     {
         if (_loading || _providerChoice.SelectedIndex < 0)
             return;
+        _resultMessage = null;
         ClearPassword();
         var index = _providerChoice.SelectedIndex - 1;
         var preset = index >= 0 && index < DotMailboxPresets.All.Count ? DotMailboxPresets.All[index] : null;
@@ -208,6 +234,7 @@ internal sealed class DotConnectionView : UserControl
     {
         if (_loading)
             return;
+        _resultMessage = null;
         ClearPassword();
         _mailbox = _mailbox.WithManual(_advancedToggle.IsChecked == true);
         UpdateEndpoints();
@@ -218,6 +245,7 @@ internal sealed class DotConnectionView : UserControl
     {
         if (_loading)
             return;
+        _resultMessage = null;
         ClearPassword();
         var fields = new DotMailboxFields(_smtp.Text ?? "", _smtpPort.Text ?? "", _imap.Text ?? "", _imapPort.Text ?? "");
         _mailbox = _mailbox.WithFields(fields);
@@ -272,17 +300,37 @@ internal sealed class DotConnectionView : UserControl
             ? $"{preset.Name} · {DotUi.Text(_mailbox.ManualOverride ? "ProviderManualHint" : "ProviderPresetHint")}"
             : DotUi.Text(string.IsNullOrWhiteSpace(_mailbox.Sender) ? "MailProviderHint" : "CustomProviderHint");
         var dirty = IsDirty();
-        _test.IsEnabled = _loaded.Enabled && !dirty;
-        _disconnect.IsEnabled = _loaded.Enabled && !dirty;
+        var needsSave = !_loaded.Enabled || dirty;
         var draft = _mailbox.Build(_recipient.Text ?? "", _loaded);
-        var hasCredential = draft is not null && string.Equals(draft.CredentialReference, _loaded.CredentialReference, StringComparison.Ordinal);
-        var needsPassword = !hasCredential && string.IsNullOrEmpty(_password.Text);
-        _save.IsEnabled = !needsPassword && !string.IsNullOrWhiteSpace(_mailbox.Sender) && !string.IsNullOrWhiteSpace(_recipient.Text) &&
-            _mailbox.Fields.TryGetPorts(out _, out _) &&
-            !string.IsNullOrWhiteSpace(_mailbox.Fields.SmtpHost) && !string.IsNullOrWhiteSpace(_mailbox.Fields.ImapHost);
-        _status.Text = needsPassword && !string.IsNullOrWhiteSpace(_mailbox.Sender) ? DotUi.Text("MailPasswordRequired") :
-            dirty && _loaded.Enabled ? DotUi.Text("MailSettingsUnsaved") :
-            _verified ? DotUi.Text("ConnectionVerified") : _loaded.Enabled ? DotUi.Text("ConnectionUnverified") : DotUi.Text("NotConnected");
+        var problem = Validation(draft);
+        _save.IsVisible = needsSave;
+        _test.IsVisible = !needsSave;
+        _save.IsEnabled = !_busy && needsSave && problem is null;
+        _test.IsEnabled = !_busy && !needsSave && problem is null;
+        _disconnect.IsVisible = _loaded.Enabled;
+        _disconnect.IsEnabled = !_busy && _loaded.Enabled && !dirty;
+        _status.Text = _busy ? DotUi.Text("MailConnectionBusy") : _resultMessage ??
+            (problem is not null ? DotUi.Text(problem) : needsSave ? DotUi.Text("MailSaveAndTestReady") :
+            _verified ? DotUi.Text("ConnectionVerified") : DotUi.Text("ConnectionUnverified"));
+    }
+
+    private string? Validation(DotConnectionSettings? draft)
+    {
+        if (!DotMailIdentity.TryMailbox(_mailbox.Sender, out var sender))
+            return "MailSenderRequired";
+        if (!DotMailIdentity.TryMailbox(_recipient.Text, out var recipient))
+            return "MailRecipientRequired";
+        if (string.Equals(sender.Address, recipient.Address, StringComparison.OrdinalIgnoreCase))
+            return "MailAddressesDistinct";
+        if (string.IsNullOrWhiteSpace(_mailbox.Fields.SmtpHost) || string.IsNullOrWhiteSpace(_mailbox.Fields.ImapHost))
+            return "MailServersRequired";
+        if (draft is null)
+            return "InvalidPorts";
+        if (!DotMailIdentity.IsValid(draft))
+            return "MailInvalidConfiguration";
+        if (string.IsNullOrEmpty(_password.Text) && !string.Equals(draft.CredentialReference, _loaded.CredentialReference, StringComparison.Ordinal))
+            return "MailPasswordRequired";
+        return null;
     }
 
     private async Task OpenProviderHelpAsync()
@@ -303,18 +351,17 @@ internal sealed class DotConnectionView : UserControl
 
     private void Save()
     {
+        if (_busy || (_loaded.Enabled && !IsDirty()))
+            return;
         var settings = _mailbox.Build(_recipient.Text ?? "", _loaded);
+        if (Validation(settings) is { } problem)
+        {
+            Status(DotUi.Text(problem));
+            return;
+        }
         if (settings is null)
-        {
-            Status(DotUi.Text("InvalidPorts"));
             return;
-        }
         var secret = _password.Text ?? "";
-        if (string.IsNullOrEmpty(secret) && !string.Equals(settings.CredentialReference, _loaded.CredentialReference, StringComparison.Ordinal))
-        {
-            Status(DotUi.Text("MailPasswordRequired"));
-            return;
-        }
         _password.Text = "";
         SaveRequested?.Invoke(settings, secret);
     }

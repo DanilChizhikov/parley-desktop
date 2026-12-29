@@ -1578,4 +1578,37 @@
   <data name="DotMailPasswordRequired" xml:space="preserve">
     <value>Enter an app password for this mailbox and server configuration.</value>
   </data>
+  <data name="DotSaveAndTestConnection" xml:space="preserve">
+    <value>Save &amp; test connection</value>
+  </data>
+  <data name="DotMailSenderRequired" xml:space="preserve">
+    <value>Enter the verified sender email address.</value>
+  </data>
+  <data name="DotMailRecipientRequired" xml:space="preserve">
+    <value>Enter the personal Dotmail email address.</value>
+  </data>
+  <data name="DotMailAddressesDistinct" xml:space="preserve">
+    <value>The sender and Dotmail recipient must be different addresses.</value>
+  </data>
+  <data name="DotMailServersRequired" xml:space="preserve">
+    <value>Choose a provider or enter both SMTP and IMAP server hosts.</value>
+  </data>
+  <data name="DotMailInvalidConfiguration" xml:space="preserve">
+    <value>Check both email addresses and the TLS server hostnames.</value>
+  </data>
+  <data name="DotMailSaveAndTestReady" xml:space="preserve">
+    <value>Ready to save these settings and test the connection.</value>
+  </data>
+  <data name="DotMailConnectionBusy" xml:space="preserve">
+    <value>Saving or checking the connection. Please wait.</value>
+  </data>
+  <data name="DotMailConnectionSaveFailed" xml:space="preserve">
+    <value>Could not save the connection or app password. Check the system credential store and enter the password again. No connection test was run.</value>
+  </data>
+  <data name="DotMailConnectionTestFailed" xml:space="preserve">
+    <value>Connection test failed. Check the email, app password and provider settings.</value>
+  </data>
+  <data name="DotMailConnectionChanged" xml:space="preserve">
+    <value>The connection settings changed. Review them before testing again.</value>
+  </data>
 </root>

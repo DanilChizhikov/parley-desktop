@@ -15,6 +15,53 @@ public sealed class DotWorkspaceTests
     };
 
     [TestMethod]
+    public async Task TestOnlyAdmitsTheExactSavedConnectionRevision()
+    {
+        using var folder = new TemporaryDirectory();
+        var transport = new FakeTransport();
+        var store = new DotWorkspaceStore(folder.Path, new OperatingSystemSessionFileLocks());
+        var first = new DotWorkspaceService(store, transport);
+        var second = new DotWorkspaceService(new DotWorkspaceStore(folder.Path, new OperatingSystemSessionFileLocks()), transport);
+        var saved = await first.SaveSettingsAsync(Settings, default);
+        var expected = DotWorkspaceRules.DraftIdentity(saved);
+        var different = Settings with { Recipient = "other-dot@example.test" };
+        var changed = await second.SaveSettingsAsync(different, default);
+        var refused = await first.TestConnectionAsync(expected, default);
+        Assert.IsFalse(refused.Connected);
+        Assert.AreEqual(0, transport.Tested.Count);
+        var tested = await first.TestConnectionAsync(DotWorkspaceRules.DraftIdentity(changed), default);
+        Assert.IsTrue(tested.Connected);
+        CollectionAssert.AreEqual(new[] { different }, transport.Tested.ToArray());
+        var sameSettingsNewRevision = await second.SaveSettingsAsync(different, default);
+        Assert.AreNotEqual(DotWorkspaceRules.DraftIdentity(changed), DotWorkspaceRules.DraftIdentity(sameSettingsNewRevision));
+        Assert.IsFalse((await first.TestConnectionAsync(DotWorkspaceRules.DraftIdentity(changed), default)).Connected);
+        Assert.AreEqual(1, transport.Tested.Count);
+    }
+
+    [TestMethod]
+    public async Task UnexpectedConnectionTestFailureRevokesVerificationBeforeNetworkAndBlocksSending()
+    {
+        using var folder = new TemporaryDirectory();
+        var transport = new FakeTransport();
+        var store = new DotWorkspaceStore(folder.Path, new OperatingSystemSessionFileLocks());
+        var service = await ConnectAsync(store, transport);
+        var conversation = await service.CreateConversationAsync("Failure test", default);
+        var expected = await IdentityAsync(service);
+        transport.BeforeTest = async () =>
+        {
+            Assert.IsFalse((await service.ReadAsync(default)).ConnectionVerified);
+            throw new UnauthorizedAccessException("Synthetic credential store failure.");
+        };
+        await Assert.ThrowsExactlyAsync<UnauthorizedAccessException>(() => service.TestConnectionAsync(expected, default));
+        Assert.IsFalse((await service.ReadAsync(default)).ConnectionVerified);
+        await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => service.SendAsync(new DotSendRequest
+        {
+            RequestId = Guid.NewGuid(), ConversationId = conversation.Id, ExpectedSettingsIdentity = expected, Text = "Not sent"
+        }, default));
+        Assert.AreEqual(0, transport.Sent.Count);
+    }
+
+    [TestMethod]
     public async Task IndependentConversationsAndDurableThreadingSurviveRestart()
     {
         using var folder = new TemporaryDirectory();
@@ -428,10 +475,19 @@ public sealed class DotWorkspaceTests
     private sealed class FakeTransport : IDotMailTransport
     {
         internal List<DotOutgoingMail> Sent { get; } = [];
+        internal List<DotConnectionSettings> Tested { get; } = [];
         internal DotSendResult Outcome { get; set; } = new(DotDeliveryStatus.Accepted);
         internal DotPollResult Page { get; set; } = new();
         internal Func<Task>? BeforeSend { get; set; }
-        public Task<DotConnectionResult> TestAsync(DotConnectionSettings settings, CancellationToken token) => Task.FromResult(new DotConnectionResult(true));
+        internal Func<Task>? BeforeTest { get; set; }
+        public async Task<DotConnectionResult> TestAsync(DotConnectionSettings settings, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            Tested.Add(settings);
+            if (BeforeTest is not null)
+                await BeforeTest();
+            return new DotConnectionResult(true);
+        }
         public async Task<DotSendResult> SendAsync(DotOutgoingMail mail, CancellationToken token)
         {
             if (BeforeSend is not null)

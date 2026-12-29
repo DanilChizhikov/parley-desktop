@@ -431,10 +431,11 @@ internal sealed class DotWorkspaceView : IAsyncDisposable
         {
             var reference = MailKitDotMailTransport.CredentialReference(settings);
             var changed = settings with { CredentialReference = reference };
-            DotWorkspaceRules.RequireSettings(changed);
+            DotWorkspaceState saved;
             try
             {
-                _state = await _service.SaveSettingsAsync(changed, async credentialToken =>
+                DotWorkspaceRules.RequireSettings(changed);
+                saved = await _service.SaveSettingsAsync(changed, async credentialToken =>
                 {
                     if (!string.IsNullOrEmpty(password))
                         await _secrets.SetAsync(reference, password, credentialToken);
@@ -442,25 +443,49 @@ internal sealed class DotWorkspaceView : IAsyncDisposable
                         throw new InvalidOperationException("No connection password.");
                 }, token);
             }
-            catch
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
             {
-                _state = await _service.ReadAsync(token);
                 throw;
             }
-            _connection.Show(_state, preserveFields: false);
+            catch (Exception)
+            {
+                _state = await _service.ReadAsync(token);
+                _connection.Show(_state, preserveFields: true, busy: true);
+                _connection.Status(DotUi.Text("MailConnectionSaveFailed"));
+                return;
+            }
+            _state = saved;
+            _connection.Show(saved, preserveFields: false, busy: true);
+            await CheckConnectionAsync(DotWorkspaceRules.DraftIdentity(saved), token);
         });
     }
 
-    private void TestConnection()
+    private void TestConnection(string expectedIdentity)
     {
-        if (_preview)
-            return;
-        Run(async token =>
+        if (!_preview)
+            Run(token => CheckConnectionAsync(expectedIdentity, token));
+    }
+
+    private async Task CheckConnectionAsync(string expectedIdentity, CancellationToken token)
+    {
+        DotConnectionResult result;
+        try
         {
-            var result = await _service.TestConnectionAsync(token);
-            _state = await _service.ReadAsync(token);
-            _connection.Status(DotUi.Text(result.Connected ? "ConnectionVerified" : "ConnectionUnverified"));
-        });
+            result = await _service.TestConnectionAsync(expectedIdentity, token);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            result = new DotConnectionResult(false);
+        }
+        _state = await _service.ReadAsync(token);
+        _connection.Show(_state, preserveFields: true, busy: true);
+        var sameIdentity = expectedIdentity == DotWorkspaceRules.DraftIdentity(_state);
+        _connection.Status(DotUi.Text(!sameIdentity ? "MailConnectionChanged" :
+            result.Connected && _state.ConnectionVerified ? "ConnectionVerified" : "MailConnectionTestFailed"));
     }
 
     private void Disconnect()
@@ -573,7 +598,7 @@ internal sealed class DotWorkspaceView : IAsyncDisposable
         _connection.IsEnabled = !_busy;
         if (_editingConnection)
         {
-            _connection.Show(_state, preserveFields: true);
+            _connection.Show(_state, preserveFields: true, busy: _busy);
             _body.Content = _connection;
         }
         else if (_tab == "Tasks")
