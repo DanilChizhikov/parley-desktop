@@ -578,12 +578,7 @@ public sealed partial class MainWindow : Window
             ConfigureLaunch(chat, root);
             chat.RunDelegations = RunDelegationsAsync;
             chat.ReadAllowRules = () => _workspace.Find(root)?.AllowRules ?? [];
-            chat.ReadAutoApprovalPolicy = () =>
-            {
-                var preferences = _workspace.Preferences;
-                return (preferences.AutoApprovalPolicy, preferences.AutoApprovalPolicyRevision);
-            };
-            chat.VerifyAutoApproval = (expected, policy, admit, cancellation) => _store.AuthorizeApprovalAsync(state =>
+            chat.VerifyAutoApproval = (expected, admit, cancellation) => _store.AuthorizeApprovalAsync(state =>
             {
                 var project = state.Find(root);
                 var actual = project?.Sessions.FirstOrDefault(session => session.Id == expected.Id);
@@ -591,10 +586,8 @@ public sealed partial class MainWindow : Window
                     actual.ActiveRuntime != expected.ActiveRuntime || actual.Profile != expected.Profile ||
                     actual.Mode != expected.Mode)
                     return false;
-                var durableOptIn = actual.ChatAutoApprove && actual.ChatAutoApproveRevision == expected.ChatAutoApproveRevision &&
-                    policy is { } chosen && state.Preferences.AutoApprovalPolicy == chosen.Policy &&
-                    state.Preferences.AutoApprovalPolicyRevision == chosen.Revision;
-                return admit(project.AllowRules, durableOptIn);
+                var durableOptIn = actual.HasCurrentBroadAutoApproval(expected);
+                return admit(project.AllowRules, durableOptIn, actual.HasCurrentMcpApprovalScope(expected));
             }, chat.EnsureWritableAsync, cancellation);
             chat.ReadMaxDelegationHops = () => Math.Clamp(_workspace.Preferences.MaxDelegationHops, 1, 12);
             return chat;

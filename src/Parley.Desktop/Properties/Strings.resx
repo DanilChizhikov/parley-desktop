@@ -1010,30 +1010,23 @@
   <data name="PreviewLead" xml:space="preserve"><value>Lead Agent</value></data>
   <data name="PreviewLeadSetup" xml:space="preserve"><value>Lead Agent setup</value></data>
   <data name="ChatAutoApprove" xml:space="preserve"><value>Auto-approve</value></data>
-  <data name="ChatAutoApproveOn" xml:space="preserve"><value>Auto-approve: On · Existing project rules · This chat only. Click to turn off.</value></data>
+  <data name="ChatAutoApproveUpdateConsent" xml:space="preserve"><value>Update consent</value></data>
+  <data name="ChatAutoApproveConsentNeeded" xml:space="preserve"><value>Auto-approve is off. Review the updated consent to enable ordinary and attached MCP tools in this chat.</value></data>
+  <data name="ChatAutoApproveUpdateTitle" xml:space="preserve"><value>Update auto-approve permissions?</value></data>
   <data name="ChatAutoApproveOff" xml:space="preserve"><value>Auto-approve: Off · This chat only. Click to enable.</value></data>
   <data name="ChatAutoApproveUnavailable" xml:space="preserve"><value>Auto-approve unavailable in a read-only chat.</value></data>
-  <data name="ChatAutoApprovePaused" xml:space="preserve"><value>Auto-approve: On · This chat only. Paused in the current permission mode.</value></data>
   <data name="ChatAutoApproveTitle" xml:space="preserve"><value>Enable auto-approve?</value></data>
   <data name="ChatAutoApproveSubtitle" xml:space="preserve"><value>Future eligible permissions in this chat only.</value></data>
-  <data name="ChatAutoApproveEnable" xml:space="preserve"><value>Enable for this chat</value></data>
+  <data name="ChatAutoApproveEnable" xml:space="preserve"><value>Enable auto-approve</value></data>
   <data name="ChatAutoApproveOrdinary" xml:space="preserve"><value>Ordinary in-app approvals</value></data>
-  <data name="ChatAutoApproveOrdinaryBody" xml:space="preserve"><value>Only ordinary requests permitted by your existing project rules are approved. Change the policy in Preferences if you need broader approvals.</value></data>
   <data name="ChatAutoApproveBoundaries" xml:space="preserve"><value>Permission boundaries remain</value></data>
-  <data name="ChatAutoApproveBoundariesBody" xml:space="preserve"><value>Provider, platform and Plan-mode restrictions still apply. Plan review, user questions, permission grants and protected or unknown tool requests still require separate confirmation.</value></data>
+  <data name="ChatAutoApproveBoundariesBody" xml:space="preserve"><value>Provider, platform and Plan-mode restrictions still apply. Plan review, user questions, permission grants, attaching MCP servers, explicit authority changes, and invalid or unrecognized permission protocol requests still require separate confirmation.</value></data>
   <data name="ChatAutoApproveScope" xml:space="preserve"><value>Only this chat</value></data>
   <data name="ChatAutoApproveScopeBody" xml:space="preserve"><value>Other chats, pending requests and existing permissions are unchanged. Turn off Auto-approve here at any time to ask again.</value></data>
   <data name="ChatAutoApproveSaveFailed" xml:space="preserve"><value>Auto-approve is off in this window, but the change could not be saved. Retry turning it off before reopening the chat.</value></data>
-  <data name="ChatAutoApproveOrdinaryAllBody" xml:space="preserve"><value>Your Preferences allow all recognized ordinary tool approvals, including commands and file changes. These actions may be destructive or access external services. Auto-approve does not assess command safety.</value></data>
-  <data name="ChatAutoApprovalPolicy" xml:space="preserve"><value>Chat auto-approve policy</value></data>
-  <data name="ChatAutoApprovalPolicyHint" xml:space="preserve"><value>Applies only to chats where Auto-approve is explicitly enabled. Existing project permissions and provider boundaries remain unchanged.</value></data>
-  <data name="ChatAutoApprovalPolicyExistingRules" xml:space="preserve"><value>Existing project rules</value></data>
-  <data name="ChatAutoApprovalPolicyAllowAllOrdinary" xml:space="preserve"><value>Allow all ordinary tools</value></data>
-  <data name="ChatAutoApprovalAllowAllTitle" xml:space="preserve"><value>Allow all ordinary tool approvals?</value></data>
-  <data name="ChatAutoApprovalAllowAllWarning" xml:space="preserve"><value>This applies to every chat with Auto-approve enabled, including future approvals in already enabled chats. Recognized ordinary commands, file writes and patches may delete or overwrite data, execute code, or access external services. Their safety is not assessed. Provider and platform restrictions, plan review, user questions, permission grants, protected tools and unknown requests remain unchanged.</value></data>
-  <data name="ChatAutoApprovalAllowAllConfirm" xml:space="preserve"><value>Allow all ordinary tools</value></data>
+  <data name="ChatAutoApproveOrdinaryAllBody" xml:space="preserve"><value>Allow standard tool invocations offering ordinary one-time Allow, including reads, file changes, terminal commands and separately authorized attached MCP tools in this chat. These actions may be destructive or access external services. Auto-approve does not assess their safety.</value></data>
   <data name="ChatAutoApprovedNotice" xml:space="preserve"><value>Automatically approved · {0} · This chat</value></data>
-  <data name="ChatAutoApproveOnAll" xml:space="preserve"><value>Auto-approve: On · All ordinary tools · This chat only. Click to turn off.</value></data>
+  <data name="ChatAutoApproveOnAll" xml:space="preserve"><value>Auto-approve: On · Ordinary and attached MCP tools · This chat only. Click to turn off.</value></data>
   <data name="DotName" xml:space="preserve">
     <value>OpenAI Dot</value>
   </data>

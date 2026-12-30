@@ -41,15 +41,12 @@ public sealed class ChatAutoApprovalAdmissionTests
         var backend = new ApprovalBackend(provider);
         Func<BackendProfile, IAgentBackend> factory = _ => backend;
         await using var chat = new ProjectChat((folder.Path, saved, persistence), access, (factory, configurationService, configuration));
-        var policy = (ChatAutoApprovalPolicy.AllowAllOrdinary, Guid.NewGuid());
         var verifying = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var count = 0;
-        chat.ReadAutoApprovalPolicy = () => policy;
-        chat.VerifyAutoApproval = async (expected, actual, admit, cancellation) =>
+        chat.VerifyAutoApproval = async (expected, admit, cancellation) =>
         {
             Assert.AreEqual(chat.Session.Id, expected.Id);
-            Assert.AreEqual(policy, actual!.Value);
             if (++count == 2)
             {
                 verifying.TrySetResult();
@@ -60,7 +57,7 @@ public sealed class ChatAutoApprovalAdmissionTests
                     throw new InvalidDataException("Synthetic null workspace");
             }
             await chat.EnsureWritableAsync(cancellation);
-            return admit([], true);
+            return admit([], true, false);
         };
 
         try
@@ -70,6 +67,7 @@ public sealed class ChatAutoApprovalAdmissionTests
             var pending = chat.Approval!;
             chat.ApplyAutoApproval(chat.Session, true, Guid.NewGuid());
             Assert.IsTrue(chat.AutoApproveEnabled);
+            Assert.AreEqual(true, chat.Session.ChatAutoApproveAllOrdinary);
             Assert.AreSame(pending, chat.Approval);
             Assert.IsNull(pending.Decision);
             Assert.AreEqual(0, count);

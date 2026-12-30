@@ -40,7 +40,11 @@ internal sealed class PermissionCard : RequestCard
 
         var allow = RequestCardParts.Action(UiText.Get("AllowOnce"), "primary");
         ToolTip.SetTip(allow, UiText.Get("AllowOnceHint"));
-        allow.Click += (_, _) => Respond(pending, new ApprovalDecision(true));
+        allow.Click += (_, _) =>
+        {
+            RequestCardParts.Lock(this);
+            pending.AllowOnce();
+        };
         actions.Children.Add(allow);
         var feedback = RequestCardParts.FeedbackRow((UiText.Get("DenyFeedbackPlaceholder"), UiText.Get("DenyWithFeedback")),
             message => Respond(pending, new ApprovalDecision(false, Message: message)));

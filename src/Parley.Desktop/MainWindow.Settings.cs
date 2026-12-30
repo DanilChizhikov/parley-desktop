@@ -181,24 +181,12 @@ public sealed partial class MainWindow
 
         editor.Saved += (preferences, updatedInstructions) => RunAsync(async () =>
         {
-            var expectedPolicy = _workspace.Preferences;
-            if (preferences.AutoApprovalPolicy == ChatAutoApprovalPolicy.AllowAllOrdinary &&
-                expectedPolicy.AutoApprovalPolicy != ChatAutoApprovalPolicy.AllowAllOrdinary &&
-                await ChoiceDialog.ShowDangerAsync(this, (UiText.Get("ChatAutoApprovalAllowAllTitle"), UiText.Get("ChatAutoApprovalAllowAllWarning")),
-                    UiText.Get("ChatAutoApprovalAllowAllConfirm"), UiText.Get("CancelAction")) != 0)
-                return;
-
             _workspace = await _store.UpdateAsync(state =>
             {
-                if (state.Preferences.AutoApprovalPolicyRevision != expectedPolicy.AutoApprovalPolicyRevision)
-                    throw new InvalidOperationException("The chat auto-approval policy changed. Reopen preferences.");
                 var settings = state.Preferences with
                 {
                     AutoMerge = preferences.AutoMerge,
-                    DefaultPermission = preferences.DefaultPermission, MaxDelegationHops = preferences.MaxDelegationHops,
-                    AutoApprovalPolicy = preferences.AutoApprovalPolicy,
-                    AutoApprovalPolicyRevision = preferences.AutoApprovalPolicy == state.Preferences.AutoApprovalPolicy
-                        ? state.Preferences.AutoApprovalPolicyRevision : Guid.NewGuid()
+                    DefaultPermission = preferences.DefaultPermission, MaxDelegationHops = preferences.MaxDelegationHops
                 };
                 var updated = state with { Preferences = settings };
                 if (project is not null && updated.Find(project.Root) is { } current)

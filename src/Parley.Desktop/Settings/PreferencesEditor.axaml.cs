@@ -11,7 +11,6 @@ namespace Parley.Desktop.Settings;
 internal sealed partial class PreferencesEditor : UserControl
 {
     private static readonly PermissionMode[] DefaultModes = [PermissionMode.Manual, PermissionMode.AcceptEdits, PermissionMode.Plan, PermissionMode.DontAsk];
-    private static readonly ChatAutoApprovalPolicy[] AutoPolicies = [ChatAutoApprovalPolicy.ExistingRules, ChatAutoApprovalPolicy.AllowAllOrdinary];
 
     private DesktopTheme _theme;
     private int _depth;
@@ -81,13 +80,8 @@ internal sealed partial class PreferencesEditor : UserControl
         DefaultPermissionLabel.Text = permissionLabel;
         AutomationProperties.SetName(DefaultPermissionPicker, permissionLabel);
         DefaultPermissionPicker.ItemsSource = DefaultModes.Select(mode => UiText.Get("Mode" + mode)).ToArray();
-        ProjectOptions.SizeChanged += (_, args) => DefaultPermissionPicker.Width = AutoApprovalPolicyPicker.Width = args.NewSize.Width < 500 ? 130 : 220;
+        ProjectOptions.SizeChanged += (_, args) => DefaultPermissionPicker.Width = args.NewSize.Width < 500 ? 130 : 220;
         DefaultPermissionPicker.SelectedIndex = Math.Max(0, Array.IndexOf(DefaultModes, preferences.DefaultPermission));
-        AutoApprovalPolicyLabel.Text = UiText.Get("ChatAutoApprovalPolicy");
-        AutoApprovalPolicyHint.Text = UiText.Get("ChatAutoApprovalPolicyHint");
-        AutomationProperties.SetName(AutoApprovalPolicyPicker, AutoApprovalPolicyLabel.Text);
-        AutoApprovalPolicyPicker.ItemsSource = AutoPolicies.Select(policy => UiText.Get("ChatAutoApprovalPolicy" + policy)).ToArray();
-        AutoApprovalPolicyPicker.SelectedIndex = Math.Max(0, Array.IndexOf(AutoPolicies, preferences.AutoApprovalPolicy));
         SaveButton.Content = UiText.Get("Save");
         SaveButton.IsVisible = !appearance;
         SaveButton.Click += (_, _) => Save();
@@ -112,7 +106,6 @@ internal sealed partial class PreferencesEditor : UserControl
             ShowReasoning = ShowReasoningOption.IsChecked == true,
             GroupReadAndSearch = GroupReadOption.IsChecked == true,
             DefaultPermission = DefaultModes[Math.Max(0, DefaultPermissionPicker.SelectedIndex)],
-            AutoApprovalPolicy = AutoPolicies[Math.Max(0, AutoApprovalPolicyPicker.SelectedIndex)],
             AutoMerge = AutoMergeOption.IsChecked == true,
             OpenSignInLinks = OpenSignInLinksOption.IsChecked == true,
             MaxDelegationHops = _depth

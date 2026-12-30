@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.11.1] - 2026-12-30
+
+### Fixed
+
+- In Claude Code, Codex and OpenAI-compatible chats, the per-chat Auto-approve switch uses the same one-time Allow decision as ordinary permission cards, including standard tool invocations for reads, file edits, patches and terminal commands as well as calls to already-authorized, attached MCP servers. Provider and platform enforcement still applies.
+- Standard eligible approvals no longer require a separate global auto-approve policy. The switch acts only in the exact owning chat and does not approve existing pending requests or create project-wide rules.
+
+### Changed
+
+- Chats enabled under the previous permission contract show **Update consent** and remain off until the user explicitly confirms the current scope. Existing project allow rules still apply independently; new, duplicated and delegated chats start with the switch off.
+- The switch does not automatically approve plan review, user questions, explicit authority changes, permission grants, new server attachment, protected diagnostics or delegation decisions; separately configured handoff policies are unchanged. Invalid permission protocol requests and stale or unknown MCP registrations are not automatically approved. Enabling the switch does not assess the safety of commands or external effects.
+
 ## [0.11.0] - 2026-12-30
 
 ### Added
