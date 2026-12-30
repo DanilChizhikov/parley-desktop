@@ -34,7 +34,10 @@ public sealed partial class MainWindow
     internal void StartNewChatFromTray()
     {
         ShowFromTray();
-        RunAsync(NewSessionAsync);
+        if (_personalDotMode)
+            _personalDot.NewConversation();
+        else
+            RunAsync(NewSessionAsync);
     }
 
     private void BindShell()
@@ -122,6 +125,12 @@ public sealed partial class MainWindow
     private void UpdateShellWidths()
     {
         var compact = Bounds.Width is > 0 and < 1100;
+        DotSidebarHost.Width = compact ? 236 : 272;
+        if (_personalDotMode && !SettingsView.IsVisible)
+        {
+            UpdateScreenChrome();
+            return;
+        }
         if (Bounds.Width is > 0 and < 920 && (IsSplit || _detailsRequested == true))
         {
             _sidebarCollapsed = true;
@@ -136,18 +145,27 @@ public sealed partial class MainWindow
     private void UpdateScreenChrome()
     {
         var preferences = SettingsView.IsVisible;
-        var graph = AgentGraphHost.IsVisible && !preferences;
-        var collapsed = !preferences && _sidebarCollapsed;
-        SidebarPane.IsVisible = !preferences && !collapsed;
+        var dot = _personalDotMode && !preferences;
+        var graph = AgentGraphHost.IsVisible && !preferences && !dot;
+        var collapsed = !preferences && (dot ? _dotSidebarCollapsed : _sidebarCollapsed);
+        SidebarPane.IsVisible = !preferences && !collapsed && !dot;
+        DotSidebarHost.IsVisible = dot && !collapsed;
+        DotViewHost.IsVisible = dot;
+        DotTitleHost.IsVisible = dot;
+        DotStatusHost.IsVisible = dot;
+        AppStatusBar.IsVisible = !dot;
+        PreviewScenariosButton.IsVisible = !dot && _previewDirectory is not null;
+        WorkspaceView.IsVisible = !preferences && !dot;
         WorkspaceMark.IsVisible = WorkspaceHeading.IsVisible = !collapsed;
         CollapseSidebarButton.IsVisible = !preferences && !collapsed;
         ExpandSidebarButton.IsVisible = collapsed;
-        SidebarTitleBar.Width = collapsed ? double.NaN : SidebarPane.Width + 44;
+        SidebarTitleBar.Width = collapsed ? double.NaN : (dot ? DotSidebarHost.Width : SidebarPane.Width) + 44;
         PreferencesTitle.IsVisible = preferences;
-        SessionTabsScroll.IsVisible = !preferences && SessionTabs.Children.Count > 0;
-        NewChatActions.IsVisible = !preferences;
-        HistoryButton.IsVisible = ChatDetailsButton.IsVisible = !preferences && _workspace.Projects.Count > 0;
-        WorkspaceRailButton.Classes.Set("selected", !preferences && !graph);
+        SessionTabsScroll.IsVisible = !preferences && !dot && SessionTabs.Children.Count > 0;
+        NewChatActions.IsVisible = !preferences && !dot;
+        HistoryButton.IsVisible = ChatDetailsButton.IsVisible = !preferences && !dot && _workspace.Projects.Count > 0;
+        WorkspaceRailButton.Classes.Set("selected", !preferences && !graph && !dot);
+        PersonalDotRailButton.Classes.Set("selected", dot);
         AgentsRailButton.Classes.Set("selected", graph);
         SidebarAgentsButton.Classes.Set("selected", graph);
         PreferencesRailButton.IsVisible = collapsed;
@@ -193,6 +211,12 @@ public sealed partial class MainWindow
 
     private void SetSidebarCollapsed(bool collapsed)
     {
+        if (_personalDotMode && !SettingsView.IsVisible)
+        {
+            _dotSidebarCollapsed = collapsed;
+            UpdateScreenChrome();
+            return;
+        }
         _sidebarCollapsed = collapsed;
         if (!collapsed && Bounds.Width is > 0 and < 920 && SidePanel.IsVisible)
         {
@@ -261,6 +285,8 @@ public sealed partial class MainWindow
 
     private void RenderStatusBar(WorkspaceProject? project, ProjectChat? chat)
     {
+        if (_personalDotMode && !SettingsView.IsVisible)
+            return;
         if (SettingsView.IsVisible)
         {
             var settings = new StatusBarModel(ProjectStatus.Idle, UiText.Get("Preferences"))

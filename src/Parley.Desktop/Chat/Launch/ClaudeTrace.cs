@@ -26,7 +26,7 @@ internal sealed class ClaudeTrace : IDisposable
 
     internal static ClaudeTrace? Open()
     {
-        if (Environment.GetEnvironmentVariable(Variable) != "1")
+        if (Workspace.WorkspacePaths.TestProfile is not null || Environment.GetEnvironmentVariable(Variable) != "1")
         {
             return null;
         }
@@ -46,6 +46,11 @@ internal sealed class ClaudeTrace : IDisposable
 
     internal static string Directory()
     {
+        if (Workspace.WorkspacePaths.TestProfile is { } profile)
+        {
+            profile.RequireSame();
+            return System.IO.Path.Combine(profile.DirectoryPath, "logs");
+        }
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         return OperatingSystem.IsMacOS()
             ? System.IO.Path.Combine(home, "Library", "Logs", "Parley")

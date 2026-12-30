@@ -138,9 +138,14 @@ public sealed partial class MainWindow
         ProviderSave.Content = null;
         _settingsRestartUpdate = null;
         SettingsView.IsVisible = false;
-        WorkspaceView.IsVisible = true;
+        WorkspaceView.IsVisible = !_personalDotMode;
         UpdateScreenChrome();
         RenderStatusBar(Project, Chat);
+        if (_personalDotMode)
+        {
+            PersonalDotRailButton.Focus();
+            return;
+        }
         if (!PromptInput.Focus())
         {
             PreferencesButton.Focus();
@@ -335,7 +340,7 @@ public sealed partial class MainWindow
             var project = Project;
             var legacy = profile.Id == Guid.Empty && project?.Profile == profile;
             var scope = legacy && project is not null ? project.Root : profile.Id.ToString("N");
-            var folder = project?.Root ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            var folder = project?.Root ?? WorkspacePaths.FallbackDirectory();
             var editor = new BackendSettingsEditor(_settings, profile, (scope, _backend, _processes, folder));
             duplicate.IsEnabled = profile.Kind != BackendKind.None;
             remove.IsEnabled = profile.Id != Guid.Empty && _workspace.BackendProfiles.Contains(profile) && profiles.Count > 1;
@@ -502,7 +507,7 @@ public sealed partial class MainWindow
     private async Task ShowConfigurationAsync()
     {
         var project = Project;
-        var root = project?.Root ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var root = project?.Root ?? WorkspacePaths.FallbackDirectory();
         var content = new StackPanel { Spacing = 22 };
         SettingsContent.Content = content;
         var configuration = await _configurations.LoadAsync(root, _lifetime.Token);

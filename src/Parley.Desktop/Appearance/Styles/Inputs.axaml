@@ -40,6 +40,22 @@
   <Style Selector="TextBox.invalid /template/ Border#PART_BorderElement">
     <Setter Property="BorderBrush" Value="{DynamicResource ParleyDangerBrush}" />
   </Style>
+  <Style Selector="TextBox.dot-composer-input">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <Style Selector="TextBox.dot-composer-input /template/ Border#PART_BorderElement, TextBox.dot-composer-input:focus /template/ Border#PART_BorderElement, TextBox.dot-composer-input:disabled /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <Style Selector="Border.dot-composer">
+    <Setter Property="BorderBrush" Value="{DynamicResource ParleyInputBrush}" />
+  </Style>
+  <Style Selector="Border.dot-composer:focus-within">
+    <Setter Property="BorderBrush" Value="{DynamicResource ParleyFocusBrush}" />
+  </Style>
   <Style Selector="TextBox.compact">
     <Setter Property="MinHeight" Value="{StaticResource ParleyControlHeight}" />
     <Setter Property="Padding" Value="8,4" />
@@ -50,6 +66,10 @@
     <Setter Property="Padding" Value="8,4" />
     <Setter Property="Background" Value="{DynamicResource ParleySubtleBrush}" />
     <Setter Property="BorderBrush" Value="Transparent" />
+  </Style>
+  <Style Selector="TextBox.dot-search">
+    <Setter Property="Background" Value="{DynamicResource ParleySearchSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ParleyBorderBrush}" />
   </Style>
   <Style Selector="TextBox.mono">
     <Setter Property="FontFamily" Value="{StaticResource ParleyMono}" />

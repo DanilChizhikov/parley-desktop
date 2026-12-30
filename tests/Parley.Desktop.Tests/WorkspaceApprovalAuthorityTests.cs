@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Parley.Core;
 using Parley.Desktop.Infrastructure;
 using Parley.Desktop.Workspace;
 
@@ -55,6 +56,57 @@ public sealed class WorkspaceApprovalAuthorityTests
         Assert.IsFalse(await first.AuthorizeApprovalAsync(state =>
             state.Preferences.AutoApprovalPolicyRevision == revision || state.Find(project.Root)!.AllowRules.Count > 0,
             _ => ValueTask.CompletedTask, token));
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task IsolatedProfileRevocationNeverAdmitsApproval(bool revokeOnAcquire)
+    {
+        using var folder = new TemporaryDirectory();
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var locks = new OperatingSystemSessionFileLocks();
+        await new WorkspaceStore(folder.Path, locks).UpdateAsync(state => state, deadline.Token);
+        var authorized = true;
+        var verificationCalled = false;
+        var admitted = false;
+        void RequireAuthority()
+        {
+            if (!authorized)
+                throw new IOException("The live test profile changed.");
+        }
+        var revokingLocks = new CallbackSessionFileLocks(locks, () =>
+        {
+            if (revokeOnAcquire)
+                authorized = false;
+        });
+        var store = new WorkspaceStore(folder.Path, revokingLocks, RequireAuthority);
+        await Assert.ThrowsAsync<IOException>(() => store.AuthorizeApprovalAsync(_ =>
+        {
+            admitted = true;
+            return true;
+        }, async cancellation =>
+        {
+            verificationCalled = true;
+            await Task.Yield();
+            cancellation.ThrowIfCancellationRequested();
+            authorized = false;
+        }, deadline.Token));
+        Assert.AreEqual(!revokeOnAcquire, verificationCalled);
+        Assert.IsFalse(admitted);
+        using var lease = locks.TryAcquire(Path.Combine(folder.Path, "workspace.lock"));
+        Assert.IsNotNull(lease);
+    }
+
+    private sealed class CallbackSessionFileLocks(ISessionFileLocks locks, Action acquired) : ISessionFileLocks
+    {
+        public IDisposable? TryAcquire(string path)
+        {
+            var lease = locks.TryAcquire(path);
+            if (lease is not null)
+                acquired();
+            return lease;
+        }
     }
 
     [TestMethod]

@@ -160,6 +160,8 @@ internal sealed class BackendFactory(IProcessRunner processes, HttpClient http, 
         if (profile.SecretReference is { } reference && secrets is not null)
         {
             var root = Path.Combine(WorkspacePaths.SettingsDirectory(), "codex", profile.Id.ToString("N"));
+            if (home is null)
+                WorkspacePaths.TestProfile?.RequireDefaultCodexTree();
             home ??= root;
             Directory.CreateDirectory(home);
             var temporary = new CodexKeyHome();

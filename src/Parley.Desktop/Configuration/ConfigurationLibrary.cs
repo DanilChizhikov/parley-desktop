@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using Newtonsoft.Json.Linq;
 using Parley.Core;
 using Parley.Desktop.Infrastructure;
+using Parley.Desktop.Workspace;
 
 namespace Parley.Desktop.Configuration;
 
@@ -12,6 +13,7 @@ internal sealed partial class ConfigurationLibrary(string root, ISessionFileLock
 
     internal async Task<string> ReadServersAsync(CancellationToken token)
     {
+        WorkspacePaths.RequireTestProfile();
         var path = Path.Combine(root, "mcp.json");
         try
         {
@@ -81,6 +83,7 @@ internal sealed partial class ConfigurationLibrary(string root, ISessionFileLock
 
     internal async Task<string> ImportSkillAsync(string source, CancellationToken token)
     {
+        WorkspacePaths.RequireTestProfile();
         var folder = RegularPath.Check(source, directory: true);
         var name = Path.GetFileName(Path.TrimEndingDirectorySeparator(folder));
         var skillFile = SkillPath(name);
@@ -107,11 +110,13 @@ internal sealed partial class ConfigurationLibrary(string root, ISessionFileLock
         {
             await CopySkillFolderAsync(folder, staging, token);
             token.ThrowIfCancellationRequested();
+            WorkspacePaths.RequireTestProfile();
             Directory.Move(staging, destination);
             return name;
         }
         finally
         {
+            WorkspacePaths.RequireTestProfile();
             if (Directory.Exists(staging))
             {
                 Directory.Delete(staging, recursive: true);
@@ -121,6 +126,7 @@ internal sealed partial class ConfigurationLibrary(string root, ISessionFileLock
 
     internal string[] SkillNames()
     {
+        WorkspacePaths.RequireTestProfile();
         var folder = Path.Combine(root, "skills");
         if (!Directory.Exists(folder))
         {
@@ -135,6 +141,7 @@ internal sealed partial class ConfigurationLibrary(string root, ISessionFileLock
 
     internal async Task<string> ReadSkillAsync(string name, CancellationToken token)
     {
+        WorkspacePaths.RequireTestProfile();
         var path = SkillPath(name);
         var bytes = await RegularFileRead.ReadAsync(path, 150_000, token) ?? throw new IOException("The skill is too large.");
         return Encoding.UTF8.GetString(bytes);
@@ -142,9 +149,11 @@ internal sealed partial class ConfigurationLibrary(string root, ISessionFileLock
 
     internal void DeleteSkill(string name)
     {
+        WorkspacePaths.RequireTestProfile();
         var path = SkillPath(name);
         var regular = RegularPath.Check(path, directory: false);
         using var gate = locks.TryAcquire(path + ".lock") ?? throw new IOException("The skill is in use.");
+        WorkspacePaths.RequireTestProfile();
         File.Delete(regular);
     }
 
@@ -188,6 +197,7 @@ internal sealed partial class ConfigurationLibrary(string root, ISessionFileLock
 
     private void Save(string path, string text, string? expected = null)
     {
+        WorkspacePaths.RequireTestProfile();
         var folder = Path.GetDirectoryName(path)!;
         Directory.CreateDirectory(folder);
         RegularPath.Check(folder, directory: true);
@@ -206,6 +216,7 @@ internal sealed partial class ConfigurationLibrary(string root, ISessionFileLock
         }
 
         var content = Encoding.UTF8.GetBytes(text);
+        WorkspacePaths.RequireTestProfile();
         DesktopFileSystem.Instance.ReplaceFileAtomically(path, content);
     }
 
