@@ -19,6 +19,12 @@ namespace Parley.Desktop.Tests;
 [DoNotParallelize]
 public sealed class ToolbarIndicatorVisualTests
 {
+    private static readonly DesktopTheme[] IndicatorThemes =
+    [
+        DesktopTheme.Light, DesktopTheme.Dark, DesktopTheme.Dracula,
+        DesktopTheme.Graphite, DesktopTheme.Sunset, DesktopTheme.Cherry, DesktopTheme.Mint
+    ];
+
     [TestMethod]
     public async Task ApprovalShieldAndUpdatesIconStayReadableAndRoundedAcrossThemes()
     {
@@ -48,7 +54,7 @@ public sealed class ToolbarIndicatorVisualTests
                 Assert.AreEqual(IconGeometry.ShieldCheck, shield.Data);
                 Assert.AreEqual(new CornerRadius(10), frame.CornerRadius);
                 var card = frame.GetVisualAncestors().OfType<Border>().Single(item => item.Classes.Contains("dialog-card"));
-                foreach (var theme in new[] { DesktopTheme.Light, DesktopTheme.Dark, DesktopTheme.Dracula })
+                foreach (var theme in IndicatorThemes)
                 {
                     await ApplyThemeAsync(window, theme, token);
                     var background = Solid(frame.Background);
@@ -59,7 +65,7 @@ public sealed class ToolbarIndicatorVisualTests
                 Click(dialogs.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, UiText.Get("ChatAutoApproveEnable"))));
                 await UntilAsync(() => !dialogs.IsOpen && approve.Classes.Contains("enabled") && approve.IsEffectivelyEnabled, token);
                 var toolbarShield = window.FindControl<LineIcon>("ChatAutoApproveIcon")!;
-                foreach (var theme in new[] { DesktopTheme.Light, DesktopTheme.Dark, DesktopTheme.Dracula })
+                foreach (var theme in IndicatorThemes)
                 {
                     await ApplyThemeAsync(window, theme, token);
                     Assert.AreEqual(ResourceColor(approve, "ParleyWorkingTintBrush"), Solid(approve.Background));
@@ -85,7 +91,7 @@ public sealed class ToolbarIndicatorVisualTests
                 }, token);
                 var update = settingsContent.GetVisualDescendants().OfType<Border>().Single(IsUpdateIcon);
                 var download = (LineIcon)update.Child!;
-                foreach (var theme in new[] { DesktopTheme.Light, DesktopTheme.Dark, DesktopTheme.Dracula })
+                foreach (var theme in IndicatorThemes)
                 {
                     await ApplyThemeAsync(window, theme, token);
                     Assert.AreEqual(new CornerRadius(8), update.CornerRadius);
