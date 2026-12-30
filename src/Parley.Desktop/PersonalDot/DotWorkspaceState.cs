@@ -21,6 +21,10 @@ internal sealed record DotConversation
     public DotReport? LatestReport { get; init; }
     public DateTimeOffset? ReportAt { get; init; }
     public DotMessageTrust? ReportTrust { get; init; }
+    public bool RelayMode { get; init; }
+    public bool IsPermanent { get; init; }
+    public bool RelayReadOnly { get; init; }
+    public bool RelayCanArchive { get; init; }
 }
 
 internal sealed record DotMessage
@@ -80,6 +84,9 @@ internal sealed record DotReport
     public string Summary { get; init; } = "";
     public IReadOnlyList<DotTaskReport> Tasks { get; init; } = [];
     public string? Question { get; init; }
+    public Guid? EvidenceId { get; init; }
+    public string? RootLabel { get; init; }
+    public string? RootState { get; init; }
 }
 
 internal sealed record DotTaskReport
@@ -91,4 +98,5 @@ internal sealed record DotTaskReport
     public string State { get; init; } = "";
     public IReadOnlyList<string> DependsOn { get; init; } = [];
     public string? Notes { get; init; }
+    public string? ReportedParent { get; init; }
 }

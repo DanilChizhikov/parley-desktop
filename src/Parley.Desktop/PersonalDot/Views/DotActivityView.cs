@@ -14,7 +14,7 @@ internal static class DotActivityView
         var subtitle = DotUi.Label("ExternalRelay", "dot-meta");
         var identity = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center,
             Children = { DotUi.Mark(16), DotUi.Label("Name", "strong small"), subtitle } };
-        var connected = DotUi.Label(state.ConnectionVerified ? "RelayConnected" : "NotConnected", "small muted");
+        var connected = DotUi.Label(state.ConnectionVerified ? !string.IsNullOrEmpty(state.Settings.RelayEndpoint) ? "RelayReachable" : "RelayConnected" : "NotConnected", "small muted");
         var settings = DotUi.Icon("ConnectionSettings", IconGeometry.Settings);
         settings.Click += (_, _) => configure();
         var details = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center,
@@ -47,7 +47,7 @@ internal static class DotActivityView
             var header = new Border { Child = DotUi.Row(title, tag), Padding = new Thickness(13, 12), Margin = new Thickness(-14, -12, -14, 4), BorderThickness = new Thickness(0, 0, 0, 1) };
             header[!Border.BorderBrushProperty] = new DynamicResourceExtension("ParleyBorderBrush");
             body.Children.Add(header);
-            var fields = DotUi.Fields(("Transport", DotUi.Text("EmailRelay")), ("Execution", DotUi.Text("Managed")),
+            var fields = DotUi.Fields(("Transport", DotUi.Text(conversation!.RelayMode ? "HttpsRelay" : "EmailRelay")), ("Execution", DotUi.Text("Managed")),
                 ("ScopeSent", request.ContextLabel), ("Updates", DotUi.Text("AsyncReplies")));
             body.Children.Add(fields);
         }
@@ -56,18 +56,18 @@ internal static class DotActivityView
         if (request.Delivery == DotDeliveryStatus.Queued)
             events.Add(("WaitingToSend", DotUi.Text("NotDelivered"), "working"));
         else if (request.Delivery == DotDeliveryStatus.Accepted)
-            events.Add(("DeliveryConfirmed", DotUi.Text("DeliveryResolvedHelp"), "success"));
+            events.Add((conversation!.RelayMode ? "RelayAcceptedOnly" : "DeliveryConfirmed", DotUi.Text(conversation.RelayMode ? "RelayAcceptedHelp" : "DeliveryResolvedHelp"), "success"));
         else if (request.Delivery is DotDeliveryStatus.Uncertain or DotDeliveryStatus.Sending)
             events.Add((request.UncertaintyAbandoned ? "UncertaintySetAside" : "Uncertain", DotUi.Text("BeforeResend"), "warning"));
         else if (request.Delivery == DotDeliveryStatus.Rejected)
             events.Add(("Rejected", DotUi.Text("NotSent"), "danger"));
 
-        var received = conversation!.Messages.Where(message => message.Role == DotMessageRole.Dot && message.RequestId == request.RequestId).ToArray();
+        var received = conversation!.Messages.Where(message => message.Role is DotMessageRole.Dot or DotMessageRole.Progress && message.RequestId == request.RequestId).ToArray();
         for (var index = Math.Max(0, received.Length - 3); index < received.Length; index++)
         {
             var message = received[index];
-            var trust = message.Trust == DotMessageTrust.UserAccepted ? DotUi.Text("UserAccepted") : DotUi.Text("Authenticated");
-            events.Add(("ReplyReceived", $"{trust} · {message.At.LocalDateTime:g}", "success"));
+            var trust = DotUi.Text(conversation.RelayMode ? "RelayEvidence" : message.Trust == DotMessageTrust.UserAccepted ? "UserAccepted" : "Authenticated");
+            events.Add((message.Role == DotMessageRole.Progress ? "RelayProgress" : "ReplyReceived", $"{trust} · {message.At.LocalDateTime:g}", "success"));
         }
         if (conversation.LatestReport is { } report && report.RequestId == request.RequestId)
         {

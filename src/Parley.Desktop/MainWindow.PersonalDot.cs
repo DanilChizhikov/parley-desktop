@@ -1,7 +1,7 @@
 using Avalonia.Input;
 using Parley.Desktop.Appearance;
 using Parley.Desktop.PersonalDot;
-using Parley.Desktop.PersonalDot.Transport;
+using Parley.Desktop.PersonalDot.Relay;
 using Parley.Desktop.PersonalDot.Views;
 using Parley.Desktop.Properties;
 
@@ -15,9 +15,9 @@ public sealed partial class MainWindow
 
     private DotWorkspaceView CreatePersonalDot(string directory, bool preview, Action? profileGuard)
     {
-        var store = new DotWorkspaceStore(directory, _locks, profileGuard);
-        IDotMailTransport transport = preview ? new DotPreviewTransport() : new MailKitDotMailTransport(_secrets);
-        var service = new DotWorkspaceService(store, transport);
+        IDotViewService service = preview
+            ? new DotWorkspaceService(new DotWorkspaceStore(directory, _locks, profileGuard), new DotPreviewTransport())
+            : RelayWorkspaceService.CreateLive(new RelayWorkspaceStore(directory, _locks, profileGuard), _secrets);
         return new DotWorkspaceView(service, _secrets, () => _workspace.Projects);
     }
 

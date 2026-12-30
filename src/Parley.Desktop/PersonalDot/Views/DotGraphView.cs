@@ -23,6 +23,7 @@ internal sealed class DotGraphView : Grid
     private readonly ContentControl _empty = new() { VerticalAlignment = VerticalAlignment.Top };
     private readonly Grid _tools;
     private readonly WrapPanel _legend;
+    private bool _legendRelay;
     private readonly ScrollViewer _detailsScroll;
     private readonly Dictionary<string, Button> _buttons = new(StringComparer.Ordinal);
     private readonly Dictionary<string, List<DotGraphEdge>> _incident = new(StringComparer.Ordinal);
@@ -31,6 +32,9 @@ internal sealed class DotGraphView : Grid
     private DotGraphLayout _layout = new();
     private IReadOnlyList<DotTaskReport> _tasks = [];
     private DotReportStatus? _reportStatus;
+    private string? _rootLabel;
+    private string? _rootState;
+    private bool Populated => _tasks.Count > 0 || _rootLabel != null;
     private Button? _rootButton;
     private string? _selected;
     private string? _dragNode;
@@ -109,24 +113,26 @@ internal sealed class DotGraphView : Grid
             ZoomAt(args.Delta.Y > 0 ? 1.18 : 1 / 1.18, args.GetPosition(_viewport));
             args.Handled = true;
         };
-        _viewport.SizeChanged += (_, _) => { if (_fit && _tasks.Count > 0) Fit(); };
+        _viewport.SizeChanged += (_, _) => { if (_fit && Populated) Fit(); };
         minus.Click += (_, _) => CenterZoom(1 / 1.18);
         plus.Click += (_, _) => CenterZoom(1.18);
         fit.Click += (_, _) => Fit();
-        reset.Click += (_, _) => { _layout.Reset(_tasks); Reposition(); Fit(); };
+        reset.Click += (_, _) => { _layout.Reset(_tasks, _rootLabel != null); Reposition(); Fit(); };
     }
 
-    internal void Show(IReadOnlyList<DotTaskReport> tasks, DotGraphLayout layout, DotReportStatus? reportStatus = null)
+    internal void Show(IReadOnlyList<DotTaskReport> tasks, DotGraphLayout layout, DotReportStatus? reportStatus = null, string? rootLabel = null, string? rootState = null)
     {
         var sameConversation = ReferenceEquals(_layout, layout);
-        if (_shown && sameConversation && _reportStatus == reportStatus && DotGraphReportPresentation.SameTasks(_tasks, tasks))
+        if (_shown && sameConversation && _reportStatus == reportStatus && _rootLabel == rootLabel && _rootState == rootState && DotGraphReportPresentation.SameTasks(_tasks, tasks))
             return;
         _shown = true;
         var initialSelection = !sameConversation || _tasks.Count == 0;
         _layout = layout;
         _tasks = tasks;
         _reportStatus = reportStatus;
-        _layout.Update(tasks);
+        _rootLabel = rootLabel;
+        _rootState = rootState;
+        _layout.Update(tasks, rootLabel != null);
         if (!sameConversation)
         {
             _selected = null;
@@ -138,7 +144,7 @@ internal sealed class DotGraphView : Grid
         if (_draggingNode && _dragNode is { } dragged && !_tasks.Any(task => task.TaskId == dragged))
             ClearDrag();
         Draw();
-        if (_fit && _tasks.Count > 0)
+        if (_fit && Populated)
             Fit();
     }
 
@@ -159,10 +165,17 @@ internal sealed class DotGraphView : Grid
         _incident.Clear();
         _rootEdges.Clear();
         _rootButton = null;
-        _subtitle.Text = _tasks.Count == 0
+        _subtitle.Text = !Populated
             ? DotUi.Text("GraphEmptySubtitle")
             : DotUi.Text("GraphSnapshot");
-        var populated = _tasks.Count > 0;
+        var populated = Populated;
+        if (_legendRelay != (_rootLabel != null))
+        {
+            _legendRelay = _rootLabel != null;
+            _legend.Children.Clear();
+            _legend.Children.Add(Legend(false, _legendRelay));
+            _legend.Children.Add(Legend(true));
+        }
         _empty.IsVisible = !populated;
         _tools.IsVisible = _viewport.IsVisible = _legend.IsVisible = _detailsScroll.IsVisible = populated;
         if (!populated)
@@ -172,8 +185,8 @@ internal sealed class DotGraphView : Grid
             return;
         }
 
-        var rootState = DotGraphReportPresentation.RootStatus(_reportStatus);
-        var coordinator = new NodePresentation(null, "OpenAI Dot", DotUi.Text("GraphLead")) { State = rootState };
+        var rootState = _rootState != null ? DotGraphReportPresentation.TaskStatus(_rootState) : DotGraphReportPresentation.RootStatus(_reportStatus);
+        var coordinator = new NodePresentation(null, _rootLabel ?? "OpenAI Dot", DotUi.Text(_rootLabel != null ? "RelayReportedRoot" : "GraphLead")) { State = rootState };
         _rootButton = CreateNode(coordinator);
         _nodes.Children.Add(_rootButton);
         for (var index = 0; index < _tasks.Count; index++)
@@ -236,7 +249,7 @@ internal sealed class DotGraphView : Grid
         return button;
     }
 
-    private static Control Legend(bool working)
+    private static Control Legend(bool working, bool parent = false)
     {
         var line = new Avalonia.Controls.Shapes.Line { StartPoint = new Point(0, 7), EndPoint = new Point(20, 7), Width = 22, Height = 14,
             StrokeThickness = 1.5, VerticalAlignment = VerticalAlignment.Center };
@@ -244,7 +257,7 @@ internal sealed class DotGraphView : Grid
         line[!Avalonia.Controls.Shapes.Shape.StrokeProperty] = new DynamicResourceExtension(resource);
         if (working)
             line.StrokeDashArray = [4, 4];
-        var text = working ? DotUi.Text("GraphWorkingLegend") : DotUi.Text("GraphDependencyLegend");
+        var text = working ? DotUi.Text("GraphWorkingLegend") : DotUi.Text(parent ? "RelayParentRelation" : "GraphDependencyLegend");
         var label = DotUi.Body(text, "dot-meta");
         return new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, Margin = new Thickness(0, 0, 16, 0), Children = { line, label } };
     }
@@ -330,8 +343,8 @@ internal sealed class DotGraphView : Grid
         _detailsScroll.Offset = default;
         if (_selected is null)
         {
-            var title = DotUi.Body("OpenAI Dot · Lead Agent", "dot-section");
-            var detail = DotUi.Body(DotUi.Text("GraphLeadDetail"), "muted small");
+            var title = DotUi.Body(_rootLabel ?? "OpenAI Dot · Lead Agent", "dot-section");
+            var detail = DotUi.Body(DotUi.Text(_rootLabel != null ? "RelayReportedRoot" : "GraphLeadDetail"), "muted small");
             var content = new StackPanel { Spacing = 5, Children = { title, detail } };
             _details.Content = DotUi.Card(content);
             return;

@@ -13,7 +13,7 @@ internal static class DotGraphReportPresentation
         {
             var task = current[index];
             if (!byId.TryGetValue(task.TaskId, out var prior) || prior.Title != task.Title || prior.Agent != task.Agent ||
-                prior.Model != task.Model || prior.Notes != task.Notes || prior.State != task.State ||
+                prior.Model != task.Model || prior.Notes != task.Notes || prior.State != task.State || prior.ReportedParent != task.ReportedParent ||
                 prior.DependsOn.Count != task.DependsOn.Count || !SameDependencies(prior.DependsOn, task.DependsOn))
                 return false;
         }
@@ -28,6 +28,7 @@ internal static class DotGraphReportPresentation
         "review" => (DotUi.Text("GraphReviewing"), "warning"),
         "completed" or "done" => (DotUi.Text("GraphTaskCompleted"), "success"),
         "blocked" => (DotUi.Text("GraphTaskBlocked"), "danger"),
+        "failed" => (DotUi.Text("RelayTaskFailed"), "danger"),
         "queued" => (DotUi.Text("GraphTaskQueued"), "muted"),
         "waiting" => (DotUi.Text("GraphTaskWaiting"), "muted"),
         "retired" => (DotUi.Text("GraphTaskRetired"), "muted"),
@@ -36,6 +37,8 @@ internal static class DotGraphReportPresentation
 
     internal static (string Label, string Tone) RootStatus(DotReportStatus? status) => status switch
     {
+        DotReportStatus.Pending => (DotUi.Text("TaskQueued"), "muted"),
+        DotReportStatus.Failed => (DotUi.Text("RelayTaskFailed"), "danger"),
         DotReportStatus.Ack => (DotUi.Text("Acknowledged"), "info"),
         DotReportStatus.Working => (DotUi.Text("GraphRunning"), "working"),
         DotReportStatus.Question => (DotUi.Text("NeedsInput"), "warning"),

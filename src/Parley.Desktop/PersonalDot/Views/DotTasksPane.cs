@@ -69,7 +69,9 @@ internal sealed class DotTasksPane : UserControl
     {
         _body.Children.Clear();
         var heading = new StackPanel { Spacing = 4, Children = { DotUi.Label("TaskBreakdown", "dot-heading") } };
-        if (_report is { Summary.Length: > 0 } report)
+        if (_report is { RootLabel: { } root })
+            heading.Children.Add(DotUi.Body(root, "muted small"));
+        else if (_report is { Summary.Length: > 0 } report)
             heading.Children.Add(DotUi.Body(report.Summary, "muted small"));
         else
             heading.Children.Add(DotUi.Label("ReportedOnly", "muted small"));
@@ -79,7 +81,7 @@ internal sealed class DotTasksPane : UserControl
             source.Children.Add(DotUi.Tag(DotUi.Text("LatestReport")));
             if (_trust is DotMessageTrust.Authenticated or DotMessageTrust.UserAccepted)
             {
-                var trust = _trust == DotMessageTrust.UserAccepted ? "UserAccepted" : "Authenticated";
+                var trust = _report.RootLabel != null ? "RelayEvidence" : _trust == DotMessageTrust.UserAccepted ? "UserAccepted" : "Authenticated";
                 source.Children.Add(DotUi.Label(trust, "dot-meta"));
             }
         }
@@ -195,7 +197,7 @@ internal sealed class DotTasksPane : UserControl
         {
             var task = filtered[index];
             var title = Truncated(task.Title, "label");
-            var agent = Truncated(task.Agent, "label");
+            var agent = Truncated(string.IsNullOrWhiteSpace(task.Agent) ? DotUi.Text("NotReported") : task.Agent, "label");
             var notes = Truncated(task.Notes ?? DotUi.Text("NotReported"), "muted small");
             var state = DotUi.Tag(DotUi.Text(DotTaskProjection.Label(task.State)), DotTaskProjection.Tone(task.State));
             var cells = Cells((title, agent, state, notes));
@@ -295,11 +297,11 @@ internal static class DotTaskProjection
     internal static string Label(string state) => state switch
     {
         "running" => "InProgress", "review" => "Reviewing", "completed" => "TaskCompleted", "queued" => "TaskQueued",
-        "waiting" => "Waiting", "blocked" => "TaskBlocked", "retired" => "Retired", _ => "NotReported"
+        "waiting" => "Waiting", "failed" => "RelayTaskFailed", "blocked" => "TaskBlocked", "retired" => "Retired", _ => "NotReported"
     };
 
     internal static string Tone(string state) => state switch
     {
-        "running" => "working", "review" or "waiting" or "blocked" => "warning", "completed" => "success", _ => "muted"
+        "running" => "working", "failed" => "danger", "review" or "waiting" or "blocked" => "warning", "completed" => "success", _ => "muted"
     };
 }

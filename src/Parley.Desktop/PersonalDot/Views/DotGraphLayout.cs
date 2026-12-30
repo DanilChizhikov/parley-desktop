@@ -17,14 +17,14 @@ internal sealed class DotGraphLayout
     internal IReadOnlyDictionary<string, Point> Positions => _positions;
     internal Point? RootPosition { get; private set; }
 
-    internal void Update(IReadOnlyList<DotTaskReport> tasks)
+    internal void Update(IReadOnlyList<DotTaskReport> tasks, bool hasReportedRoot = false)
     {
         var byId = tasks.ToDictionary(task => task.TaskId, StringComparer.Ordinal);
         foreach (var key in _positions.Keys.Where(key => !byId.ContainsKey(key)).ToArray())
             _positions.Remove(key);
         if (tasks.Count == 0)
         {
-            RootPosition = null;
+            RootPosition = hasReportedRoot ? RootPosition ?? new Point(Margin, Margin) : null;
             return;
         }
 
@@ -82,11 +82,11 @@ internal sealed class DotGraphLayout
             RootPosition = Clamp(point);
     }
 
-    internal void Reset(IReadOnlyList<DotTaskReport> tasks)
+    internal void Reset(IReadOnlyList<DotTaskReport> tasks, bool hasReportedRoot = false)
     {
         _positions.Clear();
         RootPosition = null;
-        Update(tasks);
+        Update(tasks, hasReportedRoot);
     }
 
     internal (double Scale, Vector Pan) FitView(Size viewport)

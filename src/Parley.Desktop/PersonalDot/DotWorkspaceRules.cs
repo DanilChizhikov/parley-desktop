@@ -20,13 +20,14 @@ internal static class DotWorkspaceRules
 
     internal static string Identity(DotConnectionSettings settings)
     {
+        if (!string.IsNullOrEmpty(settings.RelayEndpoint)) return settings.CredentialReference;
         var input = string.Join('\n', settings.Sender.ToLowerInvariant(), settings.Recipient.ToLowerInvariant(),
             settings.UserName.ToLowerInvariant(), settings.SmtpHost.ToLowerInvariant(), settings.SmtpPort.ToString(System.Globalization.CultureInfo.InvariantCulture),
             settings.ImapHost.ToLowerInvariant(), settings.ImapPort.ToString(System.Globalization.CultureInfo.InvariantCulture), settings.CredentialReference);
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(input)));
     }
 
-    internal static string DraftIdentity(DotWorkspaceState state) => $"{Identity(state.Settings)}:{state.ConnectionRevision:N}";
+    internal static string DraftIdentity(DotWorkspaceState state) => !string.IsNullOrEmpty(state.Settings.RelayEndpoint) ? state.ConnectionRevision.ToString("N") : $"{Identity(state.Settings)}:{state.ConnectionRevision:N}";
 
     internal static void RequireSettings(DotConnectionSettings settings)
     {

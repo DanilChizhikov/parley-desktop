@@ -105,7 +105,7 @@ internal static class DotUi
         var model = task.Model ?? Text("NotReported");
         var dependencies = task.DependsOn.Count == 0 ? Text("NoDependencies") :
             string.Join(", ", task.DependsOn.Select(id => tasks.FirstOrDefault(item => item.TaskId == id)?.Title ?? id));
-        var fields = Fields(("Model", model), ("Dependencies", dependencies));
+        var fields = task.ReportedParent is { } parent ? Fields(("RelayParentRelation", parent), ("Model", model)) : Fields(("Model", model), ("Dependencies", dependencies));
         var result = Label("LastReport", "section-label faint");
         result.Text = result.Text?.ToUpperInvariant();
         result.FontSize = 10.5;

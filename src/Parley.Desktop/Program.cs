@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Media;
 using Velopack;
 using Parley.Desktop.Workspace;
+using Parley.Desktop.PersonalDot.Relay;
 
 namespace Parley.Desktop;
 
@@ -27,6 +28,21 @@ internal static class Program
             return;
         }
         using var lifetime = profile;
+        if (args.Contains(RelayLiveTestConnect.Option, StringComparer.Ordinal))
+        {
+            try
+            {
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+                RelayLiveTestConnect.RunAsync(args, profile, Console.IsInputRedirected, Console.In, timeout.Token).GetAwaiter().GetResult();
+                Console.WriteLine("Isolated relay reachable; no message was sent.");
+            }
+            catch (Exception)
+            {
+                Console.Error.WriteLine("Isolated relay setup failed. No credential or response details are logged.");
+                Environment.ExitCode = 1;
+            }
+            return;
+        }
         if (profile is null)
             VelopackApp.Build().SetArgs(args).SetAutoApplyOnStartup(false).Run();
         else

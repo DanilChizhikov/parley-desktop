@@ -9,9 +9,12 @@ internal static class DotStatusPresentation
         var request = conversation.Messages.LastOrDefault(message => message.Role == DotMessageRole.User);
         if (request is null)
             return "Ready";
+        if (conversation.RelayMode && request.Delivery == DotDeliveryStatus.ReplyReceived) return "ReplyReceived";
         if (conversation.LatestReport is { } report && report.RequestId == request.RequestId)
             return report.Status switch
             {
+                DotReportStatus.Pending => "TaskQueued",
+                DotReportStatus.Failed => "RelayTaskFailed",
                 DotReportStatus.Ack => "Acknowledged",
                 DotReportStatus.Working => "Working",
                 DotReportStatus.Question => "NeedsInput",
@@ -28,6 +31,7 @@ internal static class DotStatusPresentation
             DotDeliveryStatus.Queued => "Queued",
             DotDeliveryStatus.Sending => "Sending",
             DotDeliveryStatus.Accepted => "AwaitingReply",
+            DotDeliveryStatus.ReplyReceived => "ReplyReceived",
             DotDeliveryStatus.Rejected => "Rejected",
             DotDeliveryStatus.Uncertain => "Uncertain",
             _ => "Ready",
@@ -50,7 +54,7 @@ internal static class DotStatusPresentation
         "Acknowledged" or "Queued" => "info",
         "Blocked" or "NeedsInput" or "Uncertain" or "UncertaintySetAside" => "warning",
         "Completed" or "ReplyReceived" => "success",
-        "Rejected" => "danger",
+        "Rejected" or "RelayTaskFailed" => "danger",
         _ => "muted",
     };
 }

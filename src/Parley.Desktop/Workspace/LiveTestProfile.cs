@@ -96,6 +96,7 @@ internal sealed class LiveTestProfile : IDisposable
             VerifyIfPresent(WorkspaceEntries[index], directory: false);
         }
         VerifyIfPresent(".parley", directory: true);
+        VerifyIfPresent("personal-dot-relay-v1", directory: true);
         VerifyIfPresent("logs", directory: true);
         VerifyIfPresent("codex", directory: true);
     }

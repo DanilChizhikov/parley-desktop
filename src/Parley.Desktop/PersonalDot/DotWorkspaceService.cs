@@ -1,12 +1,12 @@
 namespace Parley.Desktop.PersonalDot;
 
-internal sealed class DotWorkspaceService(DotWorkspaceStore store, IDotMailTransport transport)
+internal sealed class DotWorkspaceService(DotWorkspaceStore store, IDotMailTransport transport) : IDotViewService
 {
     private readonly SemaphoreSlim _operations = new(1, 1);
 
-    internal Task<DotWorkspaceState> ReadAsync(CancellationToken token) => store.ReadAsync(token);
+    public Task<DotWorkspaceState> ReadAsync(CancellationToken token) => store.ReadAsync(token);
 
-    internal async Task<DotConversation> CreateConversationAsync(string title, CancellationToken token)
+    public async Task<DotConversation> CreateConversationAsync(string title, CancellationToken token)
     {
         if (!DotWorkspaceRules.Text(title, 256) || string.IsNullOrWhiteSpace(title))
             throw new InvalidOperationException("Enter a conversation title.");
@@ -15,7 +15,7 @@ internal sealed class DotWorkspaceService(DotWorkspaceStore store, IDotMailTrans
         return created;
     }
 
-    internal Task<DotWorkspaceState> RenameConversationAsync(DotRenameRequest request, CancellationToken token)
+    public Task<DotWorkspaceState> RenameConversationAsync(DotRenameRequest request, CancellationToken token)
     {
         if (!DotWorkspaceRules.Text(request.Title, 256) || string.IsNullOrWhiteSpace(request.Title))
             throw new InvalidOperationException("Enter a conversation title.");
@@ -23,10 +23,10 @@ internal sealed class DotWorkspaceService(DotWorkspaceStore store, IDotMailTrans
             conversation => conversation with { Title = request.Title.Trim() }), token);
     }
 
-    internal Task<DotWorkspaceState> SaveSettingsAsync(DotConnectionSettings settings, CancellationToken token) =>
+    public Task<DotWorkspaceState> SaveSettingsAsync(DotConnectionSettings settings, CancellationToken token) =>
         SaveSettingsAsync(settings, null, token);
 
-    internal async Task<DotWorkspaceState> SaveSettingsAsync(DotConnectionSettings settings, Func<CancellationToken, Task>? saveCredential, CancellationToken token)
+    public async Task<DotWorkspaceState> SaveSettingsAsync(DotConnectionSettings settings, Func<CancellationToken, Task>? saveCredential, CancellationToken token)
     {
         if (settings.Enabled)
             DotWorkspaceRules.RequireSettings(settings);
@@ -48,7 +48,7 @@ internal sealed class DotWorkspaceService(DotWorkspaceStore store, IDotMailTrans
         finally { _operations.Release(); }
     }
 
-    internal async Task<DotWorkspaceState> DisconnectAsync(CancellationToken token)
+    public async Task<DotWorkspaceState> DisconnectAsync(CancellationToken token)
     {
         await _operations.WaitAsync(token).ConfigureAwait(false);
         try
@@ -63,10 +63,10 @@ internal sealed class DotWorkspaceService(DotWorkspaceStore store, IDotMailTrans
         finally { _operations.Release(); }
     }
 
-    internal Task<DotConnectionResult> TestConnectionAsync(CancellationToken token) =>
+    public Task<DotConnectionResult> TestConnectionAsync(CancellationToken token) =>
         TestConnectionAsync(null, token);
 
-    internal async Task<DotConnectionResult> TestConnectionAsync(string? expectedDraftIdentity, CancellationToken token)
+    public async Task<DotConnectionResult> TestConnectionAsync(string? expectedDraftIdentity, CancellationToken token)
     {
         await _operations.WaitAsync(token).ConfigureAwait(false);
         try
@@ -92,7 +92,7 @@ internal sealed class DotWorkspaceService(DotWorkspaceStore store, IDotMailTrans
         finally { _operations.Release(); }
     }
 
-    internal async Task<DotWorkspaceState> SendAsync(DotSendRequest request, CancellationToken token)
+    public async Task<DotWorkspaceState> SendAsync(DotSendRequest request, CancellationToken token)
     {
         DotWorkspaceRules.RequireSend(request);
         var attachments = DotWorkspaceRules.CopyAttachments(request.Attachments);
@@ -164,7 +164,7 @@ internal sealed class DotWorkspaceService(DotWorkspaceStore store, IDotMailTrans
         finally { _operations.Release(); }
     }
 
-    internal async Task<DotWorkspaceState> ReconcileAsync(Guid requestId, CancellationToken token)
+    public async Task<DotWorkspaceState> ReconcileAsync(Guid requestId, CancellationToken token)
     {
         await _operations.WaitAsync(token).ConfigureAwait(false);
         try
@@ -185,7 +185,7 @@ internal sealed class DotWorkspaceService(DotWorkspaceStore store, IDotMailTrans
         finally { _operations.Release(); }
     }
 
-    internal async Task<DotWorkspaceState> PollAsync(CancellationToken token)
+    public async Task<DotWorkspaceState> PollAsync(CancellationToken token)
     {
         await _operations.WaitAsync(token).ConfigureAwait(false);
         try
@@ -211,7 +211,7 @@ internal sealed class DotWorkspaceService(DotWorkspaceStore store, IDotMailTrans
         finally { _operations.Release(); }
     }
 
-    internal async Task<DotWorkspaceState> AcceptReplyAsync(DotAcceptReplyRequest request, CancellationToken token)
+    public async Task<DotWorkspaceState> AcceptReplyAsync(DotAcceptReplyRequest request, CancellationToken token)
     {
         await _operations.WaitAsync(token).ConfigureAwait(false);
         try
@@ -222,7 +222,7 @@ internal sealed class DotWorkspaceService(DotWorkspaceStore store, IDotMailTrans
         finally { _operations.Release(); }
     }
 
-    internal async Task<DotWorkspaceState> AbandonUncertainAsync(Guid requestId, CancellationToken token)
+    public async Task<DotWorkspaceState> AbandonUncertainAsync(Guid requestId, CancellationToken token)
     {
         await _operations.WaitAsync(token).ConfigureAwait(false);
         try

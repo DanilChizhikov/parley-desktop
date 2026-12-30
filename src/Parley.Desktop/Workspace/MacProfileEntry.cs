@@ -77,6 +77,108 @@ internal sealed class MacProfileEntry : IDisposable
         }
     }
 
+    internal MacProfileEntry OpenOrCreatePrivateDirectory(string name)
+    {
+        RequireChildName(name);
+        RequireSame();
+        if (MakeDirectoryAt(Handle, name, 0x1c0) != 0 && Marshal.GetLastPInvokeError() != 17)
+            throw new IOException("The private Dot directory could not be created.");
+        var child = OpenChild(name, directory: true) ?? throw new IOException("The private Dot directory disappeared.");
+        try { RequireSame(); child.RequireSame(); Sync(); return child; }
+        catch { child.Dispose(); throw; }
+    }
+
+    internal MacProfileEntry? OpenChild(string name, bool directory = false, bool writable = false)
+    {
+        RequireChildName(name);
+        RequireSame();
+        var flags = NoFollow | NonBlocking | CloseOnExec | (directory ? DirectoryFlag : 0) | (writable ? ReadWrite : 0);
+        var descriptor = OpenAt(Handle, name, flags);
+        if (descriptor < 0)
+        {
+            if (Marshal.GetLastPInvokeError() == Missing) return null;
+            throw new IOException("The private Dot entry could not be opened safely.");
+        }
+        return OwnChild(name, descriptor, directory);
+    }
+
+    internal MacProfileEntry CreatePrivateFile(string name, bool allowExisting = false)
+    {
+        RequireChildName(name);
+        RequireSame();
+        var flags = NoFollow | NonBlocking | CloseOnExec | ReadWrite | 0x200 | 0x800;
+        var descriptor = RuntimeInformation.ProcessArchitecture == Architecture.Arm64
+            ? CreateAtArm64(Handle, name, flags, 0, 0, 0, 0, 0, 0x180)
+            : CreateAtX64(Handle, name, flags, 0x180);
+        if (descriptor < 0)
+        {
+            if (allowExisting && Marshal.GetLastPInvokeError() == 17)
+                return OpenChild(name, writable: true) ?? throw new IOException("The private Dot lock disappeared.");
+            throw new IOException("The private Dot file could not be created.");
+        }
+        return OwnChild(name, descriptor, false);
+    }
+
+    internal MacProfileEntry? TryLockChild(string name)
+    {
+        var child = CreatePrivateFile(name, allowExisting: true);
+        try
+        {
+            if (Flock(child.Handle, 2 | 4) == 0) { RequireSame(); child.RequireSame(); return child; }
+            if (Marshal.GetLastPInvokeError() != 35) throw new IOException("The private Dot lock could not be acquired.");
+            child.Dispose();
+            return null;
+        }
+        catch { child.Dispose(); throw; }
+    }
+
+    internal void ReplacePrivateChild(string source, string target, MacProfileEntry staged)
+    {
+        RequireChildName(source); RequireChildName(target);
+        RequireSame(); staged.RequireSame();
+        using var prior = OpenChild(target);
+        if (RenameAt(Handle, source, Handle, target) != 0) throw new IOException("Could not commit Dot workspace.");
+        RequireSame();
+        using var committed = OpenChild(target) ?? throw new IOException("Could not confirm Dot workspace commit.");
+        if (!Same(ReadHandle(staged.Handle), ReadHandle(committed.Handle))) throw new IOException("Could not confirm Dot workspace commit.");
+        Sync();
+    }
+
+    internal void RemovePrivateChild(string name, MacProfileEntry staged)
+    {
+        RequireChildName(name);
+        // Cleanup only our exact entry. An unknown replacement is never removed.
+        RequireSame();
+        using var current = OpenChild(name);
+        if (current is not null && Same(ReadHandle(staged.Handle), ReadHandle(current.Handle)))
+            if (UnlinkAt(Handle, name, 0) != 0) throw new IOException("Could not clean temporary Dot workspace.");
+    }
+
+    internal void Sync()
+    {
+        RequireSame();
+        if (Fsync(Handle) != 0) throw new IOException("Could not confirm Dot workspace durability.");
+    }
+
+    private MacProfileEntry OwnChild(string name, int descriptor, bool directory)
+    {
+        var handle = new SafeFileHandle(descriptor, ownsHandle: true);
+        try
+        {
+            var child = new MacProfileEntry(Path.Combine(_path, name), handle, ReadHandle(handle), directory ? DirectoryType : FileType,
+                GetUserId(), directory ? (ushort)0x1c0 : (ushort)0x180);
+            RequireSame(); child.RequireSame();
+            return child;
+        }
+        catch { handle.Dispose(); throw; }
+    }
+
+    private static void RequireChildName(string name)
+    {
+        if (string.IsNullOrEmpty(name) || name is "." or ".." || name.Contains('/') || name.Contains('\\') || name.Contains('\0'))
+            throw new IOException("Invalid private Dot entry name.");
+    }
+
     internal void RequireSame()
     {
         var opened = ReadHandle(Handle);
@@ -157,6 +259,24 @@ internal sealed class MacProfileEntry : IDisposable
 
     [DllImport("libc", EntryPoint = "open", SetLastError = true)]
     private static extern int OpenNative([MarshalAs(UnmanagedType.LPUTF8Str)] string path, int flags);
+
+    [DllImport("libc", EntryPoint = "openat", SetLastError = true)]
+    private static extern int OpenAt(SafeFileHandle directory, [MarshalAs(UnmanagedType.LPUTF8Str)] string name, int flags);
+    [DllImport("libc", EntryPoint = "openat", SetLastError = true)]
+    private static extern int CreateAtX64(SafeFileHandle directory, [MarshalAs(UnmanagedType.LPUTF8Str)] string name, int flags, int mode);
+    // The first variadic argument is passed on the stack by Darwin arm64.
+    [DllImport("libc", EntryPoint = "openat", SetLastError = true)]
+    private static extern int CreateAtArm64(SafeFileHandle directory, [MarshalAs(UnmanagedType.LPUTF8Str)] string name, int flags,
+        long pad3, long pad4, long pad5, long pad6, long pad7, int mode);
+    [DllImport("libc", EntryPoint = "mkdirat", SetLastError = true)]
+    private static extern int MakeDirectoryAt(SafeFileHandle directory, [MarshalAs(UnmanagedType.LPUTF8Str)] string name, ushort mode);
+    [DllImport("libc", EntryPoint = "renameat", SetLastError = true)]
+    private static extern int RenameAt(SafeFileHandle from, [MarshalAs(UnmanagedType.LPUTF8Str)] string source,
+        SafeFileHandle to, [MarshalAs(UnmanagedType.LPUTF8Str)] string target);
+    [DllImport("libc", EntryPoint = "unlinkat", SetLastError = true)]
+    private static extern int UnlinkAt(SafeFileHandle directory, [MarshalAs(UnmanagedType.LPUTF8Str)] string name, int flags);
+    [DllImport("libc", EntryPoint = "fsync", SetLastError = true)]
+    private static extern int Fsync(SafeFileHandle handle);
 
     [DllImport("libc", EntryPoint = "lstat", SetLastError = true)]
     private static extern int LStat([MarshalAs(UnmanagedType.LPUTF8Str)] string path, out DarwinStatus status);

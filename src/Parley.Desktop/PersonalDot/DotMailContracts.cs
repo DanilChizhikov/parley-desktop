@@ -1,12 +1,14 @@
 namespace Parley.Desktop.PersonalDot;
 
-internal enum DotDeliveryStatus { Queued, Sending, Accepted, Rejected, Uncertain }
-internal enum DotMessageRole { User, Dot }
+internal enum DotDeliveryStatus { Queued, Sending, Accepted, Rejected, Uncertain, ReplyReceived }
+internal enum DotMessageRole { User, Dot, Progress }
 internal enum DotMessageTrust { Local, Authenticated, UserAccepted }
-internal enum DotReportStatus { Ack, Working, Question, Completed, Blocked }
+internal enum DotReportStatus { Ack, Working, Question, Completed, Blocked, Pending, Failed }
 
 internal sealed record DotConnectionSettings
 {
+    public string RelayEndpoint { get; init; } = "";
+    public bool RelaySiteAuthorization { get; init; }
     public string Sender { get; init; } = "";
     public string Recipient { get; init; } = "";
     public string SmtpHost { get; init; } = "";

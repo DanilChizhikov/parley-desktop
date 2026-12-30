@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
@@ -12,17 +13,23 @@ using Parley.Desktop.Appearance;
 using Parley.Desktop.Infrastructure;
 using Parley.Desktop.Properties;
 using Parley.Desktop.PersonalDot.Transport;
+using Parley.Desktop.PersonalDot.Relay;
 using Parley.Desktop.Workspace;
+using CoreDot = global::Parley.Core.PersonalDot;
 
 namespace Parley.Desktop.PersonalDot.Views;
 
 internal sealed class DotWorkspaceView : IAsyncDisposable
 {
-    private readonly DotWorkspaceService _service;
+    private readonly IDotViewService _service;
+    private readonly RelayWorkspaceService? _relayService;
+    private readonly RelayConnectionView? _relayConnection;
     private readonly ISecretStore _secrets;
     private readonly Func<IReadOnlyList<WorkspaceProject>> _projects;
     private readonly CancellationTokenSource _lifetime = new();
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(15) };
+    private readonly Stopwatch _pollClock = Stopwatch.StartNew();
+    private readonly RelayPollSchedule _relayPolling = new();
     private readonly Dictionary<Guid, DotChatDraft> _drafts = [];
     private readonly Dictionary<Guid, DotGraphLayout> _graphs = [];
     private readonly TextBox _search = new() { PlaceholderText = DotUi.Text("Search") };
@@ -68,6 +75,8 @@ internal sealed class DotWorkspaceView : IAsyncDisposable
     private DotWorkspaceState _state = new();
     private Guid? _selected;
     private Task _operation = Task.CompletedTask;
+    private Task _pollOperation = Task.CompletedTask;
+    private long _foregroundVersion;
     private string _tab = "Chat";
     private bool _loaded;
     private bool _busy;
@@ -75,7 +84,7 @@ internal sealed class DotWorkspaceView : IAsyncDisposable
     private bool _updatingDraft;
     private bool _detailsOpen;
     private bool _preview;
-    private bool _sending;
+    private DotSendRequest? _sending;
     private Button? _tryExample;
     private string? _messageRevision;
     private bool _closed;
@@ -88,9 +97,11 @@ internal sealed class DotWorkspaceView : IAsyncDisposable
     internal Control Footer { get; }
     internal IReadOnlyList<DotConversation> Conversations => _state.Conversations;
 
-    internal DotWorkspaceView(DotWorkspaceService service, ISecretStore secrets, Func<IReadOnlyList<WorkspaceProject>> projects)
+    internal DotWorkspaceView(IDotViewService service, ISecretStore secrets, Func<IReadOnlyList<WorkspaceProject>> projects)
     {
         _service = service;
+        _relayService = service as RelayWorkspaceService;
+        if (_relayService != null) _relayConnection = new RelayConnectionView();
         _secrets = secrets;
         _projects = projects;
         _transcript = new ScrollViewer { Content = _messages, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
@@ -162,15 +173,15 @@ internal sealed class DotWorkspaceView : IAsyncDisposable
         _detailsButton.Click += (_, _) => ToggleDetails();
         _headerContext.Click += (_, _) => { if (_tab == "Chat" && !_editingConnection && CanShowChat()) OpenContext(); };
         _prompt.TextChanged += (_, _) => RememberDraft();
-        _prompt.KeyDown += (_, args) =>
+        _prompt.AddHandler(InputElement.KeyDownEvent, (_, args) =>
         {
             var primary = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
             if (args.Key == Key.Enter && (args.KeyModifiers == KeyModifiers.None || args.KeyModifiers == primary))
             {
-                Send();
                 args.Handled = true;
+                Send();
             }
-        };
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
         _send.Click += (_, _) => Send();
         _reconfirm.Click += (_, _) => ReconfirmDraft();
         _context.Click += (_, _) => OpenContext();
@@ -179,7 +190,12 @@ internal sealed class DotWorkspaceView : IAsyncDisposable
         _connection.DisconnectRequested += Disconnect;
         _tasks.BackRequested += () => SelectTab("Chat");
         _connection.BackRequested += () => SelectTab("Chat");
-        _timer.Tick += (_, _) => { if (_state.Settings.Enabled && _state.ConnectionVerified && !_preview) RefreshMailbox(); };
+        if (_relayConnection is { } relayConnection)
+        {
+            relayConnection.SaveRequested += SaveConnection; relayConnection.TestRequested += TestConnection;
+            relayConnection.DisconnectRequested += Disconnect; relayConnection.BackRequested += () => SelectTab("Chat");
+        }
+        _timer.Tick += (_, _) => RefreshMailbox();
         _main.SizeChanged += (_, _) => UpdateLayout();
         _main.AddHandler(InputElement.PointerPressedEvent, OnPointerPressed, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         _transcript.SizeChanged += (_, _) => _messages.Classes.Set("dot-short", _transcript.Bounds.Height < 320);
@@ -192,7 +208,17 @@ internal sealed class DotWorkspaceView : IAsyncDisposable
             return;
         Run(async token =>
         {
-            _state = await _service.ReadAsync(token);
+            if (_relayService is { } relay)
+            {
+                try { _state = await relay.EnsurePermanentAsync(token); }
+                catch (CoreDot.DotRelayException error) when (error.Failure == CoreDot.DotRelayFailure.Capacity)
+                {
+                    _state = await _service.ReadAsync(token);
+                    _error.Text = DotUi.Text("PinnedStorageFull");
+                    _error.IsVisible = true;
+                }
+            }
+            else _state = await _service.ReadAsync(token);
             _loaded = true;
             _timer.Start();
             SelectFirst();
@@ -210,6 +236,7 @@ internal sealed class DotWorkspaceView : IAsyncDisposable
         CloseContext();
         ApplyDraft();
         Render();
+        if (_relayService != null && _loaded) RefreshMailbox();
     }
 
     internal void NewConversation()
@@ -225,13 +252,71 @@ internal sealed class DotWorkspaceView : IAsyncDisposable
         });
     }
 
+    private static bool CanDeleteConversation(DotConversation conversation) => !conversation.IsPermanent && conversation.RelayMode &&
+        !conversation.Messages.Any(message => message.Role == DotMessageRole.User && message.Delivery is not DotDeliveryStatus.ReplyReceived);
+
+    private void DeleteConversation(DotConversation conversation)
+    {
+        if (_relayService is not { } relay || !CanDeleteConversation(conversation) || TopLevel.GetTopLevel(_main) is not Window owner)
+            return;
+        var title = DotUi.Text("DeleteConversation");
+        var warning = UiText.Format("DotDeleteConversationWarning", conversation.Title);
+        Run(async token =>
+        {
+            if (await ChoiceDialog.ShowDangerAsync(owner, (title, warning), title, UiText.Get("CancelAction")) != 0) return;
+            try { _state = await relay.DeleteConversationAsync(conversation.Id, token); }
+            catch (CoreDot.DotRelayException error) when (error.Failure == CoreDot.DotRelayFailure.Busy)
+            {
+                _state = await relay.ReadAsync(token);
+                _error.Text = DotUi.Text("DeleteConversationPending");
+                _error.IsVisible = true;
+                return;
+            }
+            _drafts.Remove(conversation.Id);
+            _graphs.Remove(conversation.Id);
+            if (!_state.Conversations.Any(item => item.IsPermanent))
+            {
+                try { _state = await relay.EnsurePermanentAsync(token); }
+                catch (CoreDot.DotRelayException error) when (error.Failure == CoreDot.DotRelayFailure.Capacity)
+                {
+                    _error.Text = DotUi.Text("PinnedStorageFull");
+                    _error.IsVisible = true;
+                }
+            }
+            if (_selected == conversation.Id)
+            {
+                _selected = _state.Conversations.FirstOrDefault(item => item.IsPermanent)?.Id;
+                _tab = "Chat";
+                _editingConnection = false;
+                CloseContext();
+                SelectFirst();
+                ApplyDraft();
+            }
+        });
+    }
+
+    private Button OpenChatGptButton()
+    {
+        var button = DotUi.Button("OpenChatGPT", "quiet compact", IconGeometry.Link);
+        button.Click += (_, _) => Run(async token =>
+        {
+            token.ThrowIfCancellationRequested();
+            if (TopLevel.GetTopLevel(_main) is not { } owner || !await owner.Launcher.LaunchUriAsync(new Uri("https://chatgpt.com/")))
+            {
+                _error.Text = DotUi.Text("OpenChatGPTFailed");
+                _error.IsVisible = true;
+            }
+        });
+        return button;
+    }
+
     internal void FocusSearch() => _search.Focus();
 
     internal void OpenConnection()
     {
         CloseContext();
         _editingConnection = true;
-        _connection.Show(_state, preserveFields: false);
+        ShowConnection(_state, preserveFields: false);
         Render();
     }
 
@@ -372,7 +457,7 @@ internal sealed class DotWorkspaceView : IAsyncDisposable
     {
         if (_selected is null || Current() is null)
         {
-            _selected = _state.Conversations.OrderByDescending(conversation => conversation.UpdatedAt).FirstOrDefault()?.Id;
+            _selected = _state.Conversations.OrderByDescending(conversation => conversation.IsPermanent).ThenByDescending(conversation => conversation.UpdatedAt).FirstOrDefault()?.Id;
             ApplyDraft();
         }
     }
@@ -387,7 +472,7 @@ internal sealed class DotWorkspaceView : IAsyncDisposable
 
     private void RememberDraft()
     {
-        if (_updatingDraft || _selected is not { } id)
+        if (_updatingDraft || _selected is not { } id || LocalSend != null)
             return;
         var draft = Draft();
         var text = _prompt.Text ?? "";
@@ -401,7 +486,7 @@ internal sealed class DotWorkspaceView : IAsyncDisposable
     private void ApplyDraft()
     {
         _updatingDraft = true;
-        try { _prompt.Text = Draft().Text; }
+        try { _prompt.Text = LocalSend != null ? "" : Draft().Text; }
         finally { _updatingDraft = false; }
     }
 
@@ -419,7 +504,7 @@ internal sealed class DotWorkspaceView : IAsyncDisposable
 
     private void OpenContext()
     {
-        if (_busy)
+        if (_relayService != null || _busy)
             return;
         if (_detailsOpen && _main.Bounds.Width > 0 && _main.Bounds.Width < 800)
         {
@@ -454,10 +539,13 @@ internal sealed class DotWorkspaceView : IAsyncDisposable
         _contextHost.Content = chooser;
     }
 
-    private bool CanSend() => !_busy && !_preview && _selected is not null && _state.Settings.Enabled &&
-        _state.ConnectionVerified && !HasUnconfirmedDelivery() && !IsStaleDraft() &&
+    private DotSendRequest? LocalSend => _relayService != null && _sending?.ConversationId == _selected ? _sending : null;
+
+    private bool CanSend() => !_closed && !_busy && !_preview && Current() is not null && _state.Settings.Enabled &&
+        _state.ConnectionVerified && !HasUnconfirmedDelivery() && !IsStaleDraft() && Current()?.RelayReadOnly != true &&
         Draft().ExpectedSettingsIdentity == DotWorkspaceRules.DraftIdentity(_state) &&
-        (!string.IsNullOrWhiteSpace(Draft().Text) || Draft().Context.Files.Count > 0);
+        (_relayService != null ? !string.IsNullOrWhiteSpace(Draft().Text) && Draft().Context.Project is null :
+            !string.IsNullOrWhiteSpace(Draft().Text) || Draft().Context.Files.Count > 0);
 
     private bool IsStaleDraft() => Draft().ExpectedSettingsIdentity is { } identity && identity != DotWorkspaceRules.DraftIdentity(_state);
 
@@ -465,7 +553,7 @@ internal sealed class DotWorkspaceView : IAsyncDisposable
     {
         var identity = DotWorkspaceRules.Identity(_state.Settings);
         return Current()?.Messages.Any(message => message.Role == DotMessageRole.User &&
-            message.MailboxIdentity == identity && !message.UncertaintyAbandoned && message.Delivery is DotDeliveryStatus.Sending or DotDeliveryStatus.Uncertain) == true;
+            message.MailboxIdentity == identity && !message.UncertaintyAbandoned && (message.Delivery is DotDeliveryStatus.Sending or DotDeliveryStatus.Uncertain || _relayService != null && message.Delivery == DotDeliveryStatus.Accepted)) == true;
     }
 
     private void Send()
@@ -477,7 +565,8 @@ internal sealed class DotWorkspaceView : IAsyncDisposable
             ContextText = draft.Context.Brief, Attachments = draft.Context.Files };
         var oldCount = Current()?.Messages.Count ?? 0;
         var autoTitle = oldCount == 0 && Current()?.Title == DotUi.Text("NewConversationTitle");
-        _sending = true;
+        _sending = request;
+        if (_relayService != null) ApplyDraft();
         Run(async token =>
         {
             try
@@ -485,6 +574,11 @@ internal sealed class DotWorkspaceView : IAsyncDisposable
                 _state = await _service.SendAsync(request, token);
                 if (autoTitle && !string.IsNullOrWhiteSpace(request.Text))
                 {
+                    if (!_closed && _relayService != null)
+                    {
+                        FinishSend();
+                        if (_selected == id) Render();
+                    }
                     var title = string.Join(" ", request.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
                     if (title.Length > 48)
                     {
@@ -500,24 +594,106 @@ internal sealed class DotWorkspaceView : IAsyncDisposable
                 _state = await _service.ReadAsync(token);
                 throw;
             }
-            finally
-            {
-                _sending = false;
-                var updated = _state.Conversations.FirstOrDefault(conversation => conversation.Id == id);
-                if (updated is not null && updated.Messages.Any(message => message.Role == DotMessageRole.User && message.RequestId == request.RequestId))
-                {
-                    _drafts.Remove(id);
-                    if (_selected == id)
-                        ApplyDraft();
-                }
-            }
+            finally { FinishSend(); }
         });
+    }
+
+    private void FinishSend()
+    {
+        if (_sending is not { } request) return;
+        _sending = null;
+        var updated = _state.Conversations.FirstOrDefault(conversation => conversation.Id == request.ConversationId);
+        if (updated != null && updated.Messages.Any(message => message.Role == DotMessageRole.User && message.RequestId == request.RequestId))
+            _drafts.Remove(request.ConversationId);
+        if (!_closed && _selected == request.ConversationId)
+            ApplyDraft();
+    }
+
+    private RelayPollTarget? SelectedRelayTarget()
+    {
+        if (Current() is not { RelayReadOnly: false } current) return null;
+        var identity = DotWorkspaceRules.Identity(_state.Settings);
+        var pending = current.Messages.LastOrDefault(message => message.Role == DotMessageRole.User &&
+            message.MailboxIdentity == identity && !message.UncertaintyAbandoned &&
+            message.Delivery is DotDeliveryStatus.Sending or DotDeliveryStatus.Uncertain or DotDeliveryStatus.Accepted);
+        return pending is null ? null : new RelayPollTarget(current.Id, pending.RequestId, _state.ConnectionRevision);
     }
 
     private void RefreshMailbox()
     {
-        if (!_preview && _state.Settings.Enabled && _state.ConnectionVerified)
-            Run(async token => _state = await _service.PollAsync(token));
+        if (_closed || _preview) return;
+        var enabled = _state.Settings.Enabled && _state.ConnectionVerified;
+        if (_relayService != null)
+        {
+            var active = enabled ? SelectedRelayTarget() : null;
+            _relayPolling.Update(_pollClock.Elapsed, enabled, active);
+            if (enabled && !_busy && _pollOperation.IsCompleted && _relayPolling.TryTake(_pollClock.Elapsed) is { } poll)
+                _pollOperation = BackgroundPollAsync(_foregroundVersion, poll);
+            SetRelayPollInterval(enabled && (_busy || !_pollOperation.IsCompleted)
+                ? RelayPollSchedule.ActiveInterval : _relayPolling.DelayUntilNext(_pollClock.Elapsed));
+            return;
+        }
+        if (enabled) Run(async token => _state = await _service.PollAsync(token));
+    }
+
+    private async Task BackgroundPollAsync(long version, RelayPollDecision poll)
+    {
+        var succeeded = false;
+        try
+        {
+            var updated = poll.Target is { } target
+                ? await _relayService!.PollConversationAsync(target.ConversationId, _lifetime.Token)
+                : await _service.PollAsync(_lifetime.Token);
+            succeeded = updated.PollError is null;
+            if (!_closed && !_busy && version == _foregroundVersion)
+            {
+                var changed = RelayViewChanged(_state, updated);
+                _state = updated;
+                if (changed) Render();
+            }
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+        catch (Exception)
+        {
+            if (!_closed && !_busy && version == _foregroundVersion && _state.PollError != "PollFailed")
+            {
+                _state = _state with { PollError = "PollFailed" };
+                Render();
+            }
+        }
+        finally
+        {
+            if (!_closed)
+            {
+                _relayPolling.Complete(_pollClock.Elapsed, poll, succeeded);
+                var active = _state.Settings.Enabled && _state.ConnectionVerified ? SelectedRelayTarget() : null;
+                _relayPolling.Update(_pollClock.Elapsed, _state.Settings.Enabled && _state.ConnectionVerified, active);
+                SetRelayPollInterval(_relayPolling.DelayUntilNext(_pollClock.Elapsed));
+            }
+        }
+    }
+
+    private void SetRelayPollInterval(TimeSpan interval)
+    {
+        if (_timer.Interval != interval) _timer.Interval = interval;
+    }
+
+    private static bool RelayViewChanged(DotWorkspaceState previous, DotWorkspaceState updated)
+    {
+        if (previous.Settings != updated.Settings || previous.ConnectionVerified != updated.ConnectionVerified ||
+            previous.ConnectionRevision != updated.ConnectionRevision || previous.PollError != updated.PollError ||
+            previous.Conversations.Count != updated.Conversations.Count) return true;
+        for (var i = 0; i < previous.Conversations.Count; i++)
+        {
+            var before = previous.Conversations[i];
+            var after = updated.Conversations[i];
+            // The relay projects immutable messages and reports from their unique evidence IDs.
+            if (before.Id != after.Id || before.Title != after.Title || before.UpdatedAt != after.UpdatedAt ||
+                before.IsPermanent != after.IsPermanent || before.RelayReadOnly != after.RelayReadOnly || before.RelayCanArchive != after.RelayCanArchive ||
+                before.LatestReport?.EvidenceId != after.LatestReport?.EvidenceId || before.ReportAt != after.ReportAt ||
+                !before.Messages.SequenceEqual(after.Messages)) return true;
+        }
+        return false;
     }
 
     private void CheckStatus()
@@ -526,6 +702,8 @@ internal sealed class DotWorkspaceView : IAsyncDisposable
         var uncertain = Current()?.Messages.LastOrDefault(message => message.Role == DotMessageRole.User && message.MailboxIdentity == identity && !message.UncertaintyAbandoned && message.Delivery is DotDeliveryStatus.Uncertain or DotDeliveryStatus.Sending);
         if (uncertain is not null)
             Run(async token => _state = await _service.ReconcileAsync(uncertain.RequestId, token));
+        else if (_relayService is { } relay && _selected is { } id)
+            Run(async token => _state = await relay.PollConversationAsync(id, token));
         else
             RefreshMailbox();
     }
@@ -536,7 +714,7 @@ internal sealed class DotWorkspaceView : IAsyncDisposable
             return;
         var expected = DotWorkspaceRules.DraftIdentity(_state);
         var draft = Draft();
-        var body = $"{DotUi.Text("ReconfirmDraftWarning")}\n{_state.Settings.Sender} → {_state.Settings.Recipient}";
+        var body = _relayService != null ? $"{DotUi.Text("RelayReconfirmDraft")}\n{_state.Settings.RelayEndpoint}" : $"{DotUi.Text("ReconfirmDraftWarning")}\n{_state.Settings.Sender} → {_state.Settings.Recipient}";
         var text = (DotUi.Text("ReconfirmDraft"), body);
         Run(async token =>
         {
@@ -569,12 +747,12 @@ internal sealed class DotWorkspaceView : IAsyncDisposable
             return;
         Run(async token =>
         {
-            var reference = MailKitDotMailTransport.CredentialReference(settings);
+            var reference = _relayService != null ? "personal-dot-relay:" + Guid.NewGuid().ToString("N") : MailKitDotMailTransport.CredentialReference(settings);
             var changed = settings with { CredentialReference = reference };
             DotWorkspaceState saved;
             try
             {
-                DotWorkspaceRules.RequireSettings(changed);
+                if (_relayService == null) DotWorkspaceRules.RequireSettings(changed);
                 saved = await _service.SaveSettingsAsync(changed, async credentialToken =>
                 {
                     if (!string.IsNullOrEmpty(password))
@@ -590,12 +768,12 @@ internal sealed class DotWorkspaceView : IAsyncDisposable
             catch (Exception)
             {
                 _state = await _service.ReadAsync(token);
-                _connection.Show(_state, preserveFields: true, busy: true);
-                _connection.Status(DotUi.Text("MailConnectionSaveFailed"));
+                ShowConnection(_state, preserveFields: true, busy: true);
+                ConnectionStatus(DotUi.Text(_relayService != null ? "RelaySaveFailed" : "MailConnectionSaveFailed"));
                 return;
             }
             _state = saved;
-            _connection.Show(saved, preserveFields: false, busy: true);
+            ShowConnection(saved, preserveFields: false, busy: true);
             await CheckConnectionAsync(DotWorkspaceRules.DraftIdentity(saved), token);
         });
     }
@@ -622,8 +800,12 @@ internal sealed class DotWorkspaceView : IAsyncDisposable
             result = new DotConnectionResult(false);
         }
         _state = await _service.ReadAsync(token);
-        _connection.Show(_state, preserveFields: true, busy: true);
-        _connection.Status(DotUi.Text(DotStatusPresentation.Connection(expectedIdentity, _state, result)));
+        ShowConnection(_state, preserveFields: true, busy: true);
+        var current = DotWorkspaceRules.DraftIdentity(_state) == expectedIdentity;
+        ConnectionStatus(DotUi.Text(_relayService != null
+            ? !current ? _state.ConnectionVerified ? "RelayReachable" : "ConnectionUnverified"
+                : result.Connected && _state.ConnectionVerified ? "RelayReachable" : "RelayCheckFailed"
+            : DotStatusPresentation.Connection(expectedIdentity, _state, result)));
     }
 
     private void Disconnect()
@@ -636,6 +818,7 @@ internal sealed class DotWorkspaceView : IAsyncDisposable
     {
         if (_busy || _closed || _preview)
             return;
+        _foregroundVersion++;
         _operation = ExecuteAsync(action);
     }
 
@@ -655,7 +838,10 @@ internal sealed class DotWorkspaceView : IAsyncDisposable
         {
             _busy = false;
             if (!_closed)
+            {
                 Render();
+                if (_relayService != null && _loaded) RefreshMailbox();
+            }
         }
     }
 
@@ -663,27 +849,32 @@ internal sealed class DotWorkspaceView : IAsyncDisposable
     {
         _rows.Children.Clear();
         var query = _search.Text?.Trim() ?? "";
-        var conversations = _state.Conversations.OrderByDescending(conversation => conversation.UpdatedAt).ToArray();
+        var conversations = _state.Conversations.OrderByDescending(conversation => conversation.IsPermanent).ThenByDescending(conversation => conversation.UpdatedAt).ToArray();
         var earlier = false;
         var today = false;
         var count = 0;
         for (var index = 0; index < conversations.Length; index++)
         {
             var conversation = conversations[index];
-            if (!conversation.Title.Contains(query, StringComparison.CurrentCultureIgnoreCase))
+            if (!conversation.IsPermanent && !conversation.Title.Contains(query, StringComparison.CurrentCultureIgnoreCase))
                 continue;
-            var isToday = conversation.UpdatedAt.LocalDateTime.Date == DateTime.Today;
-            if (isToday && !today)
+            if (conversation.IsPermanent)
+                _rows.Children.Add(Section("Pinned"));
+            else
             {
-                _rows.Children.Add(Section("Today"));
-                today = true;
+                var isToday = conversation.UpdatedAt.LocalDateTime.Date == DateTime.Today;
+                if (isToday && !today)
+                {
+                    _rows.Children.Add(Section("Today"));
+                    today = true;
+                }
+                if (!isToday && !earlier)
+                {
+                    _rows.Children.Add(Section("Earlier"));
+                    earlier = true;
+                }
+                count++;
             }
-            if (!isToday && !earlier)
-            {
-                _rows.Children.Add(Section("Earlier"));
-                earlier = true;
-            }
-            count++;
             var title = DotUi.Body(conversation.Title, "strong");
             title.FontSize = 12.5;
             title.LineHeight = 18;
@@ -691,12 +882,12 @@ internal sealed class DotWorkspaceView : IAsyncDisposable
             title.TextTrimming = TextTrimming.CharacterEllipsis;
             title.MaxLines = 1;
             var status = DotStatusPresentation.For(conversation);
-            var info = DotUi.Body($"{DotUi.Text(status)} · {conversation.UpdatedAt.LocalDateTime:t}", "dot-meta");
+            var info = DotUi.Body(conversation.IsPermanent ? DotUi.Text("PinnedLocalHistory") : $"{DotUi.Text(status)} · {conversation.UpdatedAt.LocalDateTime:t}", "dot-meta");
             info.FontSize = 10.5;
             info.MaxLines = 1;
             info.TextTrimming = TextTrimming.CharacterEllipsis;
             var body = new StackPanel { Spacing = 3, Children = { title, info } };
-            var glyph = DotActivityView.ConversationMarker(DotStatusPresentation.Tone(status));
+            Control glyph = conversation.IsPermanent ? new LineIcon { Data = IconGeometry.Pin, Width = 12, Height = 12 } : DotActivityView.ConversationMarker(DotStatusPresentation.Tone(status));
             var marker = new Border { Width = 12, Height = 12, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 4, 0, 0), Child = glyph };
             var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 8, Children = { marker, body } };
             Grid.SetColumn(body, 1);
@@ -708,9 +899,25 @@ internal sealed class DotWorkspaceView : IAsyncDisposable
             button.Classes.Set("selected", conversation.Id == _selected);
             AutomationProperties.SetName(button, conversation.Title);
             button.Click += (_, _) => Select(conversation.Id);
-            _rows.Children.Add(button);
+            if (conversation.IsPermanent)
+            {
+                ToolTip.SetTip(button, DotUi.Text("PinnedHistoryHelp"));
+                _rows.Children.Add(button);
+            }
+            else if (_relayService != null && !_preview)
+            {
+                var delete = DotUi.Icon("DeleteConversation", IconGeometry.Trash);
+                delete.IsEnabled = !_busy && CanDeleteConversation(conversation);
+                if (!CanDeleteConversation(conversation)) ToolTip.SetTip(delete, DotUi.Text("DeleteConversationPending"));
+                var entry = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 2, Children = { button, delete } };
+                delete.VerticalAlignment = VerticalAlignment.Center;
+                Grid.SetColumn(delete, 1);
+                delete.Click += (_, _) => DeleteConversation(conversation);
+                _rows.Children.Add(entry);
+            }
+            else _rows.Children.Add(button);
         }
-        if (count == 0)
+        if (count == 0 && (conversations.Length == 0 || !string.IsNullOrEmpty(query)))
             _rows.Children.Add(DotUi.Body(DotUi.Text(conversations.Length == 0 ? "NoConversations" : "NoMatches"), "muted small"));
     }
 
@@ -726,24 +933,38 @@ internal sealed class DotWorkspaceView : IAsyncDisposable
 
     private void Render()
     {
+        if (_relayService != null && _loaded)
+        {
+            // A different window may have deleted a completed local conversation.
+            var ids = _state.Conversations.Select(conversation => conversation.Id).ToHashSet();
+            foreach (var id in _drafts.Keys.Where(id => !ids.Contains(id)).ToArray()) _drafts.Remove(id);
+            foreach (var id in _graphs.Keys.Where(id => !ids.Contains(id)).ToArray()) _graphs.Remove(id);
+            if (_selected is { } selected && !ids.Contains(selected))
+            {
+                CloseContext();
+                _tab = "Chat";
+                SelectFirst();
+            }
+        }
         RenderRows();
         var current = Current();
         var context = Draft().Context;
-        var status = !_state.Settings.Enabled ? "NotConnected" : !_state.ConnectionVerified ? "ConnectionUnverified" : current is null ? "Ready" : DotStatusPresentation.For(current);
-        _sidebarConnection.Text = DotUi.Text(_state.ConnectionVerified ? "RelayConnected" : "NotConnected");
+        var status = !_state.Settings.Enabled ? "NotConnected" : !_state.ConnectionVerified ? "ConnectionUnverified" : current is null ? "Ready" :
+            LocalSend != null ? "Sending" : DotStatusPresentation.For(current);
+        _sidebarConnection.Text = DotUi.Text(_state.ConnectionVerified ? _relayService != null ? "RelayReachable" : "RelayConnected" : "NotConnected");
         _sidebarMarker.Content = DotActivityView.Marker(_state.ConnectionVerified ? "success" : "warning");
         _relay.Content = DotActivityView.Relay(_state, status, OpenConnection);
         _heading.Text = current?.Title ?? DotUi.Text("PersonalDot");
         ToolTip.SetTip(_heading, _heading.Text);
-        _headingContext.Text = "· " + (context.Project is null ? DotUi.Text("PersonalConversation") : $"{Path.GetFileName(context.Project)} · {DotUi.Text("OptionalContext")}");
+        _headingContext.Text = "· " + (current?.IsPermanent == true ? DotUi.Text("PinnedLocalHistory") : context.Project is null ? DotUi.Text("PersonalConversation") : $"{Path.GetFileName(context.Project)} · {DotUi.Text("OptionalContext")}");
         _headingContext.MaxLines = 1;
         _headingContext.TextTrimming = TextTrimming.CharacterEllipsis;
-        var footerStatus = _state.PollError is not null ? "PollFailed" : status;
+        var footerStatus = _state.PollError is not null ? _state.PollError : status;
         _footer.Text = (_preview ? DotUi.Text("PreviewOnly") + " · " : "") + DotUi.Text(footerStatus);
         var footerTone = footerStatus switch
         {
             "Ready" => "success",
-            "NotConnected" or "ConnectionUnverified" or "PollFailed" => "warning",
+            "NotConnected" or "ConnectionUnverified" or "PollFailed" or "RelayArchiveRequired" => "warning",
             _ => DotStatusPresentation.Tone(footerStatus),
         };
         _footerMarker.Content = DotActivityView.Marker(footerTone);
@@ -752,7 +973,8 @@ internal sealed class DotWorkspaceView : IAsyncDisposable
         _send.IsEnabled = CanSend();
         _draftReview.IsVisible = IsStaleDraft();
         _reconfirm.IsEnabled = !_busy && !_preview && _state.ConnectionVerified;
-        _attachment.IsEnabled = _context.IsEnabled = current is not null && !_busy && CanShowChat();
+        _attachment.IsEnabled = _context.IsEnabled = _relayService == null && current is not null && !_busy && CanShowChat();
+        if (_relayService != null) { ToolTip.SetTip(_attachment, DotUi.Text("RelayContextUnavailable")); ToolTip.SetTip(_context, DotUi.Text("RelayContextUnavailable")); }
         _prompt.PlaceholderText = DotUi.Text(CanShowChat() ? "Prompt" : "ConnectFirst");
         var contextLabel = context.Project is null ? DotUi.Text("MessageOnly") : $"{Path.GetFileName(context.Project)} · {context.Label}";
         var contextText = DotUi.Body(contextLabel, "muted small");
@@ -762,15 +984,15 @@ internal sealed class DotWorkspaceView : IAsyncDisposable
         contextText.TextTrimming = TextTrimming.CharacterEllipsis;
         _context.Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Children = { new LineIcon { Data = IconGeometry.Layers, Width = 14, Height = 14 }, contextText, new LineIcon { Data = IconGeometry.ChevronDown, Width = 12, Height = 12 } } };
         _headerContext.IsEnabled = _context.IsEnabled && IsContextHeaderAvailable();
-        _prompt.IsEnabled = current is not null && !_sending && CanShowChat();
+        _prompt.IsEnabled = current is not null && (_sending == null || _relayService != null && LocalSend == null) && CanShowChat() && current.RelayReadOnly != true;
         _chatTab.Classes.Set("selected", _tab == "Chat" && !_editingConnection);
         _tasksTab.Classes.Set("selected", _tab == "Tasks" && !_editingConnection);
         _graphTab.Classes.Set("selected", _tab == "Graph" && !_editingConnection);
-        _connection.IsEnabled = !_busy;
+        if (_relayConnection is { } relay) relay.IsEnabled = !_busy; else _connection.IsEnabled = !_busy;
         if (_editingConnection)
         {
-            _connection.Show(_state, preserveFields: true, busy: _busy);
-            _body.Content = _connection;
+            ShowConnection(_state, preserveFields: true, busy: _busy);
+            _body.Content = (Control?)_relayConnection ?? _connection;
         }
         else if (_tab == "Tasks")
         {
@@ -783,7 +1005,7 @@ internal sealed class DotWorkspaceView : IAsyncDisposable
             if (current is not null && !_graphs.ContainsKey(current.Id))
                 _graphs.Add(current.Id, new DotGraphLayout());
             var graph = current is null ? new DotGraphLayout() : _graphs[current.Id];
-            _graph.Show(tasks, graph, current?.LatestReport?.Status);
+            _graph.Show(tasks, graph, current?.LatestReport?.Status, current?.LatestReport?.RootLabel, current?.LatestReport?.RootState);
             _body.Content = _graph;
         }
         else
@@ -829,41 +1051,55 @@ internal sealed class DotWorkspaceView : IAsyncDisposable
 
     private void RenderMessages(DotConversation? current)
     {
-        var revision = current is null ? "" : string.Join("|", current.Messages.Select(message =>
+        var local = LocalSend;
+        var revision = current is null ? "" : current.RelayReadOnly + ":" + current.RelayCanArchive + "|" + string.Join("|", current.Messages.Select(message =>
             $"{message.Id}:{message.Delivery}:{message.Trust}:{message.UncertaintyAbandoned}"));
-        revision += $"|{current?.LatestReport?.Status}:{current?.ReportAt}:{current?.ReportTrust}|{_state.Settings.Enabled}|{_state.ConnectionVerified}|{DotWorkspaceRules.Identity(_state.Settings)}|{_preview}";
+        revision += $"|{local?.RequestId}";
+        revision += $"|{current?.LatestReport?.Status}:{current?.LatestReport?.EvidenceId}:{current?.ReportAt}:{current?.ReportTrust}|{_state.Settings.Enabled}|{_state.ConnectionVerified}|{DotWorkspaceRules.Identity(_state.Settings)}|{_state.PollError}|{_preview}|{(_relayService != null && _busy)}";
         revision += string.Join("|", _state.Quarantine.Where(mail => mail.ConversationId == current?.Id).Select(mail => $"{mail.MessageId}:{mail.MailboxIdentity}:{mail.CanAccept}"));
         if (_shownConversation == current?.Id && _messageRevision == revision)
             return;
         _messageRevision = revision;
-        var changed = _shownConversation != current?.Id || _shownMessageCount != current?.Messages.Count;
+        var count = (current?.Messages.Count ?? 0) + (local != null ? 1 : 0);
+        var changed = _shownConversation != current?.Id || _shownMessageCount != count;
         _shownConversation = current?.Id;
-        _shownMessageCount = current?.Messages.Count ?? 0;
+        _shownMessageCount = count;
         _messages.Children.Clear();
         _tryExample = null;
-        var empty = current is null || current.Messages.Count == 0;
+        var empty = count == 0;
         if (empty)
         {
-            var info = new LineIcon { Data = IconGeometry.Info, Width = 14, Height = 14, VerticalAlignment = VerticalAlignment.Top };
-            info.Classes.Add("info");
-            var notice = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 10,
-                Children = { info, DotUi.Body(DotUi.Text("ExternalHelp"), "muted small") } };
-            Grid.SetColumn(notice.Children[1], 1);
-            var banner = DotUi.Card(notice);
-            banner.Padding = new Thickness(12, 10);
-            banner.Classes.Add("dot-intro");
-            _messages.Children.Add(banner);
+            if (_relayService == null)
+            {
+                var info = new LineIcon { Data = IconGeometry.Info, Width = 14, Height = 14, VerticalAlignment = VerticalAlignment.Top };
+                info.Classes.Add("info");
+                var notice = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 10,
+                    Children = { info, DotUi.Body(DotUi.Text("ExternalHelp"), "muted small") } };
+                Grid.SetColumn(notice.Children[1], 1);
+                var banner = DotUi.Card(notice);
+                banner.Padding = new Thickness(12, 10);
+                banner.Classes.Add("dot-intro");
+                _messages.Children.Add(banner);
+            }
             _messages.Children.Add(RenderSetup());
         }
         else if (!_state.Settings.Enabled)
         {
             var action = DotUi.Button("ConfigureConnection", "primary");
             action.Click += (_, _) => OpenConnection();
-            var disconnected = new StackPanel { Spacing = 8, Children = { DotUi.Label("ConnectPersonalDot", "dot-heading"), DotUi.Body(DotUi.Text("ConnectHelp"), "muted"), action } };
+            var disconnected = new StackPanel { Spacing = 8, Children = { DotUi.Label("ConnectPersonalDot", "dot-heading"), DotUi.Body(DotUi.Text(_relayService != null ? "RelaySettingsHelp" : "ConnectHelp"), "muted"), action } };
             _messages.Children.Add(DotUi.Card(disconnected));
         }
         if (current is not null)
         {
+            if (current.RelayReadOnly)
+            {
+                var readOnly = new StackPanel { Spacing = 6, Children = { DotUi.Label(current.IsPermanent ? "PinnedReadOnly" : "RelayReadOnlyConversation", "muted small") } };
+                if (current.IsPermanent) readOnly.Children.Add(OpenChatGptButton());
+                _messages.Children.Add(DotUi.Card(readOnly));
+            }
+            if (_relayService != null && current.RelayCanArchive && _state.PollError == "RelayArchiveRequired")
+                _messages.Children.Add(ArchiveButton(current.Id));
             var lastRequest = current.Messages.LastOrDefault(message => message.Role == DotMessageRole.User);
             for (var index = 0; index < current.Messages.Count; index++)
             {
@@ -875,15 +1111,22 @@ internal sealed class DotWorkspaceView : IAsyncDisposable
                         _messages.Children.Add(DeliveryNotice(message));
                     continue;
                 }
-                _messages.Children.Add(DotActivityView.Timeline(current, showTask: true));
-                if (current.LatestReport?.Tasks.Count > 0)
+                if (current.LatestReport is { } latest && latest.RequestId == message.RequestId && (latest.Tasks.Count > 0 || latest.RootLabel != null))
+                {
+                    _messages.Children.Add(DotActivityView.Timeline(current, showTask: true));
                     _messages.Children.Add(DotActivityView.Orchestration(current, SelectTab));
+                }
             }
             if (current.LatestReport is { } report)
                 _messages.Children.Add(ReportCard(current, report));
             if (lastRequest is { UncertaintyAbandoned: false, Delivery: DotDeliveryStatus.Uncertain or DotDeliveryStatus.Sending })
                 _messages.Children.Add(DeliveryNotice(lastRequest));
             RenderQuarantine(current);
+            if (local != null)
+            {
+                var outgoing = new DotMessage { Role = DotMessageRole.User, RequestId = local.RequestId, Text = local.Text, Delivery = DotDeliveryStatus.Sending };
+                _messages.Children.Add(Message(outgoing, local: true));
+            }
         }
         if (changed)
             Dispatcher.UIThread.Post(() =>
@@ -908,20 +1151,21 @@ internal sealed class DotWorkspaceView : IAsyncDisposable
         var status = message.Delivery == DotDeliveryStatus.Sending ? "Sending" : "Uncertain";
         var heading = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { icon, DotUi.Label(status, "dot-section warning") } };
         var explanation = DotUi.Body(DotUi.Text("BeforeResend"), "muted small");
-        var actions = new WrapPanel { Children = { check, abandon } };
+        var actions = new WrapPanel { Children = { check } };
+        if (_relayService == null) actions.Children.Add(abandon);
         var body = new StackPanel { Spacing = 6, Children = { heading, explanation, actions } };
         var notice = DotUi.Card(body, "ParleyWarningTintBrush");
         notice[!Border.BorderBrushProperty] = new DynamicResourceExtension("ParleyWarningEdgeBrush");
         return notice;
     }
 
-    private Control Message(DotMessage message)
+    private Control Message(DotMessage message, bool local = false)
     {
         var own = message.Role == DotMessageRole.User;
-        var author = own ? DotUi.Text("You") : DotUi.Text("DotShort");
-        if (!own)
+        var author = own ? DotUi.Text("You") : DotUi.Text(message.Role == DotMessageRole.Progress ? "RelayProgress" : "DotShort");
+        if (!own && _relayService == null)
             author += " · " + DotUi.Text(message.Trust == DotMessageTrust.UserAccepted ? "UserAccepted" : "Authenticated");
-        var title = DotUi.Body($"{author} · {message.At.LocalDateTime:g}", "dot-meta");
+        var title = DotUi.Body(local ? author : $"{author} · {message.At.LocalDateTime:g}", "dot-meta");
         var text = new SelectableTextBlock { Text = message.Text, TextWrapping = TextWrapping.Wrap, FontWeight = FontWeight.Normal, LetterSpacing = .13 };
         text.FontSize = 13.5;
         text.LineHeight = 22;
@@ -934,11 +1178,7 @@ internal sealed class DotWorkspaceView : IAsyncDisposable
         }
         var content = new StackPanel { Spacing = 5, Children = { header, text } };
         if (own)
-        {
-            var deliveryText = message.UncertaintyAbandoned ? DotUi.Text("UncertaintySetAside") : DotUi.Text("Delivery" + message.Delivery);
-            var delivery = DotUi.Body($"{DotUi.Text("Delivery")}: {deliveryText} · {message.ContextLabel}", "muted small");
-            content.Children.Add(delivery);
-        }
+            content.Children.Add(DeliveryLine(message, local));
         for (var index = 0; index < message.Attachments.Count; index++)
         {
             var attachment = message.Attachments[index];
@@ -955,15 +1195,45 @@ internal sealed class DotWorkspaceView : IAsyncDisposable
         return bubble;
     }
 
+    private Control DeliveryLine(DotMessage message, bool local)
+    {
+        var text = message.UncertaintyAbandoned ? DotUi.Text("UncertaintySetAside") : DotUi.Text("Delivery" + message.Delivery);
+        if (_relayService == null)
+            return DotUi.Body($"{DotUi.Text("Delivery")}: {text} · {message.ContextLabel}", "muted small");
+
+        var waiting = false;
+        if (message.Delivery == DotDeliveryStatus.Accepted)
+        {
+            var report = Current()?.LatestReport;
+            waiting = _state.Settings.Enabled && _state.ConnectionVerified && _state.PollError == null &&
+                SelectedRelayTarget()?.RequestId == message.RequestId &&
+                !(report?.RequestId == message.RequestId && report.Status == DotReportStatus.Failed);
+            text = DotUi.Text("RelayAcceptedOnly");
+            if (waiting) text += " · " + DotUi.Text("AwaitingReply");
+        }
+        var label = DotUi.Body(local ? DotUi.Text("Sending") : text, "muted small");
+        AutomationProperties.SetLiveSetting(label, AutomationLiveSetting.Polite);
+        if (!local && !waiting) return label;
+
+        var marker = DotActivityView.Marker("working");
+        marker.Classes.Add("status-dot");
+        marker.Classes.Set("pulse", !Motion.Reduced);
+        marker.IsHitTestVisible = false;
+        AutomationProperties.SetAccessibilityView(marker, AccessibilityView.Raw);
+        var line = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 6, Children = { marker, label } };
+        Grid.SetColumn(label, 1);
+        return line;
+    }
+
     private Control ReportCard(DotConversation conversation, DotReport report)
     {
         var state = DotGraphReportPresentation.RootStatus(report.Status);
         var status = DotUi.Tag(state.Label, state.Tone);
         var trust = DotUi.Label("LatestReport", "dot-meta");
-        var source = DotUi.Text(conversation.ReportTrust == DotMessageTrust.UserAccepted ? "UserAccepted" : "Authenticated");
+        var source = DotUi.Text(conversation.RelayMode ? "RelayEvidence" : conversation.ReportTrust == DotMessageTrust.UserAccepted ? "UserAccepted" : "Authenticated");
         trust.Text += $" · {source}";
         trust.TextWrapping = TextWrapping.Wrap;
-        var summary = DotUi.Body(report.Summary);
+        var summary = DotUi.Body(report.RootLabel ?? report.Summary);
         summary.FontSize = 13.5;
         summary.LineHeight = 22;
         var body = new StackPanel { Spacing = 8 };
@@ -997,11 +1267,25 @@ internal sealed class DotWorkspaceView : IAsyncDisposable
         return body;
     }
 
-    private bool CanTryExample() => !_busy && !_sending && _prompt.IsEnabled;
+    private bool CanTryExample() => !_busy && _sending == null && _prompt.IsEnabled;
 
     private Control RenderSetup()
     {
         var connected = _state.Settings.Enabled;
+        if (_relayService != null && connected && Current() is { } current)
+        {
+            var relayMark = DotUi.Mark(43);
+            relayMark.HorizontalAlignment = HorizontalAlignment.Center;
+            var relayTitle = DotUi.Label("StartChatTitle", "dot-heading");
+            relayTitle.TextAlignment = TextAlignment.Center;
+            var relayHelp = DotUi.Body(DotUi.Text(current.IsPermanent ? "PinnedHistoryHelp" : "StartChatHelp"), "muted");
+            relayHelp.TextAlignment = TextAlignment.Center;
+            var empty = new StackPanel { MaxWidth = 364, Spacing = 10, HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center, Children = { relayMark, relayTitle, relayHelp } };
+            if (current.IsPermanent) empty.Children.Add(OpenChatGptButton());
+            empty.Classes.Add("dot-empty");
+            return empty;
+        }
         var action = !connected ? DotUi.Button("ConfigureConnection", "primary") :
             _selected is null ? DotUi.Button("NewConversation", "primary") : DotUi.Button("TryExample");
         action.HorizontalAlignment = HorizontalAlignment.Center;
@@ -1034,7 +1318,7 @@ internal sealed class DotWorkspaceView : IAsyncDisposable
         mark.HorizontalAlignment = HorizontalAlignment.Center;
         var title = DotUi.Label(connected ? "IdleTitle" : "ConnectPersonalDot", "dot-heading");
         title.TextAlignment = TextAlignment.Center;
-        var text = DotUi.Body(DotUi.Text(connected ? "EmptyConversation" : "ConnectHelp"));
+        var text = DotUi.Body(DotUi.Text(connected ? "EmptyConversation" : _relayService != null ? "RelaySettingsHelp" : "ConnectHelp"));
         text.Classes.Add("muted");
         text.TextAlignment = TextAlignment.Center;
         var content = new StackPanel { MaxWidth = 364, Spacing = 10, HorizontalAlignment = HorizontalAlignment.Center,
@@ -1043,13 +1327,26 @@ internal sealed class DotWorkspaceView : IAsyncDisposable
         return content;
     }
 
+    private Button ArchiveButton(Guid id)
+    {
+        var archive = DotUi.Button("RelayArchiveEvents", "quiet compact");
+        archive.IsEnabled = !_busy && !_preview;
+        archive.Click += (_, _) => Run(async token => _state = await _relayService!.ArchiveAsync(id, token));
+        return archive;
+    }
+
     private void RenderDetails(DotConversation? conversation)
     {
         var body = new StackPanel { Spacing = 10 };
         var close = DotUi.Icon("Details", IconGeometry.Close);
         close.Click += (_, _) => ToggleDetails();
         body.Children.Add(DotUi.Row(DotUi.Label("Details", "dot-section"), close));
-        if (conversation is not null)
+        if (conversation is { IsPermanent: true })
+        {
+            body.Children.Add(DotUi.Body(DotUi.Text("PinnedHistoryHelp"), "muted small"));
+            body.Children.Add(OpenChatGptButton());
+        }
+        else if (conversation is not null)
         {
             var rename = DotUi.Button("Rename", "quiet compact");
             rename.IsEnabled = !_busy && !_preview;
@@ -1068,26 +1365,36 @@ internal sealed class DotWorkspaceView : IAsyncDisposable
                 Run(async token => _state = await _service.RenameConversationAsync(request, token));
             };
             body.Children.Add(rename);
+            if (_relayService != null && !_preview)
+            {
+                var delete = DotUi.Button("DeleteConversation", "quiet compact", IconGeometry.Trash);
+                delete.IsEnabled = !_busy && CanDeleteConversation(conversation);
+                if (!CanDeleteConversation(conversation)) ToolTip.SetTip(delete, DotUi.Text("DeleteConversationPending"));
+                delete.Click += (_, _) => DeleteConversation(conversation);
+                body.Children.Add(delete);
+            }
         }
-        var connected = _state.ConnectionVerified ? "ConnectionVerified" : "NotConnected";
+        if (_relayService != null && conversation is { RelayCanArchive: true }) body.Children.Add(ArchiveButton(conversation.Id));
+        var connected = _state.ConnectionVerified ? _relayService != null ? "RelayReachable" : "ConnectionVerified" : "NotConnected";
         var check = DotUi.Button("CheckStatus", "compact");
         check.Click += (_, _) => CheckStatus();
         check.IsEnabled = !_busy && !_preview && _state.Settings.Enabled;
         var connection = new StackPanel { Spacing = 6, Children =
         {
             DotUi.Label("Connection", "strong"), DotUi.Label(connected, "muted small"),
-            DotUi.Body(DotUi.Text("AsynchronousChannel"), "small"), check
+            DotUi.Body(DotUi.Text(_relayService != null ? "RelayTrustHelp" : "AsynchronousChannel"), "small"), check
         }};
         body.Children.Add(DotUi.Card(connection));
         body.Children.Add(DotActivityView.Timeline(conversation));
         var context = Draft().Context;
         var change = DotUi.Button("EditContext", "quiet compact");
+        change.IsEnabled = _relayService == null;
         change.Click += (_, _) => { SelectTab("Chat"); OpenContext(); };
         var contextBody = new StackPanel { Spacing = 6, Children =
         {
             DotUi.Row(DotUi.Label("ContextToSend", "strong"), change),
             DotUi.Body(context.Project is null ? DotUi.Text("NoProject") : Path.GetFileName(context.Project), "small"),
-            DotUi.Body(context.Label, "muted small"), DotUi.Body(DotUi.Text("ContextHelp"), "muted small")
+            DotUi.Body(context.Label, "muted small"), DotUi.Body(DotUi.Text(_relayService != null ? "RelayContextUnavailable" : "ContextHelp"), "muted small")
         }};
         for (var index = 0; index < context.Files.Count; index++)
             contextBody.Children.Add(DotUi.Body($"{context.Files[index].Name} · {context.Files[index].Bytes.Length / 1024} KB", "caption"));
@@ -1130,17 +1437,29 @@ internal sealed class DotWorkspaceView : IAsyncDisposable
         }
     }
 
+    private void ShowConnection(DotWorkspaceState state, bool preserveFields, bool busy = false)
+    {
+        if (_relayConnection is { } relay) relay.Show(state, preserveFields, busy);
+        else _connection.Show(state, preserveFields, busy);
+    }
+    private void ConnectionStatus(string text)
+    {
+        if (_relayConnection is { } relay) relay.Status(text);
+        else _connection.Status(text);
+    }
+
     public async ValueTask DisposeAsync()
     {
         if (_closed)
             return;
         _closed = true;
+        _messages.Children.Clear();
         _timer.Stop();
         try { await _lifetime.CancelAsync(); }
         finally
         {
-            try { await _operation; }
-            finally { _lifetime.Dispose(); }
+            try { await Task.WhenAll(_operation, _pollOperation); }
+            finally { _lifetime.Dispose(); _relayService?.Dispose(); }
         }
     }
 }
