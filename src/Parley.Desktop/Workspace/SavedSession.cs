@@ -9,6 +9,7 @@ internal sealed record SavedSession(Guid Id, BackendProfile Profile, DateTimeOff
     public PermissionMode Mode { get; init; } = PermissionMode.Manual;
     public AutoMergeMode AutoMerge { get; init; }
     public bool ChatAutoApprove { get; init; }
+    public bool? ChatAutoApproveAllOrdinary { get; init; }
     public Guid ChatAutoApproveRevision { get; init; }
     public string? Title { get; init; }
     public string? Draft { get; init; }
@@ -40,6 +41,20 @@ internal sealed record SavedSession(Guid Id, BackendProfile Profile, DateTimeOff
     public bool IsOpen { get; init; } = true;
 
     internal Guid ActiveRuntime => RuntimeId ?? Id;
+
+    // A missing scope is a legacy opt-in. It was only broad if the user
+    // explicitly enabled the former workspace-wide policy.
+    internal bool HasBroadAutoApproval(ChatAutoApprovalPolicy? legacyPolicy) =>
+        ChatAutoApprove && (ChatAutoApproveAllOrdinary ?? (legacyPolicy == ChatAutoApprovalPolicy.AllowAllOrdinary));
+
+    internal bool HasCurrentBroadAutoApproval(SavedSession expected, WorkspacePreferences preferences,
+        (ChatAutoApprovalPolicy Policy, Guid Revision)? legacyPolicy) =>
+        HasBroadAutoApproval(preferences.AutoApprovalPolicy) &&
+        ChatAutoApproveRevision == expected.ChatAutoApproveRevision &&
+        ChatAutoApproveAllOrdinary == expected.ChatAutoApproveAllOrdinary &&
+        (ChatAutoApproveAllOrdinary == true ||
+         legacyPolicy is { } chosen && preferences.AutoApprovalPolicy == chosen.Policy &&
+         preferences.AutoApprovalPolicyRevision == chosen.Revision);
 
     internal static string TitleFromPrompt(string prompt)
     {

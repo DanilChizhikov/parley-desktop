@@ -85,7 +85,7 @@ internal sealed partial class ProjectChat : IAsyncDisposable
     internal bool CanCompose => CanSend && !_delegatedExecution && !_leadExecution && !_disposing;
     private volatile bool _autoApprovalSuspended;
     private (Guid Turn, string Call, string Tool)? _chatAutoApproved;
-    internal bool AutoApproveEnabled => Session.ChatAutoApprove && !_autoApprovalSuspended;
+    internal bool AutoApproveEnabled => Session.HasBroadAutoApproval(ReadAutoApprovalPolicy?.Invoke().Policy) && !_autoApprovalSuspended;
     internal bool AutoApprovalRevocationPending => Session.ChatAutoApprove && _autoApprovalSuspended;
     internal bool CanSetAutoApproval => CanSend && !_disposing && !Session.LeadReadOnly;
     internal bool AutoApprovalExecutionPaused => Session.LeadWorker || LeadPinned || _leadExecution || _delegatedExecution || _leadSupervisor is not null;
@@ -171,7 +171,7 @@ internal sealed partial class ProjectChat : IAsyncDisposable
         if (Session.Id != expected.Id || Session.ChatAutoApproveRevision != expected.ChatAutoApproveRevision ||
             !CanSetAutoApproval)
             return;
-        Session = Session with { ChatAutoApprove = enabled, ChatAutoApproveRevision = revision };
+        Session = Session with { ChatAutoApprove = enabled, ChatAutoApproveAllOrdinary = enabled, ChatAutoApproveRevision = revision };
         _autoApprovalSuspended = false;
         Changed?.Invoke(this);
     }
@@ -357,7 +357,7 @@ internal sealed partial class ProjectChat : IAsyncDisposable
             await save(updated, token);
         }
 
-        Session = updated with { ChatAutoApprove = Session.ChatAutoApprove, ChatAutoApproveRevision = Session.ChatAutoApproveRevision };
+        Session = updated with { ChatAutoApprove = Session.ChatAutoApprove, ChatAutoApproveAllOrdinary = Session.ChatAutoApproveAllOrdinary, ChatAutoApproveRevision = Session.ChatAutoApproveRevision };
         Changed?.Invoke(this);
     }
 
@@ -443,7 +443,7 @@ internal sealed partial class ProjectChat : IAsyncDisposable
         {
             await persist(saved, token);
         }
-        Session = saved with { ChatAutoApprove = Session.ChatAutoApprove, ChatAutoApproveRevision = Session.ChatAutoApproveRevision };
+        Session = saved with { ChatAutoApprove = Session.ChatAutoApprove, ChatAutoApproveAllOrdinary = Session.ChatAutoApproveAllOrdinary, ChatAutoApproveRevision = Session.ChatAutoApproveRevision };
         Changed?.Invoke(this);
         return Session.Mode;
     }
@@ -1164,7 +1164,7 @@ internal sealed partial class ProjectChat : IAsyncDisposable
                 LeadGenerationChanged?.Invoke(generation);
             }
             Session = next with { Options = Session.Options, PendingAutoSkills = Session.PendingAutoSkills,
-                ChatAutoApprove = Session.ChatAutoApprove, ChatAutoApproveRevision = Session.ChatAutoApproveRevision };
+                ChatAutoApprove = Session.ChatAutoApprove, ChatAutoApproveAllOrdinary = Session.ChatAutoApproveAllOrdinary, ChatAutoApproveRevision = Session.ChatAutoApproveRevision };
             await previousAccess.DisposeAsync();
             _loadedRuntimes = next.PreviousRuntimes.Count;
             Transcript.BeginRuntime();
@@ -1316,7 +1316,7 @@ internal sealed partial class ProjectChat : IAsyncDisposable
         token.ThrowIfCancellationRequested();
         var expected = Session;
         var policy = ReadAutoApprovalPolicy?.Invoke();
-        var optedIn = expected.ChatAutoApprove && !_autoApprovalSuspended && policy is not null &&
+        var optedIn = expected.HasBroadAutoApproval(policy?.Policy) && !_autoApprovalSuspended &&
             expected.Mode is PermissionMode.Manual or PermissionMode.AcceptEdits;
         var call = request.Call;
         if (VerifyAutoApproval is not { } verify ||
@@ -1345,12 +1345,13 @@ internal sealed partial class ProjectChat : IAsyncDisposable
 
             var current = Session;
             if (optedIn && durableOptIn && CanSetAutoApproval && AutoApproveEnabled && !AutoApprovalExecutionPaused &&
-                current.ChatAutoApproveRevision == expected.ChatAutoApproveRevision && ReadAutoApprovalPolicy?.Invoke() == policy)
+                current.ChatAutoApproveRevision == expected.ChatAutoApproveRevision &&
+                current.ChatAutoApproveAllOrdinary == expected.ChatAutoApproveAllOrdinary &&
+                (expected.ChatAutoApproveAllOrdinary == true || ReadAutoApprovalPolicy?.Invoke() == policy))
             {
                 var registeredRead = _tools?.Policy.Registry.Tools.Any(tool =>
                     tool.Name == call.Name && tool.Effect == ToolEffect.Read && !tool.RequiresUnityGrant) == true;
-                if (ChatAutoApprovalRules.Allows(call, expected.Profile.Kind, expected.Mode, policy!.Value.Policy,
-                        rules, WorkingDirectory, registeredRead))
+                if (ChatAutoApprovalRules.Allows(call, expected.Profile.Kind, expected.Mode, registeredRead))
                 {
                     token.ThrowIfCancellationRequested();
                     _chatAutoApproved = (request.TurnId, call.Id, call.Name);

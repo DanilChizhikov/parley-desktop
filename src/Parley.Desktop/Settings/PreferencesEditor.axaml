@@ -132,14 +132,6 @@
           <Border Classes="divider" />
           <Grid Classes="settings-row" ColumnDefinitions="*,Auto">
             <StackPanel Spacing="3" VerticalAlignment="Center">
-              <TextBlock x:Name="AutoApprovalPolicyLabel" Classes="strong" TextWrapping="Wrap" />
-              <TextBlock x:Name="AutoApprovalPolicyHint" Classes="settings-description" TextWrapping="Wrap" />
-            </StackPanel>
-            <ComboBox Grid.Column="1" x:Name="AutoApprovalPolicyPicker" Width="220" MaxWidth="220" VerticalAlignment="Center" />
-          </Grid>
-          <Border Classes="divider" />
-          <Grid Classes="settings-row" ColumnDefinitions="*,Auto">
-            <StackPanel Spacing="3" VerticalAlignment="Center">
               <TextBlock x:Name="AutoMergeLabel" Classes="strong" TextWrapping="Wrap" />
               <TextBlock x:Name="AutoMergeHint" Classes="settings-description" TextWrapping="Wrap" />
             </StackPanel>

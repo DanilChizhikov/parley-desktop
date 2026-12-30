@@ -591,9 +591,7 @@ public sealed partial class MainWindow : Window
                     actual.ActiveRuntime != expected.ActiveRuntime || actual.Profile != expected.Profile ||
                     actual.Mode != expected.Mode)
                     return false;
-                var durableOptIn = actual.ChatAutoApprove && actual.ChatAutoApproveRevision == expected.ChatAutoApproveRevision &&
-                    policy is { } chosen && state.Preferences.AutoApprovalPolicy == chosen.Policy &&
-                    state.Preferences.AutoApprovalPolicyRevision == chosen.Revision;
+                var durableOptIn = actual.HasCurrentBroadAutoApproval(expected, state.Preferences, policy);
                 return admit(project.AllowRules, durableOptIn);
             }, chat.EnsureWritableAsync, cancellation);
             chat.ReadMaxDelegationHops = () => Math.Clamp(_workspace.Preferences.MaxDelegationHops, 1, 12);

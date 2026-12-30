@@ -1,7 +1,7 @@
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Parley.Core;
-using Parley.Desktop.Chat;
 using Parley.Desktop.Workspace;
+using Parley.Desktop.Chat;
 
 namespace Parley.Desktop.Tests;
 
@@ -9,19 +9,13 @@ namespace Parley.Desktop.Tests;
 public sealed class ChatAutoApprovalRulesTests
 {
     [TestMethod]
-    public void BroadPolicyMustBeDeliberatelySelectedAndCannotOverrideRequiredModes()
+    public void OrdinaryApprovalCannotOverrideRequiredModes()
     {
         var call = new ToolCall("fixture", "Bash", """{"command":"arbitrary fixture command"}""");
-        Assert.IsFalse(Allowed(call, BackendKind.Claude, PermissionMode.Manual, ChatAutoApprovalPolicy.ExistingRules));
         Assert.IsTrue(Allowed(call, BackendKind.Claude));
         Assert.IsTrue(Allowed(call, BackendKind.Claude, PermissionMode.AcceptEdits));
         foreach (var mode in new[] { PermissionMode.Plan, PermissionMode.DontAsk, PermissionMode.BypassPermissions, PermissionMode.Auto })
             Assert.IsFalse(Allowed(call, BackendKind.Claude, mode));
-
-        Assert.IsTrue(ChatAutoApprovalRules.Allows(call, BackendKind.Claude, PermissionMode.Manual,
-            ChatAutoApprovalPolicy.ExistingRules, [new ToolAllowRule("Bash", "arbitrary fixture")], "/fixture", false));
-        Assert.IsFalse(ChatAutoApprovalRules.Allows(call, BackendKind.Claude, PermissionMode.Manual,
-            ChatAutoApprovalPolicy.ExistingRules, [new ToolAllowRule("Bash", "different")], "/fixture", false));
     }
 
     [TestMethod]
@@ -31,7 +25,7 @@ public sealed class ChatAutoApprovalRulesTests
         Assert.IsTrue(Allowed(new ToolCall("2", "Bash", """{"itemId":"cmd","command":"fixture command","availableDecisions":["accept","decline"]}"""), BackendKind.Codex));
         Assert.IsTrue(Allowed(new ToolCall("3", "ApplyPatch", """{"itemId":"change","changes":[{"path":"file","kind":{"type":"update"},"diff":"fixture"}]}"""), BackendKind.Codex));
         Assert.IsTrue(ChatAutoApprovalRules.Allows(new ToolCall("4", "describe_session", "{}"), BackendKind.OpenAi,
-            PermissionMode.Manual, ChatAutoApprovalPolicy.AllowAllOrdinary, [], "/fixture", registeredRead: true));
+            PermissionMode.Manual, registeredRead: true));
         Assert.IsFalse(Allowed(new ToolCall("4", "describe_session", "{}"), BackendKind.OpenAi));
         Assert.IsFalse(Allowed(new ToolCall("5", "Bash", """{"command":"fixture"}"""), BackendKind.OpenAi));
 
@@ -71,7 +65,6 @@ public sealed class ChatAutoApprovalRulesTests
         Assert.IsFalse(Allowed(new ToolCall("fixture", "ApplyPatch", """{"itemId":"patch","changes":[42]}"""), BackendKind.Codex));
     }
 
-    private static bool Allowed(ToolCall call, BackendKind provider, PermissionMode mode = PermissionMode.Manual,
-        ChatAutoApprovalPolicy policy = ChatAutoApprovalPolicy.AllowAllOrdinary) =>
-        ChatAutoApprovalRules.Allows(call, provider, mode, policy, [], "/fixture", false);
+    private static bool Allowed(ToolCall call, BackendKind provider, PermissionMode mode = PermissionMode.Manual) =>
+        ChatAutoApprovalRules.Allows(call, provider, mode, registeredRead: false);
 }

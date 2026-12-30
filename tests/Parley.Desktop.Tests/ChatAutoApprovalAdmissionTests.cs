@@ -41,7 +41,7 @@ public sealed class ChatAutoApprovalAdmissionTests
         var backend = new ApprovalBackend(provider);
         Func<BackendProfile, IAgentBackend> factory = _ => backend;
         await using var chat = new ProjectChat((folder.Path, saved, persistence), access, (factory, configurationService, configuration));
-        var policy = (ChatAutoApprovalPolicy.AllowAllOrdinary, Guid.NewGuid());
+        var policy = (ChatAutoApprovalPolicy.ExistingRules, Guid.NewGuid());
         var verifying = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var count = 0;
@@ -70,6 +70,7 @@ public sealed class ChatAutoApprovalAdmissionTests
             var pending = chat.Approval!;
             chat.ApplyAutoApproval(chat.Session, true, Guid.NewGuid());
             Assert.IsTrue(chat.AutoApproveEnabled);
+            Assert.AreEqual(true, chat.Session.ChatAutoApproveAllOrdinary);
             Assert.AreSame(pending, chat.Approval);
             Assert.IsNull(pending.Decision);
             Assert.AreEqual(0, count);

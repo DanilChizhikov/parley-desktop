@@ -9,7 +9,7 @@ internal static class ChatAutoApprovalRules
     private const int MaximumArguments = 128 * 1024;
 
     internal static bool Allows(ToolCall call, BackendKind provider, PermissionMode mode,
-        ChatAutoApprovalPolicy policy, IReadOnlyList<ToolAllowRule> rules, string root, bool registeredRead)
+        bool registeredRead)
     {
         if (provider is not (BackendKind.Claude or BackendKind.Codex or BackendKind.OpenAi) ||
             mode is not (PermissionMode.Manual or PermissionMode.AcceptEdits) ||
@@ -26,14 +26,9 @@ internal static class ChatAutoApprovalRules
                 !Ordinary(call.Name, input, provider, registeredRead))
                 return false;
 
-            // Existing project rules remain independent. A broad local approval
-            // is only available after an explicit settings opt-in and chat opt-in.
-            return policy switch
-            {
-                ChatAutoApprovalPolicy.ExistingRules => ToolAllowRuleMatcher.Matches(rules, (call.Name, call.ArgumentsJson), root),
-                ChatAutoApprovalPolicy.AllowAllOrdinary => true,
-                _ => false,
-            };
+            // Per-chat consent and durable authority are established by the
+            // caller. Do not infer a project rule from this ordinary request.
+            return true;
         }
         catch (Exception error) when (error is JsonException or ArgumentException or IOException or NotSupportedException)
         {

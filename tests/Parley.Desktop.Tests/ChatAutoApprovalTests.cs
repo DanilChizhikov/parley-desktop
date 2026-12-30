@@ -26,58 +26,38 @@ public sealed class ChatAutoApprovalTests
     }
 
     [TestMethod]
-    public async Task SettingsRequireExplicitConfirmationBeforeBroadPolicyIsSaved()
+    public async Task LegacyConsentDoesNotSilentlyBroadenAndPreviouslyBroadConsentRemains()
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        await DialogTests.RunAsync(async () =>
+        using var folder = new TemporaryDirectory();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var token = timeout.Token;
+        var store = new WorkspaceStore(folder.Path, new OperatingSystemSessionFileLocks());
+        var profile = new BackendProfile(BackendKind.Claude);
+        var legacy = new SavedSession(Guid.NewGuid(), profile, DateTimeOffset.UtcNow)
         {
-            var folder = Directory.CreateTempSubdirectory("parley-auto-policy-");
-            var window = new MainWindow(folder.FullName, preview: true)
-                { StartScenario = PreviewScenario.Empty, StartSettings = SettingsCategory.Project };
-            var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            window.Closed += (_, _) => closed.TrySetResult();
-            window.Show();
-            try
-            {
-                var dialogs = window.FindControl<DialogHost>("Dialogs")!;
-                var store = new WorkspaceStore(folder.FullName, new OperatingSystemSessionFileLocks());
-                PreferencesEditor? editor = null;
-                await UntilAsync(() => (editor = window.GetVisualDescendants().OfType<PreferencesEditor>().FirstOrDefault()) is not null, timeout.Token);
-                var picker = editor!.FindControl<ComboBox>("AutoApprovalPolicyPicker")!;
-                var save = editor!.FindControl<Button>("SaveButton")!;
-                Assert.AreEqual(0, picker.SelectedIndex);
-                picker.SelectedIndex = 1;
-                Click(save);
-                await UntilAsync(() => dialogs.IsOpen, timeout.Token);
-                Click(DialogButton("CancelAction"));
-                await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
-                await UntilAsync(() => !dialogs.IsOpen && save.IsEffectivelyEnabled, timeout.Token);
-                Assert.AreEqual(ChatAutoApprovalPolicy.ExistingRules, (await store.ReadAsync(timeout.Token)).Preferences.AutoApprovalPolicy);
+            ChatAutoApprove = true, ChatAutoApproveRevision = Guid.NewGuid()
+        };
+        var explicitBroad = legacy with { Id = Guid.NewGuid(), ChatAutoApproveAllOrdinary = true };
+        var disabled = legacy with { Id = Guid.NewGuid(), ChatAutoApprove = false, ChatAutoApproveAllOrdinary = false };
+        var project = new WorkspaceProject(folder.Path, profile) { Sessions = [legacy, explicitBroad, disabled] };
+        await store.UpdateAsync(state => state.Put(project), token);
+        var restricted = await store.ReadAsync(token);
+        var sessions = restricted.Find(folder.Path)!.Sessions;
+        Assert.IsNull(sessions[0].ChatAutoApproveAllOrdinary);
+        Assert.IsFalse(sessions[0].HasBroadAutoApproval(restricted.Preferences.AutoApprovalPolicy));
+        Assert.IsTrue(sessions[1].HasBroadAutoApproval(restricted.Preferences.AutoApprovalPolicy));
+        Assert.IsFalse(sessions[2].HasBroadAutoApproval(restricted.Preferences.AutoApprovalPolicy));
+        Assert.IsFalse(sessions[0].HasBroadAutoApproval(null));
 
-                Click(save);
-                await UntilAsync(() => dialogs.IsOpen, timeout.Token);
-                Click(DialogButton("ChatAutoApprovalAllowAllConfirm"));
-                while ((await store.ReadAsync(timeout.Token)).Preferences.AutoApprovalPolicy != ChatAutoApprovalPolicy.AllowAllOrdinary)
-                    await Task.Delay(20, timeout.Token);
-                var broad = (await store.ReadAsync(timeout.Token)).Preferences;
-                Assert.AreNotEqual(Guid.Empty, broad.AutoApprovalPolicyRevision);
-                await UntilAsync(() => !dialogs.IsOpen && save.IsEffectivelyEnabled, timeout.Token);
-                picker.SelectedIndex = 0;
-                Click(save);
-                while ((await store.ReadAsync(timeout.Token)).Preferences.AutoApprovalPolicy != ChatAutoApprovalPolicy.ExistingRules)
-                    await Task.Delay(20, timeout.Token);
-                var restricted = (await store.ReadAsync(timeout.Token)).Preferences;
-                Assert.AreNotEqual(broad.AutoApprovalPolicyRevision, restricted.AutoApprovalPolicyRevision);
-                Assert.IsFalse(dialogs.IsOpen);
-                return true;
-
-                Button DialogButton(string resource) => FindDialogButton(dialogs, resource);
-            }
-            finally
-            {
-                await ClosePreviewAsync(window, closed.Task);
-            }
-        }, timeout.Token);
+        await store.UpdateAsync(state => state with { Preferences = state.Preferences with
+        {
+            AutoApprovalPolicy = ChatAutoApprovalPolicy.AllowAllOrdinary, AutoApprovalPolicyRevision = Guid.NewGuid()
+        } }, token);
+        var previousBroad = await store.ReadAsync(token);
+        sessions = previousBroad.Find(folder.Path)!.Sessions;
+        Assert.IsTrue(sessions[0].HasBroadAutoApproval(previousBroad.Preferences.AutoApprovalPolicy));
+        Assert.IsTrue(sessions[1].HasBroadAutoApproval(previousBroad.Preferences.AutoApprovalPolicy));
+        Assert.IsFalse(sessions[2].HasBroadAutoApproval(previousBroad.Preferences.AutoApprovalPolicy));
     }
 
     private static async Task<bool> VerifyHeaderAsync(CancellationToken token)
@@ -115,6 +95,9 @@ public sealed class ChatAutoApprovalTests
             var enabled = (await store.ReadAsync(token)).Projects.Single().Sessions.Single();
             Assert.AreEqual(original.Id, enabled.Id);
             Assert.IsTrue(enabled.ChatAutoApprove);
+            Assert.AreEqual(true, enabled.ChatAutoApproveAllOrdinary);
+            Assert.AreEqual(ChatAutoApprovalPolicy.ExistingRules, (await store.ReadAsync(token)).Preferences.AutoApprovalPolicy);
+            Assert.IsTrue(enabled.HasBroadAutoApproval(ChatAutoApprovalPolicy.ExistingRules));
             Assert.AreNotEqual(Guid.Empty, enabled.ChatAutoApproveRevision);
 
             pane.PromptInput.Text = "Check the preview workspace";
@@ -123,6 +106,7 @@ public sealed class ChatAutoApprovalTests
             var converted = (await store.ReadAsync(token)).Projects.Single().Sessions.Single();
             Assert.IsNull(converted.DraftWorktree);
             Assert.IsTrue(converted.ChatAutoApprove);
+            Assert.AreEqual(true, converted.ChatAutoApproveAllOrdinary);
             Assert.AreEqual(enabled.ChatAutoApproveRevision, converted.ChatAutoApproveRevision);
             Assert.IsTrue(control.Classes.Contains("enabled"));
 
@@ -131,6 +115,7 @@ public sealed class ChatAutoApprovalTests
             await UntilSavedAsync(store, converted.Id, token);
             var disabled = (await store.ReadAsync(token)).Projects.Single().Sessions.Single();
             Assert.IsFalse(disabled.ChatAutoApprove);
+            Assert.AreEqual(false, disabled.ChatAutoApproveAllOrdinary);
             Assert.AreNotEqual(converted.ChatAutoApproveRevision, disabled.ChatAutoApproveRevision);
 
             Click(control);

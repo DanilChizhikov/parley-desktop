@@ -24,10 +24,12 @@ public sealed partial class MainWindow
         ChatAutoApproveTrack.Classes.Set("enabled", enabled);
         ChatAutoApproveThumb.Classes.Set("enabled", enabled);
         ChatAutoApproveThumb.HorizontalAlignment = enabled ? HorizontalAlignment.Right : HorizontalAlignment.Left;
-        var unrestricted = _workspace.Preferences.AutoApprovalPolicy == Workspace.ChatAutoApprovalPolicy.AllowAllOrdinary;
+        var legacyRules = chat?.Session.ChatAutoApprove == true && !enabled && chat.AutoApprovalRevocationPending == false;
+        ChatAutoApproveLabel.Text = UiText.Get(legacyRules ? "ChatAutoApproveRulesOnly" : "ChatAutoApprove");
         var status = !writable ? "ChatAutoApproveUnavailable"
             : chat?.AutoApprovalRevocationPending == true ? "ChatAutoApproveSaveFailed"
-            : enabled ? paused ? "ChatAutoApprovePaused" : unrestricted ? "ChatAutoApproveOnAll" : "ChatAutoApproveOn" : "ChatAutoApproveOff";
+            : enabled ? paused ? "ChatAutoApprovePaused" : "ChatAutoApproveOnAll"
+            : legacyRules ? "ChatAutoApproveOn" : "ChatAutoApproveOff";
         LineIcon.Label(ChatAutoApproveButton, UiText.Get(status));
         UpdateCardHeaderDensity();
     }
@@ -38,11 +40,11 @@ public sealed partial class MainWindow
             return;
 
         var expected = chat.Session;
-        var enable = !expected.ChatAutoApprove;
+        var enable = !chat.AutoApprovalRevocationPending && !chat.AutoApproveEnabled;
         var expectedPolicy = _workspace.Preferences;
         if (enable)
         {
-            if (!await ConfirmChatAutoApprovalAsync(chat, expectedPolicy.AutoApprovalPolicy) ||
+            if (!await ConfirmChatAutoApprovalAsync(chat) ||
                 !ReferenceEquals(chat, Chat) || !chat.CanSetAutoApproval ||
                 chat.Session.Id != expected.Id || chat.Session.ChatAutoApproveRevision != expected.ChatAutoApproveRevision ||
                 _workspace.Preferences.AutoApprovalPolicyRevision != expectedPolicy.AutoApprovalPolicyRevision)
@@ -65,11 +67,12 @@ public sealed partial class MainWindow
                 var saved = project.Sessions.FirstOrDefault(session => session.Id == expected.Id);
                 if (saved is null || !saved.IsOpen || saved.ActiveRuntime != chat.Session.ActiveRuntime ||
                     saved.ChatAutoApprove != expected.ChatAutoApprove ||
+                    saved.ChatAutoApproveAllOrdinary != expected.ChatAutoApproveAllOrdinary ||
                     saved.ChatAutoApproveRevision != expected.ChatAutoApproveRevision ||
                     !chat.CanSetAutoApproval)
                     throw ChatOwnershipLost();
                 var sessions = project.Sessions.Select(session => session.Id == expected.Id
-                    ? session with { ChatAutoApprove = enable, ChatAutoApproveRevision = revision } : session).ToArray();
+                    ? session with { ChatAutoApprove = enable, ChatAutoApproveAllOrdinary = enable, ChatAutoApproveRevision = revision } : session).ToArray();
                 return state.Put(project with { Sessions = sessions });
             }, chat.EnsureWritableAsync, _lifetime.Token);
             _workspace = updated with { SelectedProject = _workspace.SelectedProject };
@@ -82,7 +85,7 @@ public sealed partial class MainWindow
         }
     }
 
-    private Task<bool> ConfirmChatAutoApprovalAsync(ProjectChat chat, Workspace.ChatAutoApprovalPolicy policy)
+    private Task<bool> ConfirmChatAutoApprovalAsync(ProjectChat chat)
     {
         var dialog = new DialogView<bool>
         {
@@ -100,9 +103,7 @@ public sealed partial class MainWindow
         };
         identity.Classes.Add("boxed");
         var content = new StackPanel { Spacing = 12, Children = { identity } };
-        content.Children.Add(ApprovalPolicyRow("ChatAutoApproveOrdinary",
-            policy == Workspace.ChatAutoApprovalPolicy.AllowAllOrdinary ? "ChatAutoApproveOrdinaryAllBody" : "ChatAutoApproveOrdinaryBody",
-            IconGeometry.Check));
+        content.Children.Add(ApprovalPolicyRow("ChatAutoApproveOrdinary", "ChatAutoApproveOrdinaryAllBody", IconGeometry.Check));
         content.Children.Add(ApprovalPolicyRow("ChatAutoApproveBoundaries", "ChatAutoApproveBoundariesBody", IconGeometry.ShieldCheck));
         content.Children.Add(ApprovalPolicyRow("ChatAutoApproveScope", "ChatAutoApproveScopeBody", IconGeometry.Chat));
         var cancel = new Button { Content = UiText.Get("CancelAction") };
