@@ -1075,7 +1075,8 @@ public sealed partial class MainWindow
     private void OpenAgentWindow(ProjectChat chat)
     {
         var context = TranscriptContextFor(chat);
-        var window = new AgentGraphWindow(() => GraphNodes(chat), context);
+        var window = new AgentGraphWindow(() => GraphNodes(chat), context, _workspace.Preferences.AgentGraphDetailsWidth);
+        window.DetailsWidthChanged += SaveAgentGraphDetailsWidth;
         window.AddActions += AddGraphActions;
         window.OpenChat += id => RunAsync(async () =>
         {

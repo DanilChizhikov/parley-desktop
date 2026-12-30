@@ -23,7 +23,8 @@ public sealed partial class MainWindow
         }
         if (_graphScreen is null)
         {
-            var screen = new AgentGraphScreen();
+            var screen = new AgentGraphScreen(_workspace.Preferences.AgentGraphDetailsWidth);
+            screen.DetailsWidthChanged += SaveAgentGraphDetailsWidth;
             screen.Closed += ShowWorkspaceScreen;
             screen.OpenWindow += () =>
             {
@@ -54,6 +55,28 @@ public sealed partial class MainWindow
         RenderChat();
     }
 
+    private void SaveAgentGraphDetailsWidth(double width)
+    {
+        if (_closing || width == _workspace.Preferences.AgentGraphDetailsWidth) return;
+        _workspace = _workspace with { Preferences = _workspace.Preferences with { AgentGraphDetailsWidth = width } };
+        _graphScreen?.SetPreferredDetailsWidth(width);
+        _appearanceSave = SaveAgentGraphDetailsWidthAsync(_appearanceSave, width);
+    }
+
+    private async Task SaveAgentGraphDetailsWidthAsync(Task previous, double width)
+    {
+        try
+        {
+            await previous;
+            await _store.UpdateAsync(state => state with { Preferences = state.Preferences with { AgentGraphDetailsWidth = width } }, _lifetime.Token);
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+        catch (Exception)
+        {
+            ShowToast(new Shell.Toast(Shell.ToastLevel.Error, UiText.Get("WorkspaceFailure")));
+        }
+    }
+
     private void ShowWorkspaceScreen()
     {
         LeavePersonalDot();
@@ -72,6 +95,7 @@ public sealed partial class MainWindow
             return;
         }
 
+        graph.SetPreferredDetailsWidth(_workspace.Preferences.AgentGraphDetailsWidth);
         var active = Chat;
         if (active is null)
         {
