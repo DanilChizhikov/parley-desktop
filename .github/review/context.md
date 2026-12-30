@@ -1,18 +1,18 @@
-# Контекст Parley Desktop
+# Parley Desktop context
 
-Parley Desktop — приложение на C#/.NET и Avalonia для работы с агентами в нескольких проектах. Parley Core подключается в том же процессе и выполняет политику разрешений. Desktop отвечает за интерфейс, ввод, платформенные интеграции, установщики и обновления.
+Parley Desktop is a C#/.NET and Avalonia application for working with agents across multiple projects. Parley Core runs in the same process and enforces permission policy. Desktop is responsible for the interface, input, platform integrations, installers and updates.
 
-Границы и требования применяются к изменённой функциональности, а не требуют реализации всего перечисленного в каждом PR:
+The boundaries and requirements apply to the changed functionality; each PR is not expected to implement every item listed here:
 
-- Проверяй работу с UI-потоком Avalonia, отмену операций при закрытии окна и освобождение подписок при переключении проектов.
-- Доступ к файлам, процессам, секретам и хосту проходит через внедряемые абстракции. Секреты хранятся в OS keychain через ISecretStore; конфигурация содержит ссылки, а не значения секретов.
-- Сессии хранятся в `.parley/sessions/<guid>/`: `meta.json` с версией, cwd и capability snapshot, `messages.jsonl` в режиме append-only. История читается инкрементально; прерванная последняя запись не должна уничтожать предыдущие.
-- Lease обеспечивает одного активного писателя. Второй владелец читает историю; явный takeover лишает предыдущего владельца права записи. Взаимный подхват сессий между хостами отложен.
-- Политика разрешений исполняется в Core. Full-auto требует worktree capability. Проверяй, что пути остаются в разрешённом каталоге, включая переходы по ссылкам.
-- Таймауты, heartbeat/stalled, rate limit и кооперативная отмена должны передаваться хосту. Повторы допустимы для идемпотентных чтений и запросов модели, но не для команд и записи файлов.
-- MCP и скиллы объединяются по имени: проектная конфигурация переопределяет глобальную. MCP-процессы запускаются с cwd проекта или worktree.
-- Релизы Desktop включают установщики Windows, macOS и Linux и индексы обновлений на GitHub Releases. Проверяй платформу, архитектуру и канал при выборе пакета.
+- Check access to the Avalonia UI thread, cancellation of operations when a window closes, and disposal of subscriptions when switching projects.
+- File, process, secret and host access is provided through injected abstractions. Secrets are stored in the OS keychain through `ISecretStore`; configuration contains references rather than secret values.
+- Sessions are stored in `.parley/sessions/<guid>/`: `meta.json` contains the version, cwd and capability snapshot, and `messages.jsonl` is append-only. History is read incrementally; an interrupted final record must not destroy earlier records.
+- A lease ensures one active writer. A second owner reads history; an explicit takeover revokes the previous owner's write authority. Resuming sessions across different hosts is deferred.
+- Permission policy is enforced in Core. Full-auto requires worktree capability. Check that paths remain within the permitted directory, including through links.
+- Timeouts, heartbeat/stalled states, rate limits and cooperative cancellation must be reported to the host. Retries are allowed for idempotent reads and model requests, but not for commands or file writes.
+- MCP and skills are merged by name: project configuration overrides global configuration. MCP processes run with the project or worktree as their cwd.
+- Desktop releases include Windows, macOS and Linux installers and update indexes on GitHub Releases. Check the platform, architecture and channel when selecting a package.
 
-Применяй рекомендации для ASP.NET Core, EF Core, SQLite и PostgreSQL только там, где их использование подтверждено кодом и конфигурацией PR.
+Apply ASP.NET Core, EF Core, SQLite and PostgreSQL recommendations only where their use is confirmed by the PR's code and configuration.
 
-Проверяй совместимость публичных контрактов и целевых платформ по фактическим project-файлам, настройкам и вызывающему коду. Не придумывай конкретные версии .NET, схемы данных или гарантии, отсутствующие в предоставленном коде.
+Check compatibility of public contracts and target platforms against the actual project files, configuration and calling code. Do not invent specific .NET versions, data schemas or guarantees that are absent from the supplied code.
