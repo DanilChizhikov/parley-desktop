@@ -95,6 +95,8 @@ public sealed partial class MainWindow
         AutomationProperties.SetName(ProviderPicker, UiText.Get("SelectProvider"));
         AutomationProperties.SetName(ModelPicker, UiText.Get("ChooseModel"));
         ProviderPicker.ItemTemplate = ChatPaneView.ProviderTemplate;
+        ComposerMenu.Bind(ProviderPicker, () => ComposerMenu.Providers(ProviderPicker, () => OpenSettings(SettingsCategory.Providers)));
+        ComposerMenu.Bind(ModePicker, () => ComposerMenu.Modes(ModePicker, ChangeMode));
         ModePicker.ItemTemplate = new FuncDataTemplate<PermissionMode>((mode, _) =>
         {
             var geometry = ChatPaneView.ModeIcon(mode);
