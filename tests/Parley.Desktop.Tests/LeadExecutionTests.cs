@@ -231,7 +231,7 @@ public sealed class LeadExecutionTests
         Assert.AreEqual(TurnStatus.Completed, result.Status);
         Assert.IsNotNull(chat.Session.AppliedMcpRevision);
         chat.SetSelection(profile, PermissionMode.Plan);
-        chat.PersistApprovedMode = mode => { chat.SetSelection(profile, mode); return Task.CompletedTask; };
+        chat.PersistApprovedMode = change => Task.FromResult(change.Apply(chat.Session));
         id = Guid.NewGuid();
         var plan = new ChatSubmission("plan", profile, PermissionMode.Plan) { LeadRequestId = id };
         var execution = chat.ExecuteLeadSupervisorAsync(plan, new LeadPlanCapture(id, [], false), token);

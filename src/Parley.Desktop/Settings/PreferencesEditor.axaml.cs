@@ -11,9 +11,11 @@ namespace Parley.Desktop.Settings;
 internal sealed partial class PreferencesEditor : UserControl
 {
     private static readonly PermissionMode[] DefaultModes = [PermissionMode.Manual, PermissionMode.AcceptEdits, PermissionMode.Plan, PermissionMode.DontAsk];
+    private static readonly ChatAutoApprovalPolicy[] AutoPolicies = [ChatAutoApprovalPolicy.ExistingRules, ChatAutoApprovalPolicy.AllowAllOrdinary];
 
     private DesktopTheme _theme;
     private int _depth;
+    private bool _compactThemes;
 
     internal event Action<WorkspacePreferences, string?>? Saved;
 
@@ -35,11 +37,19 @@ internal sealed partial class PreferencesEditor : UserControl
         LightOption.IsChecked = _theme == DesktopTheme.Light;
         DarkOption.IsChecked = _theme == DesktopTheme.Dark;
         DraculaOption.IsChecked = _theme == DesktopTheme.Dracula;
+        GraphiteOption.IsChecked = _theme == DesktopTheme.Graphite;
+        SunsetOption.IsChecked = _theme == DesktopTheme.Sunset;
+        CherryOption.IsChecked = _theme == DesktopTheme.Cherry;
+        MintOption.IsChecked = _theme == DesktopTheme.Mint;
         AutomationProperties.SetName(SystemOption, SystemLabel.Text);
         ThemeCards.SizeChanged += (_, args) => ArrangeThemes(args.NewSize.Width < 440);
         RegisterThemeOption(LightOption, LightLabel, DesktopTheme.Light);
         RegisterThemeOption(DarkOption, DarkLabel, DesktopTheme.Dark);
         RegisterThemeOption(DraculaOption, DraculaLabel, DesktopTheme.Dracula);
+        RegisterThemeOption(GraphiteOption, GraphiteLabel, DesktopTheme.Graphite);
+        RegisterThemeOption(SunsetOption, SunsetLabel, DesktopTheme.Sunset);
+        RegisterThemeOption(CherryOption, CherryLabel, DesktopTheme.Cherry);
+        RegisterThemeOption(MintOption, MintLabel, DesktopTheme.Mint);
         AutoMergeLabel.Text = UiText.Get("AutoMergePreference");
         AutoMergeHint.Text = UiText.Get("AutoMergePreferenceHint");
         AutomationProperties.SetName(AutoMergeOption, AutoMergeLabel.Text);
@@ -71,8 +81,13 @@ internal sealed partial class PreferencesEditor : UserControl
         DefaultPermissionLabel.Text = permissionLabel;
         AutomationProperties.SetName(DefaultPermissionPicker, permissionLabel);
         DefaultPermissionPicker.ItemsSource = DefaultModes.Select(mode => UiText.Get("Mode" + mode)).ToArray();
-        ProjectOptions.SizeChanged += (_, args) => DefaultPermissionPicker.Width = args.NewSize.Width < 500 ? 130 : 220;
+        ProjectOptions.SizeChanged += (_, args) => DefaultPermissionPicker.Width = AutoApprovalPolicyPicker.Width = args.NewSize.Width < 500 ? 130 : 220;
         DefaultPermissionPicker.SelectedIndex = Math.Max(0, Array.IndexOf(DefaultModes, preferences.DefaultPermission));
+        AutoApprovalPolicyLabel.Text = UiText.Get("ChatAutoApprovalPolicy");
+        AutoApprovalPolicyHint.Text = UiText.Get("ChatAutoApprovalPolicyHint");
+        AutomationProperties.SetName(AutoApprovalPolicyPicker, AutoApprovalPolicyLabel.Text);
+        AutoApprovalPolicyPicker.ItemsSource = AutoPolicies.Select(policy => UiText.Get("ChatAutoApprovalPolicy" + policy)).ToArray();
+        AutoApprovalPolicyPicker.SelectedIndex = Math.Max(0, Array.IndexOf(AutoPolicies, preferences.AutoApprovalPolicy));
         SaveButton.Content = UiText.Get("Save");
         SaveButton.IsVisible = !appearance;
         SaveButton.Click += (_, _) => Save();
@@ -85,6 +100,10 @@ internal sealed partial class PreferencesEditor : UserControl
             LightOption.Click += (_, _) => Save();
             DarkOption.Click += (_, _) => Save();
             DraculaOption.Click += (_, _) => Save();
+            GraphiteOption.Click += (_, _) => Save();
+            SunsetOption.Click += (_, _) => Save();
+            CherryOption.Click += (_, _) => Save();
+            MintOption.Click += (_, _) => Save();
         }
 
         void Save() => Saved?.Invoke(preferences with
@@ -93,6 +112,7 @@ internal sealed partial class PreferencesEditor : UserControl
             ShowReasoning = ShowReasoningOption.IsChecked == true,
             GroupReadAndSearch = GroupReadOption.IsChecked == true,
             DefaultPermission = DefaultModes[Math.Max(0, DefaultPermissionPicker.SelectedIndex)],
+            AutoApprovalPolicy = AutoPolicies[Math.Max(0, AutoApprovalPolicyPicker.SelectedIndex)],
             AutoMerge = AutoMergeOption.IsChecked == true,
             OpenSignInLinks = OpenSignInLinksOption.IsChecked == true,
             MaxDelegationHops = _depth
@@ -109,16 +129,27 @@ internal sealed partial class PreferencesEditor : UserControl
 
     private void ArrangeThemes(bool compact)
     {
+        if (_compactThemes == compact)
+        {
+            return;
+        }
+
+        _compactThemes = compact;
+        var columns = compact ? 2 : 4;
         ThemeCards.ColumnDefinitions[2].Width = compact ? new GridLength(0) : GridLength.Star;
         ThemeCards.ColumnDefinitions[3].Width = compact ? new GridLength(0) : GridLength.Star;
         ThemeCards.ColumnSpacing = compact ? 0 : 10;
-        ThemeCards.RowSpacing = compact ? 10 : 0;
-        SystemOption.Margin = DarkOption.Margin = compact ? new Thickness(0, 0, 5, 0) : default;
-        LightOption.Margin = DraculaOption.Margin = compact ? new Thickness(5, 0, 0, 0) : default;
-        Grid.SetRow(DarkOption, compact ? 1 : 0);
-        Grid.SetRow(DraculaOption, compact ? 1 : 0);
-        Grid.SetColumn(DarkOption, compact ? 0 : 2);
-        Grid.SetColumn(DraculaOption, compact ? 1 : 3);
+        ThemeCards.RowDefinitions = new RowDefinitions(compact ? "Auto,Auto,Auto,Auto" : "Auto,Auto");
+        RadioButton[] options = [SystemOption, LightOption, DarkOption, DraculaOption, GraphiteOption, SunsetOption, CherryOption, MintOption];
+        for (var i = 0; i < options.Length; i++)
+        {
+            var column = i % columns;
+            Grid.SetRow(options[i], i / columns);
+            Grid.SetColumn(options[i], column);
+            options[i].Margin = compact
+                ? column == 0 ? new Thickness(0, 0, 5, 0) : new Thickness(5, 0, 0, 0)
+                : default;
+        }
     }
 
     private void SetDepth(int value)

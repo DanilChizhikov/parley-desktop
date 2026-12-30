@@ -69,7 +69,7 @@ internal sealed partial class CommandPaletteDialog : DialogView<CommandPaletteIt
         OpenButton.IsEnabled = found.Length > 0;
     }
 
-    private static string Category(CommandPaletteItem item) => item.Session is not null ? "Chats" :
+    private static string Category(CommandPaletteItem item) => item.Session is not null || item.DotConversation is not null ? "Chats" :
         item.Project is not null ? "Projects" : "Commands";
 
     private void HandleKey(object? sender, KeyEventArgs args)

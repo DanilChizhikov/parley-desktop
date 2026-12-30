@@ -11,5 +11,6 @@
     <PackageReference Include="MSTest.TestAdapter" Version="3.10.4" />
     <PackageReference Include="MSTest.TestFramework" Version="3.10.4" />
     <ProjectReference Include="../../src/Parley.Desktop/Parley.Desktop.csproj" />
+    <ProjectReference Include="../Parley.Desktop.McpPanelRegression/Parley.Desktop.McpPanelRegression.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 </Project>

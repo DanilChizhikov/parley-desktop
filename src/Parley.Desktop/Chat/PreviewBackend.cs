@@ -276,7 +276,8 @@ internal sealed class PreviewBackend(BackendKind kind) : IAgentBackend
             PreviewScenario.EnterPlan => new ToolCall("preview-enter-plan", "EnterPlanMode", """{"reason":"Compare the options before making UI changes."}"""),
             _ => new ToolCall("preview-plan", "ExitPlanMode", """{"plan":"## Review the workspace\n\n1. Read the README.\n2. Inspect the project files.\n3. Share a summary."}""") { IsPlanReview = true },
         };
-        await sink.PublishAsync(new ToolStarted(call), token);
+        var started = scenario == PreviewScenario.Plan ? call with { ArgumentsJson = "{}" } : call;
+        await sink.PublishAsync(new ToolStarted(started), token);
         var decision = await sink.RequestApprovalAsync(call, token);
         var outcome = decision.Allowed ? "The request was approved." : "The request was declined.";
         await sink.PublishAsync(new ToolCompleted(call.Id, outcome, false), token);

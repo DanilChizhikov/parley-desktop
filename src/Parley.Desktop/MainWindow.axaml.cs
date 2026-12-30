@@ -51,7 +51,7 @@ public sealed partial class MainWindow : Window
     private readonly WorktreeMerge _merge;
     private InstalledUpdates? _updates;
     private readonly string? _previewDirectory;
-    private WorkspaceState _workspace = new();
+    private volatile WorkspaceState _workspace = new();
     private ChatTranscript? _shownTranscript;
     private ProjectChat? _shownChat;
     private string? _shownProject;
@@ -88,8 +88,10 @@ public sealed partial class MainWindow : Window
     {
         InitializeComponent();
         _previewDirectory = preview ? directory : null;
-        _updates = preview ? null : InstalledUpdates.Create();
-        _store = new WorkspaceStore(directory, _locks);
+        var testProfile = WorkspacePaths.TestProfile;
+        _updates = preview || testProfile is not null ? null : InstalledUpdates.Create();
+        Action? profileGuard = preview || testProfile is null ? null : testProfile.RequireSame;
+        _store = new WorkspaceStore(directory, _locks, profileGuard);
         var handler = new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false };
         _http = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
         var processes = _processes;
@@ -97,11 +99,14 @@ public sealed partial class MainWindow : Window
         var git = _worktrees.Commands;
         _merge = new WorktreeMerge(git, _worktrees, _locks);
         ISecretStore secrets = preview ? new PreviewSecretStore() : OsSecretStore.Create(processes);
+        if (!preview && testProfile is not null)
+            secrets = new ProfileSecretStore(secrets, testProfile.CredentialPrefix, profileGuard);
         _secrets = secrets;
+        _personalDot = CreatePersonalDot(directory, preview, profileGuard);
         _backend = new BackendFactory(processes, _http, secrets, preview);
         _settings = new BackendSettings(secrets);
         var home = _previewDirectory ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        var global = Path.Combine(home, ".parley");
+        var global = preview ? Path.Combine(home, ".parley") : testProfile?.GlobalDirectory ?? Path.Combine(home, ".parley");
         var transports = new McpTransportFactory(processes, _http);
         _configurations = new ProjectConfigurations(global, secrets, transports);
         Localize();
@@ -133,6 +138,7 @@ public sealed partial class MainWindow : Window
         BindChatDetails();
         DelegationBarButton.Click += (_, _) => ShowDetails(ChatDetailsSection.Agents);
         BindShell();
+        BindPersonalDot();
         BindSplit();
         FilePane.FileSaved += () => RefreshWorktreeChanges(Chat, invalidate: true);
         BindPreview();
@@ -201,7 +207,12 @@ public sealed partial class MainWindow : Window
         AutomationProperties.SetName(PromptInput, UiText.Get("Prompt"));
     }
 
-    private void OnOpened(object? sender, EventArgs args) => RunAsync(LoadAsync);
+    private void OnOpened(object? sender, EventArgs args)
+    {
+        if (_previewDirectory is null)
+            _personalDot.Start();
+        RunAsync(LoadAsync);
+    }
 
     private async Task LoadAsync()
     {
@@ -236,7 +247,8 @@ public sealed partial class MainWindow : Window
         }
 
         _workspace = await _store.ReadAsync(_lifetime.Token);
-        _updates = InstalledUpdates.Create(_workspace.Preferences.UpdateChannel);
+        if (WorkspacePaths.TestProfile is null)
+            _updates = InstalledUpdates.Create(_workspace.Preferences.UpdateChannel);
         ApplyWorkspaceTheme(_workspace.Preferences.Theme);
         RestoreSelectedChat();
         if (_workspace.Preferences.DownloadUpdatesAutomatically)
@@ -566,6 +578,24 @@ public sealed partial class MainWindow : Window
             ConfigureLaunch(chat, root);
             chat.RunDelegations = RunDelegationsAsync;
             chat.ReadAllowRules = () => _workspace.Find(root)?.AllowRules ?? [];
+            chat.ReadAutoApprovalPolicy = () =>
+            {
+                var preferences = _workspace.Preferences;
+                return (preferences.AutoApprovalPolicy, preferences.AutoApprovalPolicyRevision);
+            };
+            chat.VerifyAutoApproval = (expected, policy, admit, cancellation) => _store.AuthorizeApprovalAsync(state =>
+            {
+                var project = state.Find(root);
+                var actual = project?.Sessions.FirstOrDefault(session => session.Id == expected.Id);
+                if (project is null || actual is not { IsOpen: true } ||
+                    actual.ActiveRuntime != expected.ActiveRuntime || actual.Profile != expected.Profile ||
+                    actual.Mode != expected.Mode)
+                    return false;
+                var durableOptIn = actual.ChatAutoApprove && actual.ChatAutoApproveRevision == expected.ChatAutoApproveRevision &&
+                    policy is { } chosen && state.Preferences.AutoApprovalPolicy == chosen.Policy &&
+                    state.Preferences.AutoApprovalPolicyRevision == chosen.Revision;
+                return admit(project.AllowRules, durableOptIn);
+            }, chat.EnsureWritableAsync, cancellation);
             chat.ReadMaxDelegationHops = () => Math.Clamp(_workspace.Preferences.MaxDelegationHops, 1, 12);
             return chat;
         }
@@ -705,6 +735,11 @@ public sealed partial class MainWindow : Window
         {
             return;
         }
+        if (_personalDotMode && !SettingsView.IsVisible)
+        {
+            HandlePersonalDotShortcut(args, primary);
+            return;
+        }
         if (args.Key == Key.Enter && args.KeyModifiers == primary && WorkspaceView.IsVisible &&
             ActiveChatPane.InteractionCard.IsVisible && ActiveChatPane.Interaction.Children.FirstOrDefault() is QuestionCard question)
         {
@@ -804,6 +839,9 @@ public sealed partial class MainWindow : Window
         index.AddCommand("AddProject");
         index.AddCommand("Preferences", mod + ",");
         index.AddCommand("AgentGraph");
+        index.AddCommand("DotPersonalDot");
+        if (!projectsOnly)
+            index.AddDotConversations(_personalDot.Conversations);
         index.AddCommand("ChatHistory");
         if (canCreate)
         {
@@ -842,6 +880,9 @@ public sealed partial class MainWindow : Window
                 case "AgentGraph":
                     ShowAgentGraph();
                     break;
+                case "DotPersonalDot":
+                    ShowPersonalDot();
+                    break;
                 case "Preferences":
                     OpenSettings(SettingsCategory.Appearance);
                     break;
@@ -852,6 +893,12 @@ public sealed partial class MainWindow : Window
             return;
         }
 
+        if (choice.DotConversation is { } dotConversation)
+        {
+            ShowPersonalDot();
+            _personalDot.Select(dotConversation);
+            return;
+        }
         if (choice.Project is not { } root)
         {
             await NewSessionAsync();
@@ -1009,6 +1056,12 @@ public sealed partial class MainWindow : Window
         var chat = Chat;
         if (chat is null || chat.IsDraft)
         {
+            if (chat?.AutoApprovalRevocationPending == true)
+            {
+                WorkspaceError.Text = UiText.Get("ChatAutoApproveSaveFailed");
+                WorkspaceError.IsVisible = true;
+                return;
+            }
             var pending = chat?.Session;
             chat = await OpenDraftCoreAsync(project, (profile, mode, draft), (pending?.RolePreset, null, pending));
         }
@@ -1734,6 +1787,7 @@ public sealed partial class MainWindow : Window
             }
             await SaveDraftsAsync();
             _lifetime.Cancel();
+            await _personalDot.DisposeAsync();
             await _updateCheck;
             await FinishLeadRunsAsync();
             var disposals = _chats.Values.ToArray().Select(chat => chat.DisposeAsync().AsTask());
@@ -1752,6 +1806,7 @@ public sealed partial class MainWindow : Window
         finally
         {
             _lifetime.Cancel();
+            await _personalDot.DisposeAsync();
             FilePane.Dispose();
             _http.Dispose();
             _lifetime.Dispose();

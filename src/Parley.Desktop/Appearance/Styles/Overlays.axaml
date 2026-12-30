@@ -114,6 +114,7 @@
   </Style>
   <Style Selector="Border.dialog-icon">
     <Setter Property="Background" Value="{DynamicResource ParleyHoverBrush}" />
+    <Setter Property="CornerRadius" Value="{StaticResource ParleyRadius}" />
   </Style>
   <Style Selector="Border.dialog-icon.danger">
     <Setter Property="Background" Value="{DynamicResource ParleyDangerTintBrush}" />

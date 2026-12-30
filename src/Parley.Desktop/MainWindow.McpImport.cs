@@ -28,6 +28,7 @@ public sealed partial class MainWindow
             var importer = new McpImporter(target, _secrets);
             await importer.SaveAsync(request.Snapshot, request.Servers, token);
             saved = true;
+            InvalidateMcpLibrary();
             var names = request.Servers.Select(server => server.Name).ToArray();
             var scope = request.Project ? root : null;
             _workspace = await _store.UpdateAsync(state => DisableImportedServers(state, scope, names), token);
