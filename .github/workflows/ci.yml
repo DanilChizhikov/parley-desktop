@@ -31,7 +31,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: desktop-test-sequence
-          path: TestResults/**/*_Sequence.xml
+          path: TestResults/**/Sequence_*.xml
           if-no-files-found: ignore
           retention-days: 7
 
