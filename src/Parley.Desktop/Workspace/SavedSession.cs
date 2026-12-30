@@ -10,6 +10,7 @@ internal sealed record SavedSession(Guid Id, BackendProfile Profile, DateTimeOff
     public AutoMergeMode AutoMerge { get; init; }
     public bool ChatAutoApprove { get; init; }
     public bool? ChatAutoApproveAllOrdinary { get; init; }
+    public bool ChatAutoApproveMcp { get; init; }
     public Guid ChatAutoApproveRevision { get; init; }
     public string? Title { get; init; }
     public string? Draft { get; init; }
@@ -42,19 +43,23 @@ internal sealed record SavedSession(Guid Id, BackendProfile Profile, DateTimeOff
 
     internal Guid ActiveRuntime => RuntimeId ?? Id;
 
-    // A missing scope is a legacy opt-in. It was only broad if the user
-    // explicitly enabled the former workspace-wide policy.
-    internal bool HasBroadAutoApproval(ChatAutoApprovalPolicy? legacyPolicy) =>
-        ChatAutoApprove && (ChatAutoApproveAllOrdinary ?? (legacyPolicy == ChatAutoApprovalPolicy.AllowAllOrdinary));
+    // The current consent covers standard provider invocations and attached
+    // MCP tools. Older saved consent cannot authorize that expanded scope.
+    internal bool HasCurrentAutoApprovalConsent =>
+        ChatAutoApprove && ChatAutoApproveAllOrdinary == true && ChatAutoApproveMcp;
 
-    internal bool HasCurrentBroadAutoApproval(SavedSession expected, WorkspacePreferences preferences,
-        (ChatAutoApprovalPolicy Policy, Guid Revision)? legacyPolicy) =>
-        HasBroadAutoApproval(preferences.AutoApprovalPolicy) &&
-        ChatAutoApproveRevision == expected.ChatAutoApproveRevision &&
-        ChatAutoApproveAllOrdinary == expected.ChatAutoApproveAllOrdinary &&
-        (ChatAutoApproveAllOrdinary == true ||
-         legacyPolicy is { } chosen && preferences.AutoApprovalPolicy == chosen.Policy &&
-         preferences.AutoApprovalPolicyRevision == chosen.Revision);
+    internal bool NeedsAutoApprovalConsentUpdate => ChatAutoApprove && !HasCurrentAutoApprovalConsent;
+
+    internal bool HasCurrentBroadAutoApproval(SavedSession expected) =>
+        HasCurrentAutoApprovalConsent && expected.HasCurrentAutoApprovalConsent &&
+        ChatAutoApproveRevision == expected.ChatAutoApproveRevision;
+
+    internal bool HasCurrentMcpApprovalScope(SavedSession expected) =>
+        HasCurrentAutoApprovalConsent && expected.HasCurrentAutoApprovalConsent &&
+        AppliedMcpRevision is not null && AppliedMcpRevision == expected.AppliedMcpRevision &&
+        AppliedDisabledServers.SequenceEqual(expected.AppliedDisabledServers, StringComparer.Ordinal) &&
+        Options.DisabledServers.SequenceEqual(expected.Options.DisabledServers, StringComparer.Ordinal) &&
+        Options.DisabledServers.SequenceEqual(AppliedDisabledServers, StringComparer.Ordinal);
 
     internal static string TitleFromPrompt(string prompt)
     {

@@ -16,20 +16,18 @@ public sealed partial class MainWindow
     {
         var enabled = chat?.AutoApproveEnabled == true;
         var writable = chat?.CanSetAutoApproval == true;
-        var mode = chat?.IsRunning == true ? chat.Session.Mode : ComposerMode;
-        var paused = mode is not (PermissionMode.Manual or PermissionMode.AcceptEdits) || chat?.AutoApprovalExecutionPaused == true;
         ChatAutoApproveButton.IsVisible = chat is not null;
         ChatAutoApproveButton.IsEnabled = writable && !_busyVisible;
         ChatAutoApproveButton.Classes.Set("enabled", enabled);
         ChatAutoApproveTrack.Classes.Set("enabled", enabled);
         ChatAutoApproveThumb.Classes.Set("enabled", enabled);
         ChatAutoApproveThumb.HorizontalAlignment = enabled ? HorizontalAlignment.Right : HorizontalAlignment.Left;
-        var legacyRules = chat?.Session.ChatAutoApprove == true && !enabled && chat.AutoApprovalRevocationPending == false;
-        ChatAutoApproveLabel.Text = UiText.Get(legacyRules ? "ChatAutoApproveRulesOnly" : "ChatAutoApprove");
+        var needsUpdate = chat?.Session.NeedsAutoApprovalConsentUpdate == true;
+        ChatAutoApproveLabel.Text = UiText.Get(needsUpdate ? "ChatAutoApproveUpdateConsent" : "ChatAutoApprove");
         var status = !writable ? "ChatAutoApproveUnavailable"
             : chat?.AutoApprovalRevocationPending == true ? "ChatAutoApproveSaveFailed"
-            : enabled ? paused ? "ChatAutoApprovePaused" : "ChatAutoApproveOnAll"
-            : legacyRules ? "ChatAutoApproveOn" : "ChatAutoApproveOff";
+            : enabled ? "ChatAutoApproveOnAll"
+            : needsUpdate ? "ChatAutoApproveConsentNeeded" : "ChatAutoApproveOff";
         LineIcon.Label(ChatAutoApproveButton, UiText.Get(status));
         UpdateCardHeaderDensity();
     }
@@ -41,16 +39,14 @@ public sealed partial class MainWindow
 
         var expected = chat.Session;
         var enable = !chat.AutoApprovalRevocationPending && !chat.AutoApproveEnabled;
-        var expectedPolicy = _workspace.Preferences;
         if (enable)
         {
-            if (!await ConfirmChatAutoApprovalAsync(chat) ||
+            if (!await ConfirmChatAutoApprovalAsync(chat, expected.NeedsAutoApprovalConsentUpdate) ||
                 !ReferenceEquals(chat, Chat) || !chat.CanSetAutoApproval ||
-                chat.Session.Id != expected.Id || chat.Session.ChatAutoApproveRevision != expected.ChatAutoApproveRevision ||
-                _workspace.Preferences.AutoApprovalPolicyRevision != expectedPolicy.AutoApprovalPolicyRevision)
+                chat.Session.Id != expected.Id || chat.Session.ChatAutoApproveRevision != expected.ChatAutoApproveRevision)
                 return;
         }
-        else
+        if (!enable)
         {
             // Revoke in this process before yielding to workspace storage.
             chat.SuspendAutoApproval();
@@ -61,18 +57,17 @@ public sealed partial class MainWindow
         {
             var updated = await _store.UpdateCheckedAsync(state =>
             {
-                if (enable && state.Preferences.AutoApprovalPolicyRevision != expectedPolicy.AutoApprovalPolicyRevision)
-                    throw ChatOwnershipLost();
                 var project = state.Find(chat.Root) ?? throw ChatOwnershipLost();
                 var saved = project.Sessions.FirstOrDefault(session => session.Id == expected.Id);
                 if (saved is null || !saved.IsOpen || saved.ActiveRuntime != chat.Session.ActiveRuntime ||
                     saved.ChatAutoApprove != expected.ChatAutoApprove ||
                     saved.ChatAutoApproveAllOrdinary != expected.ChatAutoApproveAllOrdinary ||
+                    saved.ChatAutoApproveMcp != expected.ChatAutoApproveMcp ||
                     saved.ChatAutoApproveRevision != expected.ChatAutoApproveRevision ||
                     !chat.CanSetAutoApproval)
                     throw ChatOwnershipLost();
                 var sessions = project.Sessions.Select(session => session.Id == expected.Id
-                    ? session with { ChatAutoApprove = enable, ChatAutoApproveAllOrdinary = enable, ChatAutoApproveRevision = revision } : session).ToArray();
+                    ? session with { ChatAutoApprove = enable, ChatAutoApproveAllOrdinary = enable, ChatAutoApproveMcp = enable, ChatAutoApproveRevision = revision } : session).ToArray();
                 return state.Put(project with { Sessions = sessions });
             }, chat.EnsureWritableAsync, _lifetime.Token);
             _workspace = updated with { SelectedProject = _workspace.SelectedProject };
@@ -85,11 +80,11 @@ public sealed partial class MainWindow
         }
     }
 
-    private Task<bool> ConfirmChatAutoApprovalAsync(ProjectChat chat)
+    private Task<bool> ConfirmChatAutoApprovalAsync(ProjectChat chat, bool updating)
     {
         var dialog = new DialogView<bool>
         {
-            Title = UiText.Get("ChatAutoApproveTitle"),
+            Title = UiText.Get(updating ? "ChatAutoApproveUpdateTitle" : "ChatAutoApproveTitle"),
             MaxWidth = 460
         };
         var title = Typography.Text(chat.Session.Title ?? UiText.Get("NewChat"), "label");

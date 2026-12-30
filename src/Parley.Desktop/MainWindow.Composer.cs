@@ -395,7 +395,7 @@ public sealed partial class MainWindow
             Mode = draft.Mode, Draft = draft.Prompt, Options = options,
             PendingAutoSkills = pending?.PendingAutoSkills ?? AutoSkillQueue.FromOptions(options),
             PendingContext = pending?.PendingContext,
-            ChatAutoApprove = pending?.ChatAutoApprove == true, ChatAutoApproveAllOrdinary = pending?.ChatAutoApproveAllOrdinary,
+            ChatAutoApprove = pending?.ChatAutoApprove == true, ChatAutoApproveAllOrdinary = pending?.ChatAutoApproveAllOrdinary, ChatAutoApproveMcp = pending?.ChatAutoApproveMcp == true,
             ChatAutoApproveRevision = pending?.ChatAutoApproveRevision ?? Guid.Empty,
             Title = role is null ? null : RoleLabel(role), Role = role?.Name, RolePreset = role
         };
@@ -409,7 +409,7 @@ public sealed partial class MainWindow
                 var current = state.Find(project.Root) ?? throw ChatOwnershipLost();
                 if (pending is not null && !current.Sessions.Any(item => item.Id == pending.Id &&
                     item.DraftWorktree == pending.DraftWorktree && item.IsOpen &&
-                    item.ChatAutoApprove == pending.ChatAutoApprove && item.ChatAutoApproveAllOrdinary == pending.ChatAutoApproveAllOrdinary &&
+                    item.ChatAutoApprove == pending.ChatAutoApprove && item.ChatAutoApproveAllOrdinary == pending.ChatAutoApproveAllOrdinary && item.ChatAutoApproveMcp == pending.ChatAutoApproveMcp &&
                     item.ChatAutoApproveRevision == pending.ChatAutoApproveRevision))
                 {
                     throw ChatOwnershipLost();
@@ -477,7 +477,7 @@ public sealed partial class MainWindow
                 {
                     Draft = session.Draft, Title = session.Title, NextMode = session.NextMode, NextProfile = session.NextProfile, SelectionRevision = session.SelectionRevision,
                     Options = session.Options, AutoMerge = session.AutoMerge, IsOpen = session.IsOpen,
-                    ChatAutoApprove = session.ChatAutoApprove, ChatAutoApproveAllOrdinary = session.ChatAutoApproveAllOrdinary,
+                    ChatAutoApprove = session.ChatAutoApprove, ChatAutoApproveAllOrdinary = session.ChatAutoApproveAllOrdinary, ChatAutoApproveMcp = session.ChatAutoApproveMcp,
                     ChatAutoApproveRevision = session.ChatAutoApproveRevision,
                     PendingAutoSkills = session.PendingAutoSkills ?? saved.PendingAutoSkills
                 }
