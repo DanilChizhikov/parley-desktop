@@ -2,7 +2,6 @@ using Parley.Desktop.Appearance;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
-using Avalonia.Styling;
 using AvaloniaEdit;
 using AvaloniaEdit.TextMate;
 using Parley.Desktop.Properties;
@@ -31,7 +30,6 @@ internal sealed class ChatCodeEditor : Border
             FontSize = 12, FontFamily = Typography.Mono, Height = Math.Clamp(lines * 17 + 5, 25, 295)
         };
         _editor.Options.EnableHyperlinks = false;
-        // Without this the editor scrolls the last line up to the top, leaving an empty block below the code.
         _editor.Options.AllowScrollBelowDocument = false;
         _editor[!TextEditor.ForegroundProperty] = new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("ParleyTextBrush");
         Avalonia.Automation.AutomationProperties.SetName(_editor, UiText.Get("CodeBlock") + " · " + language);
@@ -79,7 +77,7 @@ internal sealed class ChatCodeEditor : Border
             return;
         }
 
-        var grammar = ActualThemeVariant == DesktopThemes.Dracula ? Dracula : ActualThemeVariant == ThemeVariant.Dark ? Dark : Light;
+        var grammar = ActualThemeVariant == DesktopThemes.Dracula ? Dracula : DesktopThemes.IsDark(ActualThemeVariant) ? Dark : Light;
         _highlighting = _editor.InstallTextMate(grammar);
         _highlighting.SetGrammar(_scope);
     }
