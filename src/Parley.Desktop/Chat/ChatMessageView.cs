@@ -22,6 +22,7 @@ internal sealed class ChatMessageView : Border
         _block = (ITranscriptBlock)block;
         _content = block;
         Classes.Set("chat-reasoning", line.Label == "SpeakerThinking");
+        IsVisible = !line.PanelOnly;
         Child = block;
     }
 
@@ -47,7 +48,7 @@ internal sealed class ChatMessageView : Border
         for (var index = start; index < rows.Count;)
         {
             var row = (ChatMessageView)rows[index];
-            row.IsVisible = true;
+            row.IsVisible = !lines[index].PanelOnly;
             if (!view.Enabled || !Presentation.TranscriptGrouping.CanGroup(lines[index]))
             {
                 row.ShowSingle();

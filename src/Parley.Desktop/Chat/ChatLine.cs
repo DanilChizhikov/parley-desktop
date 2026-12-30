@@ -10,6 +10,7 @@ internal sealed class ChatLine(string label)
     internal StringBuilder Content { get; } = new();
     internal string? Heading { get; set; }
     internal Guid TurnId { get; init; }
+    internal bool PanelOnly { get; set; }
     internal bool Failed { get; set; }
     internal ApprovalOutcome? Decision { get; set; }
     internal IReadOnlyList<AttachmentPreview> Attachments { get; set; } = [];

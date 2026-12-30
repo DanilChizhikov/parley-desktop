@@ -62,6 +62,8 @@
   <data name="TurnFailed" xml:space="preserve"><value>The turn could not finish.</value></data>
   <data name="TurnErrorCode" xml:space="preserve"><value>The turn could not finish ({0}).</value></data>
   <data name="ReviewPlan" xml:space="preserve"><value>Plan ready for review</value></data>
+  <data name="CopyPlan" xml:space="preserve"><value>Copy plan</value></data>
+  <data name="PlanCopied" xml:space="preserve"><value>Plan copied</value></data>
   <data name="ApproveTool" xml:space="preserve"><value>Allow {0}?</value></data>
   <data name="AnswerRequired" xml:space="preserve"><value>Answer each question before sending.</value></data>
   <data name="AnswerPrompt" xml:space="preserve"><value>Choose or enter an answer</value></data>

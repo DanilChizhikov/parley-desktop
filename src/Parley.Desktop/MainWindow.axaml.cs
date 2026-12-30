@@ -1392,6 +1392,7 @@ public sealed partial class MainWindow : Window
             EmptyChatActions.IsVisible = chat is null && !IsOpeningChat;
             RenderSessionTabs(project);
             UpdateScreenChrome();
+            PresentPlanReview(chat);
             UpdateDetailsVisibility();
             UpdateSplitLayout();
             RenderStatusBar(project, chat);
@@ -1504,6 +1505,14 @@ public sealed partial class MainWindow : Window
         var cardHost = pane.InteractionCard;
         cardHost.Classes.Set("error", false);
         cardHost.Classes.Set("question", chat.Approval is not null && interaction.Children.FirstOrDefault() is QuestionCard);
+        if (chat.Approval is { Call.IsPlanReview: true })
+        {
+            interaction.Children.Clear();
+            pane.ShownApproval = null;
+            cardHost.IsVisible = false;
+            return;
+        }
+
         if (chat.Approval is { } approval)
         {
             if (ReferenceEquals(pane, ActiveChatPane))

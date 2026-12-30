@@ -6,6 +6,15 @@
         xmlns:shell="using:Parley.Desktop.Shell"
         x:Class="Parley.Desktop.MainWindow"
         Width="1240" Height="800" MinWidth="760" MinHeight="520">
+  <Window.Styles>
+    <Style Selector="Grid.plan-overlay">
+      <Setter Property="Background" Value="{DynamicResource ParleySidebarBrush}" />
+    </Style>
+    <Style Selector="StackPanel#PlanActions Button">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+    </Style>
+  </Window.Styles>
   <Panel>
   <Grid x:Name="ShellGrid" RowDefinitions="38,*,26" ColumnDefinitions="44,Auto,*" Background="{DynamicResource ParleyFrameBrush}"
         IsEnabled="{Binding !#Dialogs.IsVisible}">
@@ -153,7 +162,11 @@
           <ui:LineIcon Data="{x:Static ui:IconGeometry.History}" />
         </Button>
         <Button x:Name="ChatDetailsButton" Classes="quiet icon subtle">
-          <ui:LineIcon Data="{x:Static ui:IconGeometry.PanelRight}" />
+          <Grid>
+            <ui:LineIcon Data="{x:Static ui:IconGeometry.PanelRight}" />
+            <Border x:Name="PlanIndicator" Background="{DynamicResource ParleyPlanBrush}" Width="7" Height="7" CornerRadius="4"
+                    IsVisible="False" HorizontalAlignment="Right" VerticalAlignment="Top" />
+          </Grid>
         </Button>
       </StackPanel>
       <shell:CaptionButtons Grid.Column="3" x:Name="WindowCaptionButtons" IsVisible="False" />
@@ -298,7 +311,7 @@
       <Grid Grid.Column="2" x:Name="SidePanel" RowDefinitions="38,*" Margin="0,0,6,6" IsVisible="False">
         <shell:SidePanelTabStrip x:Name="DetailsTabs" Margin="2,2,0,6" />
         <Border Grid.Row="1" Classes="pane-card">
-          <Grid RowDefinitions="40,*">
+          <Grid RowDefinitions="40,*,Auto">
             <Border BorderBrush="{DynamicResource ParleyBorderBrush}" BorderThickness="0,0,0,1">
               <Grid ColumnDefinitions="*,Auto,Auto" Margin="12,0,6,0">
                 <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
@@ -317,6 +330,7 @@
                 <StackPanel x:Name="ChatDetailsContent" Spacing="8" Margin="12,10,12,14" />
               </ScrollViewer>
             </Grid>
+            <StackPanel Grid.Row="2" x:Name="PlanActions" Margin="10,6,10,10" IsVisible="False" />
           </Grid>
         </Border>
       </Grid>

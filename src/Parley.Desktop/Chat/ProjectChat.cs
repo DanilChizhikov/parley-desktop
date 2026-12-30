@@ -1064,8 +1064,6 @@ internal sealed partial class ProjectChat : IAsyncDisposable
         if (status == TurnStatus.Completed && _approvedMode is { } selected && !_disposing && CanSend)
         {
             _approvedMode = null;
-            // Native Claude changes are confirmed by PermissionModeApplied, not by turn completion.
-            // Codex and the verified Claude restart select the next turn's mode after plan completion.
             if (!selected.IsPlanReview || _review.Next(Session.Profile.Kind, Session.Mode) is { } followUp && followUp.Mode == selected.Mode)
                 await CommitApprovedModeAsync(selected);
         }
@@ -1319,9 +1317,6 @@ internal sealed partial class ProjectChat : IAsyncDisposable
             !optedIn && (expected.Mode == PermissionMode.Plan || (ReadAllowRules?.Invoke().Count ?? 0) == 0))
             return false;
 
-        // Capture the opt-in at admission; a later enable never converts an
-        // already pending request. The existing rule path remains separate but
-        // also reads the exact durable rules, not a stale workspace cache.
         bool RuntimeCurrent()
         {
             var current = Session;
@@ -1352,8 +1347,6 @@ internal sealed partial class ProjectChat : IAsyncDisposable
                 }
             }
 
-            // A project-scoped rule was already explicitly authorized by the
-            // user and does not depend on the new per-chat switch.
             var allowed = expected.Mode != PermissionMode.Plan && ToolAllowRuleMatcher.Matches(rules, (call.Name, call.ArgumentsJson), WorkingDirectory);
             token.ThrowIfCancellationRequested();
             return allowed;
@@ -1361,10 +1354,6 @@ internal sealed partial class ProjectChat : IAsyncDisposable
 
         try
         {
-            // Begin on the UI dispatcher, before acquiring the workspace lock.
-            // The durable callback runs synchronously on that dispatcher, so
-            // neither a UI dispatch nor a second store operation is awaited
-            // while the final authorization is being admitted.
             return await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
                 RuntimeCurrent() ? verify(expected, Admit, token) : Task.FromResult(false));
         }
@@ -1386,8 +1375,6 @@ internal sealed partial class ProjectChat : IAsyncDisposable
             active.Key.Disabled.Servers != string.Join('\u001f', current.AppliedDisabledServers))
             return false;
 
-        // An alias or provider-supplied effect is not authority. Membership
-        // must be in this chat's activated hub and the governed registry.
         return hub.ValidateArguments(call) &&
             hub.Tools.Any(tool => tool.Name == call.Name && tool.Effect == ToolEffect.Opaque && !tool.RequiresUnityGrant) &&
             active.Policy.Registry.Tools.Any(tool => tool.Name == call.Name && tool.Effect == ToolEffect.Opaque && !tool.RequiresUnityGrant);
@@ -1681,6 +1668,7 @@ internal sealed partial class ProjectChat : IAsyncDisposable
                     Transcript.BeginPending(started.TurnId, _displayPrompt, _displayAttachments);
                 }
 
+                Transcript.HoldPlanResponse = Session.Profile.Kind == BackendKind.OpenAi && Session.Mode == PermissionMode.Plan;
                 _displayAttachments = [];
             }
 
@@ -1741,8 +1729,6 @@ internal sealed partial class ProjectChat : IAsyncDisposable
         }
         catch
         {
-            // The provider has already accepted the mode; keep the live selection truthful
-            // even if saving it fails, without replacing a newer user choice.
             if (change.Applied && IsWritable && change.MatchesSelection(Session))
             {
                 Session = Session with { NextMode = change.Mode, SelectionRevision = change.SelectionRevision };
