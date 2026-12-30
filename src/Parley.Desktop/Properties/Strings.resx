@@ -212,6 +212,10 @@
   <data name="ThemeLight" xml:space="preserve"><value>Light</value></data>
   <data name="ThemeDark" xml:space="preserve"><value>Dark</value></data>
   <data name="ThemeDracula" xml:space="preserve"><value>Dracula</value></data>
+  <data name="ThemeGraphite" xml:space="preserve"><value>Graphite</value></data>
+  <data name="ThemeSunset" xml:space="preserve"><value>Sunset</value></data>
+  <data name="ThemeCherry" xml:space="preserve"><value>Cherry</value></data>
+  <data name="ThemeMint" xml:space="preserve"><value>Mint</value></data>
   <data name="Worktree" xml:space="preserve"><value>Worktree</value></data>
   <data name="WorktreeSource" xml:space="preserve"><value>New worktree from {0}</value></data>
   <data name="WorktreeHint" xml:space="preserve"><value>Create a Git worktree when you send the first message.</value></data>

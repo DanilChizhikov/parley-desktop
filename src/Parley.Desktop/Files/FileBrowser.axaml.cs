@@ -6,7 +6,6 @@ using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
-using Avalonia.Styling;
 using Avalonia.Threading;
 using AvaloniaEdit;
 using AvaloniaEdit.TextMate;
@@ -684,7 +683,7 @@ public sealed partial class FileBrowser : UserControl, IDisposable
         }
 
         var theme = ActualThemeVariant == DesktopThemes.Dracula ? ThemeName.Dracula
-            : ActualThemeVariant == ThemeVariant.Dark ? ThemeName.DarkPlus : ThemeName.LightPlus;
+            : DesktopThemes.IsDark(ActualThemeVariant) ? ThemeName.DarkPlus : ThemeName.LightPlus;
         _languages ??= new RegistryOptions(theme);
         var extension = Path.GetExtension(name).ToLowerInvariant();
         var language = _languages.GetLanguageByExtension(extension);
