@@ -54,7 +54,7 @@
   <Style Selector="Border.status-dot.done">
     <Setter Property="Background" Value="{DynamicResource ParleyDoneBrush}" />
   </Style>
-  <Style Selector="Border.status-dot.working, Border.working">
+  <Style Selector="Border.status-dot.working, Border.working:not(.dialog-icon)">
     <Setter Property="Background" Value="{DynamicResource ParleyWorkingBrush}" />
   </Style>
   <Style Selector="Border.session-limit-fill">
@@ -317,6 +317,10 @@
     <Setter Property="Foreground" Value="{DynamicResource ParleyWorkingTextBrush}" />
     <Setter Property="Background" Value="{DynamicResource ParleyWorkingTintBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource ParleyWorkingBrush}" />
+  </Style>
+  <Style Selector="Button.auto-approval.enabled ui|LineIcon">
+    <Setter Property="Foreground" Value="{DynamicResource ParleyWorkingTextBrush}" />
+    <Setter Property="Opacity" Value="1" />
   </Style>
   <Style Selector="Border.approval-track">
     <Setter Property="Background" Value="{DynamicResource ParleyLine2Brush}" />
