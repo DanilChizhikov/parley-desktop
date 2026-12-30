@@ -8,6 +8,7 @@ internal sealed record WorkspacePreferences
     public bool ShowReasoning { get; init; } = true;
     public bool GroupReadAndSearch { get; init; } = true;
     public PermissionMode DefaultPermission { get; init; } = PermissionMode.Manual;
+    // Legacy values are retained for stored-workspace compatibility only.
     public ChatAutoApprovalPolicy AutoApprovalPolicy { get; init; }
     public Guid AutoApprovalPolicyRevision { get; init; }
     public DesktopTheme Theme { get; init; } = DesktopTheme.System;

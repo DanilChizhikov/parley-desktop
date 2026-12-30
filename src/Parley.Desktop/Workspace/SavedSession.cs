@@ -9,6 +9,8 @@ internal sealed record SavedSession(Guid Id, BackendProfile Profile, DateTimeOff
     public PermissionMode Mode { get; init; } = PermissionMode.Manual;
     public AutoMergeMode AutoMerge { get; init; }
     public bool ChatAutoApprove { get; init; }
+    public bool? ChatAutoApproveAllOrdinary { get; init; }
+    public bool ChatAutoApproveMcp { get; init; }
     public Guid ChatAutoApproveRevision { get; init; }
     public string? Title { get; init; }
     public string? Draft { get; init; }
@@ -40,6 +42,24 @@ internal sealed record SavedSession(Guid Id, BackendProfile Profile, DateTimeOff
     public bool IsOpen { get; init; } = true;
 
     internal Guid ActiveRuntime => RuntimeId ?? Id;
+
+    // The current consent covers standard provider invocations and attached
+    // MCP tools. Older saved consent cannot authorize that expanded scope.
+    internal bool HasCurrentAutoApprovalConsent =>
+        ChatAutoApprove && ChatAutoApproveAllOrdinary == true && ChatAutoApproveMcp;
+
+    internal bool NeedsAutoApprovalConsentUpdate => ChatAutoApprove && !HasCurrentAutoApprovalConsent;
+
+    internal bool HasCurrentBroadAutoApproval(SavedSession expected) =>
+        HasCurrentAutoApprovalConsent && expected.HasCurrentAutoApprovalConsent &&
+        ChatAutoApproveRevision == expected.ChatAutoApproveRevision;
+
+    internal bool HasCurrentMcpApprovalScope(SavedSession expected) =>
+        HasCurrentAutoApprovalConsent && expected.HasCurrentAutoApprovalConsent &&
+        AppliedMcpRevision is not null && AppliedMcpRevision == expected.AppliedMcpRevision &&
+        AppliedDisabledServers.SequenceEqual(expected.AppliedDisabledServers, StringComparer.Ordinal) &&
+        Options.DisabledServers.SequenceEqual(expected.Options.DisabledServers, StringComparer.Ordinal) &&
+        Options.DisabledServers.SequenceEqual(AppliedDisabledServers, StringComparer.Ordinal);
 
     internal static string TitleFromPrompt(string prompt)
     {

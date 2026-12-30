@@ -7,7 +7,7 @@ internal static class ToolClassifier
     internal static ToolKind Classify(string? name) => name switch
     {
         null or "" => ToolKind.Other,
-        "Bash" or "shell" or "exec_command" or "command_execution" or "local_shell" or "run_command" => ToolKind.Shell,
+        "Bash" or "PowerShell" or "shell" or "exec_command" or "command_execution" or "local_shell" or "run_command" => ToolKind.Shell,
         "Read" or "read_file" or "view" or "view_file" or "NotebookRead" => ToolKind.Read,
         "Write" or "write_file" or "create_file" => ToolKind.Write,
         "Edit" or "edit" or "edit_file" or "str_replace" or "NotebookEdit" => ToolKind.Edit,
@@ -21,7 +21,7 @@ internal static class ToolClassifier
         "ExitPlanMode" => ToolKind.PlanExit,
         "EnterPlanMode" => ToolKind.PlanEnter,
         "Skill" => ToolKind.Skill,
-        "apply_patch" or "file_change" => ToolKind.Patch,
+        "ApplyPatch" or "apply_patch" or "file_change" => ToolKind.Patch,
         "ViewImage" or "view_image" => ToolKind.Image,
         "delegate_task" => ToolKind.Delegate,
         _ when name.StartsWith(McpPrefix, StringComparison.Ordinal) => ToolKind.Mcp,

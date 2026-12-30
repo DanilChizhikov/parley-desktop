@@ -15,6 +15,8 @@ internal sealed class PendingApproval(ApprovalRequest request)
 
     internal Task<ApprovalDecision> WaitAsync(CancellationToken token) => _decision.Task.WaitAsync(token);
 
+    internal void AllowOnce() => Respond(new ApprovalDecision(true));
+
     internal void Respond(ApprovalDecision decision, PermissionMode? mode = null)
     {
         _decision.TrySetResult(decision with { ApprovedMode = mode });
