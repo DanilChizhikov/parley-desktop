@@ -318,13 +318,17 @@ public sealed partial class MainWindow
 
         if (Chat is { } chat)
         {
+            if (!chat.CanSend)
+                return;
             var id = chat.Session.Id;
+            chat.SetSelection(profile, mode);
+            var selection = chat.Session;
             await UpdateProjectAsync(project.Root, value => value with
             {
                 Sessions = value.Sessions.Select(session => session.Id == id
                     ? session with
                     {
-                        NextProfile = profile, NextMode = mode,
+                        NextProfile = profile, NextMode = mode, SelectionRevision = selection.SelectionRevision,
                         DraftWorktree = session.DraftWorktree.HasValue && !ChatPersistence.CanUseWorktree(profile.Kind)
                             ? false : session.DraftWorktree
                     } : session).ToArray()
@@ -333,7 +337,6 @@ public sealed partial class MainWindow
             {
                 chat.SetDraftWorktree(false);
             }
-            chat.SetSelection(profile, mode);
         }
         else
         {
@@ -354,14 +357,19 @@ public sealed partial class MainWindow
         _workspace = updated with { SelectedProject = _workspace.SelectedProject };
     }
 
-    private async Task SaveApprovedModeAsync(ProjectChat chat, PermissionMode mode)
+    private async Task<SavedSession> SaveApprovedModeAsync(ProjectChat chat, ApprovedModeChange change)
     {
-        var id = chat.Session.Id;
-        await UpdateProjectAsync(chat.Root, project => project with
+        var id = change.Expected.Id;
+        await UpdateProjectAsync(chat.Root, project =>
         {
-            Sessions = project.Sessions.Select(session => session.Id == id ? session with { NextMode = mode } : session).ToArray()
+            var current = project.Sessions.FirstOrDefault(session => session.Id == id);
+            if (current is null || !change.MatchesRuntime(current))
+                throw ChatOwnershipLost();
+            var sessions = project.Sessions.Select(session => session.Id == id ? change.Apply(session, change.MatchesSelection(chat.Session)) : session).ToArray();
+            return project with { Sessions = sessions };
         });
-        chat.SetSelection(chat.Session.NextProfile ?? chat.Session.Profile, mode);
+        var saved = _workspace.Find(chat.Root)?.Sessions.FirstOrDefault(session => session.Id == id);
+        return saved is not null && change.MatchesRuntime(saved) ? saved : throw ChatOwnershipLost();
     }
 
     private ChatOptions DefaultOptions(Configuration.ProjectConfiguration configuration) =>
@@ -372,6 +380,8 @@ public sealed partial class MainWindow
         (BackendProfile Profile, PermissionMode Mode, string Prompt) draft, (RolePreset? Role, WorktreeStart? Start, SavedSession? Pending) request)
     {
         var (role, start, pending) = request;
+        if (pending is not null && _chats.Find(pending.Id)?.AutoApprovalRevocationPending == true)
+            throw new AgentBackendException("chat_auto_approval_save_failed", UiText.Get("ChatAutoApproveSaveFailed"));
         var token = _lifetime.Token;
         var configuration = await _configurations.LoadAsync(project.Root, token);
         var persistence = new ChatPersistence(project.Root, _locks, _worktrees);
@@ -385,6 +395,7 @@ public sealed partial class MainWindow
             Mode = draft.Mode, Draft = draft.Prompt, Options = options,
             PendingAutoSkills = pending?.PendingAutoSkills ?? AutoSkillQueue.FromOptions(options),
             PendingContext = pending?.PendingContext,
+            ChatAutoApprove = pending?.ChatAutoApprove == true, ChatAutoApproveRevision = pending?.ChatAutoApproveRevision ?? Guid.Empty,
             Title = role is null ? null : RoleLabel(role), Role = role?.Name, RolePreset = role
         };
         var selected = (project.Root, saved, configuration);
@@ -396,7 +407,8 @@ public sealed partial class MainWindow
             {
                 var current = state.Find(project.Root) ?? throw ChatOwnershipLost();
                 if (pending is not null && !current.Sessions.Any(item => item.Id == pending.Id &&
-                    item.DraftWorktree == pending.DraftWorktree && item.IsOpen))
+                    item.DraftWorktree == pending.DraftWorktree && item.IsOpen &&
+                    item.ChatAutoApprove == pending.ChatAutoApprove && item.ChatAutoApproveRevision == pending.ChatAutoApproveRevision))
                 {
                     throw ChatOwnershipLost();
                 }
@@ -461,8 +473,9 @@ public sealed partial class MainWindow
             var sessions = project.Sessions.Select(session => session.Id == saved.Id
                 ? saved with
                 {
-                    Draft = session.Draft, Title = session.Title, NextMode = session.NextMode, NextProfile = session.NextProfile,
+                    Draft = session.Draft, Title = session.Title, NextMode = session.NextMode, NextProfile = session.NextProfile, SelectionRevision = session.SelectionRevision,
                     Options = session.Options, AutoMerge = session.AutoMerge, IsOpen = session.IsOpen,
+                    ChatAutoApprove = session.ChatAutoApprove, ChatAutoApproveRevision = session.ChatAutoApproveRevision,
                     PendingAutoSkills = session.PendingAutoSkills ?? saved.PendingAutoSkills
                 }
                 : session).ToArray();

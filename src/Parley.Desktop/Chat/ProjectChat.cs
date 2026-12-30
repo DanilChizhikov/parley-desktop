@@ -55,7 +55,7 @@ internal sealed partial class ProjectChat : IAsyncDisposable
     private string? _displayPrompt;
     private IReadOnlyList<AttachmentPreview> _displayAttachments = [];
     private bool _disposing;
-    private PermissionMode? _approvedMode;
+    private ApprovedModeChange? _approvedMode;
     private PlanFollowUp _review = new();
     private bool _interruptionShown;
     private bool _delegatedExecution;
@@ -83,10 +83,17 @@ internal sealed partial class ProjectChat : IAsyncDisposable
     internal bool WorktreeAvailable { get; private set; }
     internal bool CanSend => IsWritable && (!HasWorktree || WorktreeAvailable);
     internal bool CanCompose => CanSend && !_delegatedExecution && !_leadExecution && !_disposing;
+    private volatile bool _autoApprovalSuspended;
+    private (Guid Turn, string Call, string Tool)? _chatAutoApproved;
+    internal bool AutoApproveEnabled => Session.ChatAutoApprove && !_autoApprovalSuspended;
+    internal bool AutoApprovalRevocationPending => Session.ChatAutoApprove && _autoApprovalSuspended;
+    internal bool CanSetAutoApproval => CanSend && !_disposing && !Session.LeadReadOnly;
+    internal bool AutoApprovalExecutionPaused => Session.LeadWorker || LeadPinned || _leadExecution || _delegatedExecution || _leadSupervisor is not null;
     internal bool LeadPinned { get; set; }
     internal Guid? LeadGeneration => IsDraft ? null : Access.ActiveLease?.Generation;
     internal bool PreventRetirement => LeadPinned || _leadExecution;
-    internal SavedSession Session { get; private set; }
+    private SavedSession _session = null!;
+    internal SavedSession Session { get => Volatile.Read(ref _session); private set => Volatile.Write(ref _session, value); }
     internal RolePreset? Role => Session.RolePreset ?? RolePresetCatalog.BuiltIn(Session.Role);
     internal string? Draft { get; set; }
     internal ChatTranscript Transcript { get; private set; } = new();
@@ -107,10 +114,13 @@ internal sealed partial class ProjectChat : IAsyncDisposable
     internal int QueuedCount => Outbox.Queued;
     internal Func<SavedSession, CancellationToken, Task>? Persist { get; set; }
     internal Func<IReadOnlySet<Guid>, CancellationToken, Task<IReadOnlyList<QueuedAutoSkill>>>? PersistAutoSkillConsumption { get; set; }
-    internal Func<PermissionMode, Task>? PersistApprovedMode { get; set; }
+    internal Func<ApprovedModeChange, Task<SavedSession>>? PersistApprovedMode { get; set; }
     internal Action<ChatSubmission>? RestoreDraft { get; set; }
     internal Func<string?>? ReadProjectInstructions { get; set; }
     internal Func<IReadOnlyList<ToolAllowRule>>? ReadAllowRules { get; set; }
+    internal Func<(ChatAutoApprovalPolicy Policy, Guid Revision)>? ReadAutoApprovalPolicy { get; set; }
+    internal Func<SavedSession, (ChatAutoApprovalPolicy Policy, Guid Revision)?, Func<IReadOnlyList<ToolAllowRule>, bool, bool>,
+        CancellationToken, Task<bool>>? VerifyAutoApproval { get; set; }
     internal Func<int>? ReadMaxDelegationHops { get; set; }
     internal Func<IReadOnlyList<string>>? ReadLaunchArguments { get; set; }
     internal Func<BackendProfile, Launch.ClaudeLaunch, IAgentBackend>? CreateLaunchedBackend { get; set; }
@@ -148,6 +158,22 @@ internal sealed partial class ProjectChat : IAsyncDisposable
         _configurations = runtime.Service;
         Configuration = runtime.Configuration;
         Transcript.ModelLabel = Session.Profile.Model ?? Session.Profile.DisplayName;
+    }
+
+    internal void SuspendAutoApproval()
+    {
+        _autoApprovalSuspended = true;
+        Changed?.Invoke(this);
+    }
+
+    internal void ApplyAutoApproval(SavedSession expected, bool enabled, Guid revision)
+    {
+        if (Session.Id != expected.Id || Session.ChatAutoApproveRevision != expected.ChatAutoApproveRevision ||
+            !CanSetAutoApproval)
+            return;
+        Session = Session with { ChatAutoApprove = enabled, ChatAutoApproveRevision = revision };
+        _autoApprovalSuspended = false;
+        Changed?.Invoke(this);
     }
 
     internal void SetMcpConsent(bool allowed) => _allowMcp = allowed;
@@ -283,7 +309,7 @@ internal sealed partial class ProjectChat : IAsyncDisposable
     {
         if (CanSend)
         {
-            Session = Session with { NextProfile = profile, NextMode = mode };
+            Session = Session with { NextProfile = profile, NextMode = mode, SelectionRevision = Guid.NewGuid() };
             Changed?.Invoke(this);
         }
     }
@@ -331,7 +357,7 @@ internal sealed partial class ProjectChat : IAsyncDisposable
             await save(updated, token);
         }
 
-        Session = updated;
+        Session = updated with { ChatAutoApprove = Session.ChatAutoApprove, ChatAutoApproveRevision = Session.ChatAutoApproveRevision };
         Changed?.Invoke(this);
     }
 
@@ -412,12 +438,12 @@ internal sealed partial class ProjectChat : IAsyncDisposable
         await Access.EnsureWritableAsync(token);
         var configuration = (Configuration, _allowMcp == true);
         await ApplySelectionAsync(submission, configuration, token);
-        var saved = Session with { NextProfile = profile, NextMode = Session.Mode };
+        var saved = Session with { NextProfile = profile, NextMode = Session.Mode, SelectionRevision = Guid.NewGuid() };
         if (Persist is { } persist)
         {
             await persist(saved, token);
         }
-        Session = saved;
+        Session = saved with { ChatAutoApprove = Session.ChatAutoApprove, ChatAutoApproveRevision = Session.ChatAutoApproveRevision };
         Changed?.Invoke(this);
         return Session.Mode;
     }
@@ -1037,9 +1063,13 @@ internal sealed partial class ProjectChat : IAsyncDisposable
             await autoMerge.CompleteAsync(Root, work, token);
         }
 
-        if (status == TurnStatus.Completed && _approvedMode is { } mode && PersistApprovedMode is { } persist)
+        if (status == TurnStatus.Completed && _approvedMode is { } selected && !_disposing && CanSend)
         {
-            await persist(mode);
+            _approvedMode = null;
+            // Native Claude changes are confirmed by PermissionModeApplied, not by turn completion.
+            // Codex and the verified Claude restart select the next turn's mode after plan completion.
+            if (!selected.IsPlanReview || _review.Next(Session.Profile.Kind, Session.Mode) is { } followUp && followUp.Mode == selected.Mode)
+                await CommitApprovedModeAsync(selected);
         }
 
         return status;
@@ -1107,7 +1137,7 @@ internal sealed partial class ProjectChat : IAsyncDisposable
             var next = await _persistence.CreateRuntimeAsync(Session, target, token);
             next = next with
             {
-                Mode = mode, NextProfile = Session.NextProfile, NextMode = Session.NextMode,
+                Mode = mode, NextProfile = Session.NextProfile, NextMode = Session.NextMode, SelectionRevision = Session.SelectionRevision,
                 ToolsChanged = toolChange, AppliedDisabledServers = servers, AppliedMcpRevision = mcpRevision, LeadToolCatalog = leadCatalog,
                 AppliedUnityDiagnostics = diagnosticCatalog
             };
@@ -1133,7 +1163,8 @@ internal sealed partial class ProjectChat : IAsyncDisposable
             {
                 LeadGenerationChanged?.Invoke(generation);
             }
-            Session = next with { Options = Session.Options, PendingAutoSkills = Session.PendingAutoSkills };
+            Session = next with { Options = Session.Options, PendingAutoSkills = Session.PendingAutoSkills,
+                ChatAutoApprove = Session.ChatAutoApprove, ChatAutoApproveRevision = Session.ChatAutoApproveRevision };
             await previousAccess.DisposeAsync();
             _loadedRuntimes = next.PreviousRuntimes.Count;
             Transcript.BeginRuntime();
@@ -1176,7 +1207,11 @@ internal sealed partial class ProjectChat : IAsyncDisposable
         var policy = await EnsureToolsAsync(scope, token);
         if (_agent is null)
         {
-            var host = new ChatHost(PublishAsync, UpdateApprovalAsync, AutomaticallyApprove) { Activity = new ActivityBridge(this), DenyPlanExit = Session.LeadReadOnly };
+            var host = new ChatHost(PublishAsync, UpdateApprovalAsync, AutomaticallyApprove)
+            {
+                Activity = new ActivityBridge(this), DenyPlanExit = Session.LeadReadOnly,
+                ChatAutoApprove = TryChatAutoApproveAsync
+            };
             IAgentBackend backend;
             if (launchArguments is not null && CreateLaunchedBackend is { } launched)
             {
@@ -1276,6 +1311,76 @@ internal sealed partial class ProjectChat : IAsyncDisposable
     private bool CanDelegate(IReadOnlyList<string> targets) =>
         !Session.LeadWorker && targets.Count > 0 && Session.DelegationDepth < (ReadMaxDelegationHops?.Invoke() ?? 4) && Session.Mode != PermissionMode.Plan;
 
+    private async ValueTask<bool> TryChatAutoApproveAsync(ApprovalRequest request, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        var expected = Session;
+        var policy = ReadAutoApprovalPolicy?.Invoke();
+        var optedIn = expected.ChatAutoApprove && !_autoApprovalSuspended && policy is not null &&
+            expected.Mode is PermissionMode.Manual or PermissionMode.AcceptEdits;
+        var call = request.Call;
+        if (VerifyAutoApproval is not { } verify ||
+            call.IsPlanReview || call.IsDeferredQuestion || UnityDiagnosticTools.NeedsApproval(call.Name) ||
+            call.Name is "AskUserQuestion" or "EnterPlanMode" or "RequestPermissions" or DesktopSessionTools.AskUser or
+                DesktopSessionTools.SubmitLeadPlan or DesktopSessionTools.DelegateTask ||
+            expected.Mode == PermissionMode.Plan || !optedIn && (ReadAllowRules?.Invoke().Count ?? 0) == 0)
+            return false;
+
+        // Capture the opt-in at admission; a later enable never converts an
+        // already pending request. The existing rule path remains separate but
+        // also reads the exact durable rules, not a stale workspace cache.
+        bool RuntimeCurrent()
+        {
+            var current = Session;
+            return !IsDraft && CanSend && !_disposing &&
+                current.Id == expected.Id && current.ActiveRuntime == expected.ActiveRuntime &&
+                current.Profile == expected.Profile && current.Mode == expected.Mode;
+        }
+
+        bool Admit(IReadOnlyList<ToolAllowRule> rules, bool durableOptIn)
+        {
+            token.ThrowIfCancellationRequested();
+            if (!RuntimeCurrent())
+                return false;
+
+            var current = Session;
+            if (optedIn && durableOptIn && CanSetAutoApproval && AutoApproveEnabled && !AutoApprovalExecutionPaused &&
+                current.ChatAutoApproveRevision == expected.ChatAutoApproveRevision && ReadAutoApprovalPolicy?.Invoke() == policy)
+            {
+                var registeredRead = _tools?.Policy.Registry.Tools.Any(tool =>
+                    tool.Name == call.Name && tool.Effect == ToolEffect.Read && !tool.RequiresUnityGrant) == true;
+                if (ChatAutoApprovalRules.Allows(call, expected.Profile.Kind, expected.Mode, policy!.Value.Policy,
+                        rules, WorkingDirectory, registeredRead))
+                {
+                    token.ThrowIfCancellationRequested();
+                    _chatAutoApproved = (request.TurnId, call.Id, call.Name);
+                    return true;
+                }
+            }
+
+            // A project-scoped rule was already explicitly authorized by the
+            // user and does not depend on the new per-chat switch.
+            var allowed = ToolAllowRuleMatcher.Matches(rules, (call.Name, call.ArgumentsJson), WorkingDirectory);
+            token.ThrowIfCancellationRequested();
+            return allowed;
+        }
+
+        try
+        {
+            // Begin on the UI dispatcher, before acquiring the workspace lock.
+            // The durable callback runs synchronously on that dispatcher, so
+            // neither a UI dispatch nor a second store operation is awaited
+            // while the final authorization is being admitted.
+            return await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
+                RuntimeCurrent() ? verify(expected, policy, Admit, token) : Task.FromResult(false));
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or AgentBackendException or SessionOwnershipException or
+            JsonException or InvalidDataException or ArgumentException or NotSupportedException)
+        {
+            return false;
+        }
+    }
+
     private bool AutomaticallyApprove(ToolCall call)
     {
         if (call.IsPlanReview || UnityDiagnosticTools.NeedsApproval(call.Name) ||
@@ -1294,6 +1399,8 @@ internal sealed partial class ProjectChat : IAsyncDisposable
             return true;
         }
 
+        if (VerifyAutoApproval is not null)
+            return false; // The actual workspace-backed path was already checked above.
         var rules = ReadAllowRules?.Invoke() ?? [];
         var arguments = (call.Name, (string?)call.ArgumentsJson);
         return Session.Mode != PermissionMode.Plan && ToolAllowRuleMatcher.Matches(rules, arguments, WorkingDirectory);
@@ -1483,6 +1590,11 @@ internal sealed partial class ProjectChat : IAsyncDisposable
 
     private async ValueTask PublishAsync(SessionEvent message)
     {
+        if (message is BackendEventReceived { Event: PermissionModeApplied applied } mode)
+        {
+            await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => ApplyProviderModeAsync(mode.TurnId, applied.Mode));
+        }
+
         if (message is BackendEventReceived { Event: ToolStarted { Call.Name: DesktopSessionTools.SubmitLeadPlan } })
         {
             _leadSupervisor?.RecordAttempt();
@@ -1568,6 +1680,17 @@ internal sealed partial class ProjectChat : IAsyncDisposable
             {
                 Transcript.Publish(message, prepared);
             }
+            if (message is ApprovalSettled settled && _chatAutoApproved is { } automatic &&
+                automatic.Turn == settled.TurnId && automatic.Call == settled.CallId)
+            {
+                _chatAutoApproved = null;
+                if (settled.Outcome == ApprovalOutcome.Allowed)
+                    Transcript.Add("SpeakerNotice", UiText.Format("ChatAutoApprovedNotice", automatic.Tool));
+            }
+            else if (message is TurnFinished)
+            {
+                _chatAutoApproved = null;
+            }
             Changed?.Invoke(this);
         });
     }
@@ -1578,12 +1701,64 @@ internal sealed partial class ProjectChat : IAsyncDisposable
         await binding.Store.AppendAsync(binding.Metadata.Id, record, CancellationToken.None);
     }
 
+    private async Task ApplyProviderModeAsync(Guid turn, PermissionMode mode)
+    {
+        if (_approvedMode is not { IsPlanReview: true } selected || selected.TurnId != turn || selected.Mode != mode ||
+            Session.Profile.Kind != BackendKind.Claude || mode is not (PermissionMode.Manual or PermissionMode.AcceptEdits))
+            return;
+        _approvedMode = null;
+        await CommitApprovedModeAsync(selected with { Applied = true });
+    }
+
+    private async Task CommitApprovedModeAsync(ApprovedModeChange change)
+    {
+        if (!change.MatchesRuntime(Session) || !IsWritable)
+            return;
+        await Access.EnsureWritableAsync(CancellationToken.None);
+        if (!change.MatchesRuntime(Session) || !IsWritable)
+            return;
+        if (change.Applied)
+        {
+            Session = Session with { Mode = change.Mode };
+            Changed?.Invoke(this);
+        }
+        SavedSession persisted;
+        try
+        {
+            persisted = PersistApprovedMode is { } save ? await save(change) : change.Apply(Session);
+        }
+        catch
+        {
+            // The provider has already accepted the mode; keep the live selection truthful
+            // even if saving it fails, without replacing a newer user choice.
+            if (change.Applied && IsWritable && change.MatchesSelection(Session))
+            {
+                Session = Session with { NextMode = change.Mode, SelectionRevision = change.SelectionRevision };
+                Changed?.Invoke(this);
+            }
+            throw;
+        }
+        if (!change.MatchesRuntime(Session) || !IsWritable)
+            return;
+        var current = Session;
+        var next = change.MatchesSelection(current);
+        Session = current with
+        {
+            Mode = change.Applied ? change.Mode : current.Mode,
+            NextProfile = next ? persisted.NextProfile : current.NextProfile,
+            NextMode = next ? persisted.NextMode : current.NextMode,
+            SelectionRevision = next ? persisted.SelectionRevision : current.SelectionRevision,
+        };
+        Changed?.Invoke(this);
+    }
+
     private async ValueTask UpdateApprovalAsync(PendingApproval approval, bool added)
     {
         await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
         {
             if (added)
             {
+                approval.SelectionAtAdmission = Session;
                 _approvals.Add(approval);
             }
             else
@@ -1592,7 +1767,10 @@ internal sealed partial class ProjectChat : IAsyncDisposable
                 if (approval.Decision is { } decision)
                 {
                     _review.Record(approval.Call, decision);
-                    _approvedMode = decision.ApprovedMode ?? _approvedMode;
+                    if (decision.Allowed && decision.ApprovedMode is { } mode && approval.SelectionAtAdmission is { } expected)
+                        _approvedMode = new ApprovedModeChange(approval.TurnId, mode, expected) { IsPlanReview = approval.Call.IsPlanReview };
+                    else if (approval.Call.IsPlanReview)
+                        _approvedMode = null;
                 }
             }
 

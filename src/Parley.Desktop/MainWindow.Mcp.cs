@@ -17,9 +17,8 @@ namespace Parley.Desktop;
 
 public sealed partial class MainWindow
 {
-    private string? _mcpLibrary;
+    private readonly McpLibraryReadState _mcpLibrary = new();
     private McpServerForm? _mcpForm;
-    private bool _mcpLibraryLoading;
 
     private void RenderMcp(ProjectChat chat, ChatOptions options)
     {
@@ -35,11 +34,6 @@ public sealed partial class MainWindow
         AddDetailAction(IconGeometry.Add, UiText.Get("McpAddServer"), () => ShowMcpForm(chat, null));
         AddDetailAction(IconGeometry.Reload, UiText.Get("McpRefresh"), () => RunAsync(() => ReloadMcpAsync(chat)));
         AddDetailAction(IconGeometry.Settings, UiText.Get("ManageConfiguration"), () => OpenSettings(SettingsCategory.McpAndSkills));
-        if (_mcpLibrary is null && !_mcpLibraryLoading)
-        {
-            _ = LoadMcpLibraryAsync();
-        }
-
         if (_mcpForm is not null)
         {
             controls.Add(_mcpForm);
@@ -59,12 +53,12 @@ public sealed partial class MainWindow
 
         controls.Add(SectionHeader(UiText.Get("McpServersInChat"), AllSwitch(chat, names,
             (options.DisabledServers, servers => chat.Session.Options with { DisabledServers = servers }))));
-        var library = McpServerDocument.Names(_mcpLibrary);
+        var library = McpServerDocument.Names(_mcpLibrary.Value);
         var shown = 0;
         for (var index = 0; index < names.Count; index++)
         {
             var name = names[index];
-            if (!MatchesDetailsFilter(name) && !MatchesDetailsFilter(McpServerDocument.Detail(_mcpLibrary, name)))
+            if (!MatchesDetailsFilter(name) && !MatchesDetailsFilter(McpServerDocument.Detail(_mcpLibrary.Value, name)))
             {
                 continue;
             }
@@ -94,7 +88,7 @@ public sealed partial class MainWindow
             return UpdateOptionsAsync(chat, chat.Session.Options with { DisabledServers = updated });
         });
         var title = new TextBlock { Text = name, FontWeight = FontWeight.Medium, TextTrimming = TextTrimming.CharacterEllipsis };
-        var detail = DetailLabel(McpServerDocument.Detail(_mcpLibrary, name), "path");
+        var detail = DetailLabel(McpServerDocument.Detail(_mcpLibrary.Value, name), "path");
         detail.TextWrapping = TextWrapping.NoWrap;
         detail.TextTrimming = TextTrimming.CharacterEllipsis;
         detail.IsVisible = detail.Text?.Length > 0;
@@ -143,7 +137,12 @@ public sealed partial class MainWindow
 
     private void ShowMcpForm(ProjectChat chat, string? name)
     {
-        var draft = name is null ? null : McpServerDocument.Read(_mcpLibrary, name);
+        var draft = name is null ? null : McpServerDocument.Read(_mcpLibrary.Value, name);
+        if (name is not null && draft is null)
+        {
+            return;
+        }
+
         if (draft is not null)
         {
             var disabled = _workspace.DefaultChatOptions.DisabledServers.Contains(draft.Name, StringComparer.Ordinal);
@@ -186,7 +185,7 @@ public sealed partial class MainWindow
         var stored = draft with { Variables = variables };
         var updated = McpServerDocument.Write(current, (change.Previous, stored));
         library.SaveServers(updated);
-        _mcpLibrary = updated;
+        _mcpLibrary.Set(updated);
         _workspace = await _store.UpdateAsync(state =>
         {
             var disabled = state.DefaultChatOptions.DisabledServers.Where(name => name != stored.Name && name != change.Previous);
@@ -213,7 +212,7 @@ public sealed partial class MainWindow
         var secrets = McpServerDocument.SecretReferences(current, name);
         var updated = McpServerDocument.Remove(current, name);
         library.SaveServers(updated);
-        _mcpLibrary = updated;
+        _mcpLibrary.Set(updated);
         for (var index = 0; index < secrets.Count; index++)
         {
             await _secrets.DeleteAsync(secrets[index], _lifetime.Token);
@@ -224,28 +223,43 @@ public sealed partial class MainWindow
 
     private async Task ReloadMcpAsync(ProjectChat chat)
     {
+        InvalidateMcpLibrary();
         await LoadMcpLibraryAsync();
         await RefreshMcpConfigurationsAsync(chat.Root);
     }
 
-    private async Task LoadMcpLibraryAsync()
+    private void InvalidateMcpLibrary()
     {
-        _mcpLibraryLoading = true;
+        _mcpLibrary.Invalidate();
+        RenderLoadedMcpLibrary();
+    }
+
+    private void EnsureMcpLibraryLoaded()
+    {
+        if (_mcpLibrary.Value is null && !_mcpLibrary.IsLoading && !_closing)
+        {
+            _ = LoadMcpLibraryAsync();
+        }
+    }
+
+    private Task LoadMcpLibraryAsync() => _mcpLibrary.LoadAsync(ReadMcpLibraryAsync, RenderLoadedMcpLibrary, _lifetime.Token);
+
+    private async Task<string> ReadMcpLibraryAsync()
+    {
         try
         {
             var library = new ConfigurationLibrary(_configurations.GlobalFolder, _locks);
-            _mcpLibrary = await library.ReadServersAsync(_lifetime.Token);
+            return await library.ReadServersAsync(_lifetime.Token);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            _mcpLibrary = string.Empty;
+            return string.Empty;
         }
-        finally
-        {
-            _mcpLibraryLoading = false;
-        }
+    }
 
-        if (!_closing && DetailsTabs.Selected == ChatDetailsSection.Mcp)
+    private void RenderLoadedMcpLibrary()
+    {
+        if (!_closing && SidePanel.IsEffectivelyVisible && DetailsTabs.Selected == ChatDetailsSection.Mcp)
         {
             RenderChatDetails(Chat, force: true);
         }

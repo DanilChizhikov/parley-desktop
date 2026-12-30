@@ -10,17 +10,20 @@ internal sealed class AgentGraphWindow : Window
 {
     private readonly Func<IReadOnlyList<AgentNode>> _read;
     private readonly TranscriptContext _context;
-    private readonly AgentGraphScreen _screen = new();
+    private readonly AgentGraphScreen _screen;
     private bool _queued;
     private bool _closed;
 
     internal event Action<Guid>? OpenChat;
     internal event Action<AgentNode, StackPanel>? AddActions;
+    internal event Action<double>? DetailsWidthChanged;
 
-    internal AgentGraphWindow(Func<IReadOnlyList<AgentNode>> read, TranscriptContext context)
+    internal AgentGraphWindow(Func<IReadOnlyList<AgentNode>> read, TranscriptContext context, double preferredDetailsWidth = 0)
     {
         _read = read;
         _context = context;
+        _screen = new AgentGraphScreen(preferredDetailsWidth);
+        _screen.DetailsWidthChanged += width => DetailsWidthChanged?.Invoke(width);
         Title = UiText.Get("AgentsWindowTitle");
         Width = 980;
         Height = 620;

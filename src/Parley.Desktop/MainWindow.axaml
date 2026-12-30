@@ -17,6 +17,11 @@
         <Button x:Name="AgentsRailButton" Classes="quiet icon rail-item">
           <ui:LineIcon Data="{x:Static ui:IconGeometry.Network}" Width="18" Height="18" />
         </Button>
+        <Button x:Name="PersonalDotRailButton" Classes="quiet icon rail-item">
+          <Border Width="20" Height="20" CornerRadius="5" Background="{DynamicResource ParleyTextBrush}">
+            <Border Width="7" Height="7" CornerRadius="3.5" Background="{DynamicResource ParleyFrameBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          </Border>
+        </Button>
       </StackPanel>
       <StackPanel Grid.Row="2" Spacing="4" HorizontalAlignment="Center">
         <Button x:Name="HelpRailButton" Classes="quiet icon rail-item">
@@ -99,6 +104,8 @@
       </Grid>
     </Border>
 
+    <ContentControl x:Name="DotSidebarHost" Grid.Row="1" Grid.Column="1" IsVisible="False" Width="{StaticResource ParleySidebarWidth}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+
     <Grid x:Name="TitleBar" Grid.ColumnSpan="3" ColumnDefinitions="Auto,*,Auto,Auto">
       <Border x:Name="TitleBarDrag" Grid.ColumnSpan="4" Background="Transparent" />
       <Border x:Name="SidebarTitleBar" Width="316" Background="Transparent" Padding="14,0,0,0">
@@ -116,6 +123,7 @@
         </Grid>
       </Border>
       <TextBlock Grid.Column="1" x:Name="PreferencesTitle" Classes="muted" IsVisible="False" VerticalAlignment="Center" />
+      <ContentControl Grid.Column="1" x:Name="DotTitleHost" IsVisible="False" VerticalContentAlignment="Center" />
       <Grid Grid.Column="1" ColumnDefinitions="*,Auto" HorizontalAlignment="Left">
         <ScrollViewer x:Name="SessionTabsScroll" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled"
                       VerticalAlignment="Center">
@@ -244,6 +252,15 @@
                   <MenuFlyout Placement="BottomEdgeAlignedRight" />
                 </Button.Flyout>
               </Button>
+              <Button x:Name="ChatAutoApproveButton" Classes="quiet pill subtle header-action auto-approval">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                  <ui:LineIcon x:Name="ChatAutoApproveIcon" Data="{x:Static ui:IconGeometry.ShieldCheck}" Width="14" Height="14" />
+                  <TextBlock x:Name="ChatAutoApproveLabel" VerticalAlignment="Center"/>
+                  <Border x:Name="ChatAutoApproveTrack" Classes="approval-track" Width="28" Height="16" CornerRadius="8" Padding="2">
+                    <Border x:Name="ChatAutoApproveThumb" Classes="approval-thumb" Width="12" Height="12" CornerRadius="6" HorizontalAlignment="Left" />
+                  </Border>
+                </StackPanel>
+              </Button>
               <Button x:Name="SendContextButton" Classes="quiet icon subtle">
                 <ui:LineIcon Data="{x:Static ui:IconGeometry.ArrowUpRight}" />
               </Button>
@@ -305,6 +322,8 @@
       </Grid>
     </Grid>
 
+    <ContentControl x:Name="DotViewHost" Grid.Row="1" Grid.Column="2" IsVisible="False" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+
     <Grid x:Name="SettingsView" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" ColumnDefinitions="Auto,*" IsVisible="False">
       <Border x:Name="SettingsSidebar" Width="{StaticResource ParleySidebarWidth}">
         <ScrollViewer HorizontalScrollBarVisibility="Disabled">
@@ -348,6 +367,7 @@
 
     <shell:ToastHost Grid.Row="1" Grid.ColumnSpan="3" x:Name="Toasts" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,18,18" />
     <shell:StatusBar Grid.Row="2" Grid.ColumnSpan="3" x:Name="AppStatusBar" />
+    <ContentControl Grid.Row="2" Grid.ColumnSpan="3" x:Name="DotStatusHost" IsVisible="False" VerticalContentAlignment="Center" />
   </Grid>
   <shell:DialogHost x:Name="Dialogs" />
   </Panel>

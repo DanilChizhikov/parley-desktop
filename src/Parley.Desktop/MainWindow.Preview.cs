@@ -177,6 +177,11 @@ public sealed partial class MainWindow
 
     private async Task OpenPreviewStartAsync()
     {
+        if (StartScreen?.StartsWith("dot", StringComparison.Ordinal) == true)
+        {
+            OpenPersonalDotPreview(StartScreen);
+            return;
+        }
         if (StartScreen is not ("empty" or "nochat"))
         {
             if (StartSplit)

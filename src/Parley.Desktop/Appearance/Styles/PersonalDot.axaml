@@ -1,0 +1,151 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Style Selector="Button.dot-action">
+    <Setter Property="FontWeight" Value="Normal" />
+    <Setter Property="FontSize" Value="12.5" />
+    <Setter Property="Padding" Value="12,0" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ParleyLine2Brush}" />
+  </Style>
+  <Style Selector="Button.dot-action.primary">
+    <Setter Property="BorderBrush" Value="{DynamicResource ParleyPrimaryBrush}" />
+  </Style>
+  <Style Selector="Button.dot-action.quiet">
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource ParleyMutedBrush}" />
+  </Style>
+  <Style Selector="Button.dot-action.compact">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="MinHeight" Value="26" />
+    <Setter Property="Padding" Value="9,0" />
+    <Setter Property="CornerRadius" Value="6" />
+  </Style>
+  <Style Selector="Button.dot-action.dot-tab">
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="MinHeight" Value="24" />
+    <Setter Property="Padding" Value="10,0" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <Style Selector="Button.dot-tab.selected /template/ ContentPresenter#PART_ContentPresenter, Button.dot-tab.selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource ParleyRaisedBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource ParleyTextBrush}" />
+  </Style>
+  <Style Selector="StackPanel.dot-compact-tabs Button.dot-tab">
+    <Setter Property="Padding" Value="6,0" />
+  </Style>
+  <Style Selector="StackPanel.dot-compact-tabs Button.dot-tab:not(.selected) TextBlock">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+  <Style Selector="Button.dot-header-context">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource ParleyMutedBrush}" />
+    <Setter Property="FontWeight" Value="Normal" />
+  </Style>
+  <Style Selector="Button.dot-conversation:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource ParleyFrameHoverBrush}" />
+  </Style>
+  <Style Selector="Button.dot-conversation.selected /template/ ContentPresenter#PART_ContentPresenter, Button.dot-conversation.selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource ParleyFrameSelectedBrush}" />
+  </Style>
+  <Style Selector="Button.dot-task-row.selected /template/ ContentPresenter#PART_ContentPresenter, Button.dot-task-row.selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource ParleyHoverBrush}" />
+  </Style>
+  <Style Selector="Button.dot-zoom">
+    <Setter Property="MinHeight" Value="22" />
+    <Setter Property="MinWidth" Value="28" />
+    <Setter Property="FontSize" Value="11.5" />
+    <Setter Property="Padding" Value="7,0" />
+    <Setter Property="CornerRadius" Value="5" />
+  </Style>
+  <Style Selector="Button.dot-send:disabled">
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+  <Style Selector="TextBlock.dot-meta">
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="FontWeight" Value="Normal" />
+    <Setter Property="LineHeight" Value="16" />
+    <Setter Property="Foreground" Value="{DynamicResource ParleyFaintBrush}" />
+  </Style>
+  <Style Selector="TextBlock.dot-heading">
+    <Setter Property="FontSize" Value="17" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="LineHeight" Value="25" />
+    <Setter Property="LetterSpacing" Value="-0.25" />
+  </Style>
+  <Style Selector="TextBlock.dot-section">
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="LineHeight" Value="19" />
+  </Style>
+  <Style Selector="StackPanel.dot-empty">
+    <Setter Property="Margin" Value="8,20" />
+  </Style>
+  <Style Selector="StackPanel.dot-short Border.dot-intro">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+  <Style Selector="StackPanel.dot-short StackPanel.dot-empty">
+    <Setter Property="Margin" Value="8,0" />
+  </Style>
+  <Style Selector="Button.dot-conversation TextBlock.strong, Button.dot-task-row TextBlock.label">
+    <Setter Property="FontWeight" Value="Normal" />
+    <Setter Property="LetterSpacing" Value="0.12" />
+  </Style>
+  <Style Selector="Border.dot-scope-head">
+    <Setter Property="Padding" Value="14,12" />
+  </Style>
+  <Style Selector="Grid.dot-short-popup Border.dot-scope-head">
+    <Setter Property="Padding" Value="14,6" />
+  </Style>
+  <Style Selector="Grid.dot-short-popup TextBlock.dot-scope-intro, Grid.dot-short-popup RadioButton.dot-scope:not(:checked) TextBlock.dot-scope-help">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+  <Style Selector="RadioButton.dot-scope">
+    <Setter Property="Padding" Value="10,9" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                BorderThickness="1" CornerRadius="8" Padding="{TemplateBinding Padding}">
+          <Grid ColumnDefinitions="*,15" ColumnSpacing="10" FlowDirection="LeftToRight">
+            <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}"
+                              HorizontalContentAlignment="Stretch" />
+            <Border Grid.Column="1" Name="Ring" Width="15" Height="15" VerticalAlignment="Top" Margin="0,6,0,0"
+                    BorderThickness="1" CornerRadius="8" BorderBrush="{DynamicResource ParleyLine2Brush}">
+              <Border Name="Dot" Width="7" Height="7" CornerRadius="4" IsVisible="False"
+                      Background="{DynamicResource ParleyInfoBrush}" />
+            </Border>
+          </Grid>
+        </Border>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="Grid.dot-short-popup RadioButton.dot-scope">
+    <Setter Property="Padding" Value="10,3" />
+  </Style>
+  <Style Selector="RadioButton.dot-scope:pointerover">
+    <Setter Property="Background" Value="{DynamicResource ParleyHoverBrush}" />
+  </Style>
+  <Style Selector="RadioButton.dot-scope:checked">
+    <Setter Property="Background" Value="{DynamicResource ParleyInfoTintBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ParleyInfoEdgeBrush}" />
+  </Style>
+  <Style Selector="RadioButton.dot-scope:checked Border.dot-scope-icon">
+    <Setter Property="Background" Value="{DynamicResource ParleyInfoTintBrush}" />
+  </Style>
+  <Style Selector="RadioButton.dot-scope:checked /template/ Border#Ring">
+    <Setter Property="BorderBrush" Value="{DynamicResource ParleyInfoBrush}" />
+  </Style>
+  <Style Selector="RadioButton.dot-scope:checked /template/ Border#Dot">
+    <Setter Property="IsVisible" Value="True" />
+  </Style>
+  <Style Selector="RadioButton.dot-scope:focus-visible">
+    <Setter Property="BorderBrush" Value="{DynamicResource ParleyFocusBrush}" />
+  </Style>
+  <Style Selector="Border.dot-scope-icon">
+    <Setter Property="Background" Value="{DynamicResource ParleyRaisedBrush}" />
+  </Style>
+  <Style Selector="Button.dot-project.selected">
+    <Setter Property="Background" Value="{DynamicResource ParleyInfoTintBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ParleyInfoBrush}" />
+  </Style>
+</Styles>

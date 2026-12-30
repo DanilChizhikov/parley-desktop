@@ -214,7 +214,7 @@ public sealed partial class MainWindow
         var state = section switch
         {
             ChatDetailsSection.Todos => transcript.TodoRevision.ToString(CultureInfo.InvariantCulture),
-            ChatDetailsSection.Plan => $"{ComposerMode}:{chat.CanSend}:{transcript.LatestPlan}",
+            ChatDetailsSection.Plan => $"{ComposerMode}:{chat.CanSend}:{transcript.LatestPlanIsModeResponse}:{transcript.LatestPlan}",
             ChatDetailsSection.Tasks => $"{chat.Status}:{chat.QueuedCount}:{transcript.Progress}:{AgentRevision(transcript)}:{BackgroundRevision(chat)}",
             ChatDetailsSection.Agents => DelegationDetailsState(chat) + ":" + AgentRevision(transcript),
             ChatDetailsSection.Changes => $"{_worktreeChanges?.Review?.Tree}:{_changesCancellation is not null}:{chat.Session.AutoMerge}",
@@ -271,6 +271,11 @@ public sealed partial class MainWindow
         {
             controls.Add(EmptyDetail(IconGeometry.Inbox, UiText.Get("NoItems")));
         }
+
+        if (section == ChatDetailsSection.Mcp)
+        {
+            EnsureMcpLibraryLoaded();
+        }
     }
 
     private static string BackgroundRevision(ProjectChat chat) =>
@@ -313,6 +318,8 @@ public sealed partial class MainWindow
         var plan = chat.Transcript.LatestPlan;
         if (!string.IsNullOrWhiteSpace(plan))
         {
+            if (chat.Transcript.LatestPlanIsModeResponse)
+                controls.Add(DetailLabel(UiText.Get("PlanModeResponse"), "muted"));
             var context = TranscriptContextFor(chat);
             controls.Add(ChatMarkdown.Render(plan, context.OpenFile));
             return;
@@ -1068,7 +1075,8 @@ public sealed partial class MainWindow
     private void OpenAgentWindow(ProjectChat chat)
     {
         var context = TranscriptContextFor(chat);
-        var window = new AgentGraphWindow(() => GraphNodes(chat), context);
+        var window = new AgentGraphWindow(() => GraphNodes(chat), context, _workspace.Preferences.AgentGraphDetailsWidth);
+        window.DetailsWidthChanged += SaveAgentGraphDetailsWidth;
         window.AddActions += AddGraphActions;
         window.OpenChat += id => RunAsync(async () =>
         {

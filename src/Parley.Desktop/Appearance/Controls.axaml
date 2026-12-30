@@ -7,4 +7,5 @@
   <StyleInclude Source="avares://Parley.Desktop/Appearance/Styles/Surfaces.axaml" />
   <StyleInclude Source="avares://Parley.Desktop/Appearance/Styles/Shell.axaml" />
   <StyleInclude Source="avares://Parley.Desktop/Appearance/Styles/Chat.axaml" />
+  <StyleInclude Source="avares://Parley.Desktop/Appearance/Styles/PersonalDot.axaml" />
 </Styles>

@@ -27,6 +27,7 @@
 - **Files and code navigation.** Browse and edit source files, inspect syntax-highlighted diffs, and find C# symbol usages across the active worktree.
 - **Rich chat.** Write Markdown, attach files and images, inspect tool results, and open images returned by agents in a gallery.
 - **Agent orchestration.** Follow delegated work in the agent graph, start role-based chats, or enable Lead Agent to coordinate parallel tasks, dependencies and independent reviews.
+- **Personal Dot (experimental).** Reach your personal Dot through an explicitly configured HTTPS relay, with independent local conversations and reported task updates.
 - **Tools and permissions.** Choose when to approve actions, connect MCP servers, share skills and reuse presets across projects. Inspect an explicitly authorized running Unity editor from Plan mode.
 
 The screenshots use the built-in preview with sample project data. See the [changelog](CHANGELOGS.md) for features included in each release. To regenerate the screenshots, run `./scripts/capture-readme.sh` (see [script options](scripts/README.md)).
@@ -44,6 +45,16 @@ Choose **Lead Agent** in the composer, select an available supervisor profile, a
 The lead uses the normal parent chat with Claude Code, Codex or a configured OpenAI-compatible profile. It delegates by default but can act directly when explicitly asked, using the parent chat’s normal permissions and tools. Direct requests use one parent turn; parent turns wait for active workers in the same scope, while blocked tasks do not prevent new requests. Workers support Claude Code and Codex. OpenAI-compatible models can directly use only the tools exposed by their configured session. Lead runs share the parent project's working directory or verified worktree; unrelated worktrees remain independent. Stop pauses new dispatch without killing active workers; interrupted work is marked for explicit retry after restart.
 
 ![Lead Agent task ledger showing an accepted layout task, a blocked decision and a dependent queued task](docs/parley-lead.png)
+
+### Personal Dot (experimental)
+
+Open **Personal Dot** from the left workspace rail. The pinned conversation and additional conversations have their own local history and do not require a coding project. This preview does not synchronize the main ChatGPT conversation and does not provide a public interactive API to Personal Dot.
+
+1. Configure or obtain access to a trusted private relay supporting the [Core v1 protocol](https://github.com/DanilChizhikov/parley-core/blob/f3c36a96fcb655e280c66b2a3b81329d846307456ed945a1a3b89205c3a3c69b/docs/personal-dot.md). No relay endpoint or credential is bundled.
+2. Open **Personal Dot → Connection settings**, select the relay connection method, enter its HTTPS base URL and access token, then save and test. Credentials are stored in the operating system credential store. A successful non-mutating test proves authenticated reachability, not an active Dot event subscription.
+3. Send a typed message. Relay acceptance does not prove delivery or execution. A pending or uncertain attempt is retained across interruptions and is not automatically resent. Replies are read asynchronously; there is no guaranteed realtime response. Tasks and Graph display actual reported updates, not inferred execution.
+
+This preview supports only typed messages, not project context or attachments. The pinned local conversation cannot be deleted or renamed, and ordinary completed or empty conversations can be removed locally after confirmation. Local deletion does not remove remote history or free relay capacity. Limits and profile isolation are documented in the [relay preview guide](docs/personal-dot-relay-local.md).
 
 ## Installation
 
@@ -81,6 +92,10 @@ Choose **System**, **Light**, **Dark**, or **Dracula** in **Preferences → Appe
 The workspace rail switches between chats and the agent graph. Filter projects with **Needs attention**, use **Chat | Files** in the workspace header, and open the Details panel with **Ctrl/Command+I**. **Ctrl/Command+B** toggles the sidebar and **Ctrl/Command+,** opens Preferences.
 
 Open **Details → Usage** to see the current chat's token counts and a breakdown by model, agent, or turn when available. The panel also shows context window usage and provider session and weekly limits, including reset times when reported.
+
+**Chat auto-approve.** Enable the shield switch next to Preset for the selected chat, including before its first message. Confirm the scope; the switch starts off in new, duplicated and delegated chats. Disabling it stops new automatic decisions immediately, without changing provider permission modes or existing project rules. A request already waiting for your answer is not retroactively approved.
+
+In Project preferences, **Chat auto-approve policy** defaults to existing project rules. The separate **Allow all ordinary tools** setting requires explicit confirmation and applies only to chats with the switch enabled. It can approve recognized ordinary commands, edits, patches and other supported tools; arbitrary commands and changes may be destructive, and their safety is not assessed. Plan review, user questions, permission grants, diagnostics, lead/handoff decisions and unrecognized or malformed requests remain outside this feature. Provider and platform enforcement still applies. The policy and each chat's switch persist independently.
 
 Choose **Preset → Add preset…** to save the current chat's skills, MCP servers and auto-run skills for reuse. This action is available even before you create your first preset.
 
@@ -140,7 +155,7 @@ On macOS, press **Option+Backspace** to delete the previous word in the message 
 
 Install the .NET 10 SDK and use Bash (Git Bash on Windows). The repository includes `lib/Parley.Core.dll`. `build.sh`, CI and release packaging use this assembly by default. In the Parley workspace, `run.sh` builds with the sibling `parley-core` project when `ParleyCoreProject` is unset. Set `ParleyCoreProject` to the absolute path of another Core project to use it, or set it to an empty value to use the bundled assembly.
 
-The bundled DLL comes from `lib/netstandard2.1/Parley.Core.dll` in [Parley.Core.0.8.1.nupkg](https://github.com/DanilChizhikov/parley-core/releases/tag/0.8.1) at commit `dd2538ae6ff650d8d9aaac11f3b5535bd832019f000cf734b5aa776d6841d31b`. Its SHA-256 is `e37d74f50adc227fd14073adeeb3a3f1aedce25fa830e0ce68c13379832847f9`. When updating Core, use the same release assembly in both clients and refresh their checksums.
+**Unreleased develop Core snapshot:** The bundled `lib/Parley.Core.dll` is the reviewed netstandard2.1 Release build of [Core source commit `f1b29e6`](https://github.com/DanilChizhikov/parley-core/commit/f1b29e65532e3ce6f9dd3a8806618e57c22d6c1e4bfb28b0ac75205f99aa3710), merged unchanged into Core develop at `f3c36a96fcb655e280c66b2a3b81329d846307456ed945a1a3b89205c3a3c69b`. Its SHA-256 is `9530a7c1a808c278a85cd3cc389edf5e8bee7422aea51e3490838bd5a785a80d`. This is **not** the official 0.8.2 release assembly. It is pinned to allow reproducible Desktop develop builds and tests before the next Core release. Before publishing a Desktop release, replace the snapshot with the corresponding official Core release assembly, verify the checksum and use that same release assembly in both clients.
 
 ```sh
 ./scripts/build.sh

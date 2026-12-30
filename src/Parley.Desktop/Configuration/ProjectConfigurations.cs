@@ -2,6 +2,7 @@ using Parley.Core;
 using Parley.Core.Mcp;
 using Parley.Core.Skills;
 using Parley.Desktop.Infrastructure;
+using Parley.Desktop.Workspace;
 
 namespace Parley.Desktop.Configuration;
 
@@ -14,11 +15,13 @@ internal sealed class ProjectConfigurations(string global, ISecretStore secrets,
 
     private async Task<ProjectConfiguration> ReadAsync(string root, CancellationToken token)
     {
+        WorkspacePaths.RequireTestProfile();
         var files = new ConfigurationFiles();
         var loader = new SkillCatalogLoader(files);
         var skillsPath = Path.Combine(global, "skills");
         var skillPaths = new SkillCatalogPaths(root, skillsPath);
         var skills = await loader.LoadAsync(skillPaths, token);
+        WorkspacePaths.RequireTestProfile();
         var claudeSkills = ClaudeProjectSkills.Load(root);
 
         try
@@ -45,6 +48,7 @@ internal sealed class ProjectConfigurations(string global, ISecretStore secrets,
         (string Cwd, PermissionMode Mode, IProgress<McpServerStatus> Status) scope,
         CancellationToken token)
     {
+        WorkspacePaths.RequireTestProfile();
         var cwd = RegularPath.Check(scope.Cwd, directory: true);
         var activation = new McpActivation(cwd, secrets, transports)
         {

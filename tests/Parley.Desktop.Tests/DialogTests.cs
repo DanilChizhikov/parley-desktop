@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Threading;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Parley.Desktop.Shell;
 using Parley.Desktop.Workspace;
@@ -35,16 +36,62 @@ public sealed class DialogTests
         await RunAsync(VerifyParentClosureAsync, timeout.Token);
     }
 
-    [AssemblyCleanup]
-    public static async Task DisposeSessionAsync()
+    [TestMethod]
+    public async Task HeadlessDispatchCompletionDoesNotRunOnUiThread()
     {
-        if (Session.IsValueCreated)
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var dispatched = RunAsync(async () =>
         {
-            await Task.Run(Session.Value.Dispose);
+            Assert.IsTrue(Dispatcher.UIThread.CheckAccess());
+            entered.TrySetResult();
+            await release.Task.WaitAsync(timeout.Token);
+            return true;
+        }, timeout.Token);
+        try
+        {
+            await entered.Task.WaitAsync(timeout.Token);
+            var continuation = dispatched.ContinueWith(_ => Dispatcher.UIThread.CheckAccess(), CancellationToken.None,
+                TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            release.TrySetResult();
+            Assert.IsFalse(await continuation.WaitAsync(timeout.Token), "A test continuation must not resume on the headless session dispatcher thread.");
+        }
+        finally
+        {
+            release.TrySetResult();
+            await dispatched.WaitAsync(timeout.Token);
         }
     }
 
-    internal static Task RunAsync(Func<Task<bool>> test, CancellationToken token) => Session.Value.Dispatch(test, token);
+    [AssemblyCleanup]
+    public static async Task DisposeSessionAsync()
+    {
+        if (!Session.IsValueCreated) return;
+        Console.WriteLine("Disposing headless session.");
+        Console.Out.Flush();
+        await Session.Value.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(30));
+        Console.WriteLine("Headless session disposed.");
+        Console.Out.Flush();
+    }
+
+    internal static Task RunAsync(Func<Task<bool>> test, CancellationToken token)
+    {
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _ = CompleteAsync(Session.Value.Dispatch(test, token), completion);
+        return completion.Task;
+    }
+
+    private static async Task CompleteAsync(Task dispatched, TaskCompletionSource completion)
+    {
+        try
+        {
+            await dispatched.ConfigureAwait(false);
+            completion.SetResult();
+        }
+        catch (OperationCanceledException error) when (dispatched.IsCanceled) { completion.SetCanceled(error.CancellationToken); }
+        catch (Exception error) { completion.SetException(error); }
+    }
 
     private static async Task<bool> VerifyParentClosureAsync()
     {
