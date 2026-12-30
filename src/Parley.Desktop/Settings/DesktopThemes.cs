@@ -20,7 +20,7 @@ internal static class DesktopThemes
         }
     }
 
-    internal static bool IsDark(ThemeVariant variant) => variant == ThemeVariant.Dark || variant.InheritVariant == ThemeVariant.Dark;
+    internal static bool IsDark(ThemeVariant? variant) => variant == ThemeVariant.Dark || variant?.InheritVariant == ThemeVariant.Dark;
 
     internal static ThemeVariant Variant(DesktopTheme theme) => theme switch
     {

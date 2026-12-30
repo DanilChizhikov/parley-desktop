@@ -21,6 +21,16 @@ namespace Parley.Desktop.Tests;
 public sealed class AzurThemeTests
 {
     [TestMethod]
+    public void ThemeClassificationIsSafeWhileInheritedVariantIsDetached()
+    {
+        Assert.IsFalse(DesktopThemes.IsDark(null));
+        Assert.IsFalse(DesktopThemes.IsDark(ThemeVariant.Default));
+        Assert.IsFalse(DesktopThemes.IsDark(ThemeVariant.Light));
+        Assert.IsTrue(DesktopThemes.IsDark(ThemeVariant.Dark));
+        Assert.IsTrue(DesktopThemes.IsDark(DesktopThemes.Dracula));
+    }
+
+    [TestMethod]
     [DataRow("Graphite", 5, true, "#2A2D31", "#6CC7EE")]
     [DataRow("Sunset", 6, true, "#35192F", "#7DDAD2")]
     [DataRow("Cherry", 7, false, "#F8EBEF", "#0B6F66")]
