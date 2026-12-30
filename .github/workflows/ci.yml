@@ -11,13 +11,29 @@ permissions:
 jobs:
   desktop-tests:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6.0.3
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-desktop-dotnet
+      - name: Restore Desktop
+        run: dotnet restore Parley.slnx
+      - name: Build Desktop
+        run: dotnet build Parley.slnx --configuration Release --no-restore
       - name: Test Desktop
-        run: dotnet test Parley.slnx --configuration Release
+        run: >-
+          dotnet test Parley.slnx --configuration Release --no-build --no-restore
+          --logger "console;verbosity=normal" --logger trx --results-directory TestResults
+          --blame-hang --blame-hang-timeout 2m --blame-hang-dump-type none
+      - name: Retain stalled test sequence
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-test-sequence
+          path: TestResults/**/*_Sequence.xml
+          if-no-files-found: ignore
+          retention-days: 7
 
   issue-status:
     runs-on: ubuntu-latest
