@@ -339,6 +339,8 @@
   <data name="ChatDetails" xml:space="preserve"><value>Details</value></data>
   <data name="CloseDetails" xml:space="preserve"><value>Close chat details</value></data>
   <data name="EmptyDetails" xml:space="preserve"><value>Open a chat to see its details.</value></data>
+  <data name="ResizeAgentDetails" xml:space="preserve"><value>Resize agent details</value></data>
+  <data name="ResizeAgentDetailsHelp" xml:space="preserve"><value>Drag to resize agent details. Double-click to reset the width.</value></data>
   <data name="DetailsTodos" xml:space="preserve"><value>Todos</value></data>
   <data name="DetailsPlan" xml:space="preserve"><value>Plan</value></data>
   <data name="DetailsTasks" xml:space="preserve"><value>Tasks</value></data>

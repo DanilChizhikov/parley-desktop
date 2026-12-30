@@ -13,6 +13,7 @@ internal sealed record WorkspacePreferences
     public int MaxDelegationHops { get; init; } = 4;
     public bool OpenSignInLinks { get; init; } = true;
     public double SidePanelWidth { get; init; }
+    public double AgentGraphDetailsWidth { get; init; }
     public DesktopUpdateChannel UpdateChannel { get; init; }
     public bool DownloadUpdatesAutomatically { get; init; } = true;
 
