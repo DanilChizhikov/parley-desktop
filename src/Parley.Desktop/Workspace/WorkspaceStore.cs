@@ -30,9 +30,6 @@ internal sealed class WorkspaceStore(string directory, ISessionFileLocks locks, 
         }
     }
 
-    // Authorization is read-only but linearized with preference/rule changes.
-    // The caller must supply a bounded synchronous decision, not dispatch to UI
-    // or wait for another workspace operation while this lock is retained.
     internal async Task<bool> AuthorizeApprovalAsync(Func<WorkspaceState, bool> admit,
         Func<CancellationToken, ValueTask> verify, CancellationToken token)
     {
