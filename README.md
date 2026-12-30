@@ -34,7 +34,7 @@ The screenshots use the built-in preview with sample project data. See the [chan
 
 ### Follow delegated work
 
-Open the agent graph to see how tasks are connected. Select a child agent to inspect its activity or open its chat. Use the menu next to **New chat** to start an orchestrator, worker or reviewer chat. Configure custom Markdown role presets under **Preferences → MCP and skills → Role presets**.
+Open the agent graph to see how tasks are connected. Drag the graph canvas to pan and drag the Details divider to resize the inspector. Select a child agent to inspect its activity or open its chat. Use the menu next to **New chat** to start an orchestrator, worker or reviewer chat. Configure custom Markdown role presets under **Preferences → MCP and skills → Role presets**.
 
 ![The agent graph showing two completed subtasks in the light theme](docs/parley-agents.png)
 
@@ -50,7 +50,7 @@ The lead uses the normal parent chat with Claude Code, Codex or a configured Ope
 
 Open **Personal Dot** from the left workspace rail. The pinned conversation and additional conversations have their own local history and do not require a coding project. This preview does not synchronize the main ChatGPT conversation and does not provide a public interactive API to Personal Dot.
 
-1. Configure or obtain access to a trusted private relay supporting the [Core v1 protocol](https://github.com/DanilChizhikov/parley-core/blob/f3c36a96fcb655e280c66b2a3b81329d846307456ed945a1a3b89205c3a3c69b/docs/personal-dot.md). No relay endpoint or credential is bundled.
+1. Configure or obtain access to a trusted private relay supporting the [Core v1 protocol](https://github.com/DanilChizhikov/parley-core/blob/0.9.0/docs/personal-dot.md). No relay endpoint or credential is bundled.
 2. Open **Personal Dot → Connection settings**, select the relay connection method, enter its HTTPS base URL and access token, then save and test. Credentials are stored in the operating system credential store. A successful non-mutating test proves authenticated reachability, not an active Dot event subscription.
 3. Send a typed message. Relay acceptance does not prove delivery or execution. A pending or uncertain attempt is retained across interruptions and is not automatically resent. Replies are read asynchronously; there is no guaranteed realtime response. Tasks and Graph display actual reported updates, not inferred execution.
 
@@ -87,7 +87,7 @@ Agent turns have no artificial total duration limit. Long-running tasks can fini
 
 Sending while a turn is running queues your message. Choose **Send** on a queued message to deliver it to the running Claude Code or Codex turn when supported. If delivery needs a new turn, **Stop and send** interrupts the current turn and sends that message next. Check the conversation before retrying a message marked **Unconfirmed**.
 
-Choose **System**, **Light**, **Dark**, or **Dracula** in **Preferences → Appearance**.
+Choose **System**, **Light**, **Dark**, **Dracula**, **Graphite**, **Sunset**, **Cherry**, or **Mint** in **Preferences → Appearance**.
 
 The workspace rail switches between chats and the agent graph. Filter projects with **Needs attention**, use **Chat | Files** in the workspace header, and open the Details panel with **Ctrl/Command+I**. **Ctrl/Command+B** toggles the sidebar and **Ctrl/Command+,** opens Preferences.
 
@@ -155,7 +155,7 @@ On macOS, press **Option+Backspace** to delete the previous word in the message 
 
 Install the .NET 10 SDK and use Bash (Git Bash on Windows). The repository includes `lib/Parley.Core.dll`. `build.sh`, CI and release packaging use this assembly by default. In the Parley workspace, `run.sh` builds with the sibling `parley-core` project when `ParleyCoreProject` is unset. Set `ParleyCoreProject` to the absolute path of another Core project to use it, or set it to an empty value to use the bundled assembly.
 
-**Unreleased develop Core snapshot:** The bundled `lib/Parley.Core.dll` is the reviewed netstandard2.1 Release build of [Core source commit `f1b29e6`](https://github.com/DanilChizhikov/parley-core/commit/f1b29e65532e3ce6f9dd3a8806618e57c22d6c1e4bfb28b0ac75205f99aa3710), merged unchanged into Core develop at `f3c36a96fcb655e280c66b2a3b81329d846307456ed945a1a3b89205c3a3c69b`. Its SHA-256 is `9530a7c1a808c278a85cd3cc389edf5e8bee7422aea51e3490838bd5a785a80d`. This is **not** the official 0.8.2 release assembly. It is pinned to allow reproducible Desktop develop builds and tests before the next Core release. Before publishing a Desktop release, replace the snapshot with the corresponding official Core release assembly, verify the checksum and use that same release assembly in both clients.
+**Bundled Core release:** `lib/Parley.Core.dll` is the netstandard2.1 assembly from the official [Parley Core 0.9.0 release](https://github.com/DanilChizhikov/parley-core/releases/tag/0.9.0), built from [source commit `8dd49c5`](https://github.com/DanilChizhikov/parley-core/commit/8dd49c5ef583a475226db61c8c258b5b7015992708e198a1f90c7e523204d32b). The DLL SHA-256 is `6251d1e8bf1abafd12af6d82fac6cc1e3ab90797321e416549bf06de14f89911`. The published `Parley.Core.0.9.0.nupkg` SHA-256 is `cbef366840dae803158ef8477199b8ccc09e31b51ca141592d565cedeb8a8a95`. Both clients should use this same release assembly. Defined experimental relay limits and consent requirements continue to apply.
 
 ```sh
 ./scripts/build.sh

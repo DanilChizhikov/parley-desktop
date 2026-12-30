@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.11.0] - 2026-12-30
+
+### Added
+
+- Experimental **Personal Dot** workspace in the left rail, with a configured trusted private HTTPS relay, a pinned local conversation, independent conversations, and reported tasks and graph updates. Ordinary completed or empty conversations can be removed locally. This preview does not synchronize the main ChatGPT chat, expose a public Dot API, or send project context or attachments.
+- Optional per-chat automatic approval of supported ordinary tools, including before the first message. Existing project rules remain the default; the wider policy requires explicit confirmation. New chats start with the switch off, and plan, question, grant, diagnostic and other mandatory approvals remain manual.
+- Four additional appearance themes: Graphite, Sunset, Cherry and Mint.
+
+### Changed
+
+- Updated the bundled assembly to the official Parley Core 0.9.0 release.
+- The Personal Dot workspace uses bounded asynchronous relay polling with a pending-response indicator, compact delivery states, and independently accessible Tasks and Graph views. Replies are not guaranteed realtime.
+- Agent graph details have a resizable divider, centered empty states and a square-edged canvas.
+- Release descriptions include a platform download table and checksums.
+
+### Fixed
+
+- Claude Code, Codex and OpenAI-compatible chats keep the displayed plan, task checklist and effective permission mode synchronized with provider updates and plan approval.
+- MCP and Skills panels no longer show duplicated entries or empty states when refreshed or reopened.
+- Improved shield contrast across themes, rounded the update button consistently, and preserved syntax-highlighting theme classification while chat views detach.
+
 ## [0.10.0] - 2026-12-28
 
 ### Added
