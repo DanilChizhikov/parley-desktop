@@ -1,0 +1,102 @@
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Layout;
+using Avalonia.Media;
+
+namespace Parley.Desktop.Chat.Cards;
+
+internal sealed class ProposalReviewCard
+{
+    private readonly Action<string> _submit;
+    private readonly TextBox _comment = new() { PlaceholderText = "Reply with 2b or add a comment" };
+    private readonly Button _finish = RequestCardParts.Action("Accept all", "plan-accept");
+
+    internal ProposalRound Round { get; }
+    internal StackPanel Body { get; } = new() { Spacing = 10 };
+    internal StackPanel Footer { get; } = new() { Spacing = 6 };
+
+    internal ProposalReviewCard(ProposalRound round, Action<string> submit)
+    {
+        Round = round;
+        _submit = submit;
+        var feedback = RequestCardParts.Action("Send feedback", "small");
+        feedback.Click += (_, _) => Send(false);
+        _comment.KeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Enter)
+                return;
+            e.Handled = true;
+            Send(false);
+        };
+        _finish.Click += (_, _) => Send(true);
+        Footer.Children.Add(_comment);
+        Footer.Children.Add(feedback);
+        Footer.Children.Add(_finish);
+        Refresh();
+    }
+
+    private void Send(bool finish)
+    {
+        if (!Footer.IsEnabled)
+            return;
+        var comment = _comment.Text ?? string.Empty;
+        if (Round.TryReply(comment))
+        {
+            _comment.Text = null;
+            Refresh();
+            return;
+        }
+        Footer.IsEnabled = false;
+        Body.IsEnabled = false;
+        var message = Round.Feedback(comment, finish);
+        _submit(message);
+    }
+
+    private void Refresh()
+    {
+        Body.Children.Clear();
+        var count = Round.Items.Count;
+        var open = Round.Open;
+        _finish.Content = open == 0 ? "View plan" : "Accept all";
+        var summary = $"{count - open} of {count} decided · {open} open";
+        var status = RequestCardParts.Description(summary);
+        Body.Children.Add(status);
+        for (var index = 0; index < count; index++)
+        {
+            var item = Round.Items[index];
+            var title = new TextBlock { Text = $"{index + 1}. {item.Title}", TextWrapping = TextWrapping.Wrap,
+                FontWeight = FontWeight.SemiBold };
+            Body.Children.Add(title);
+            var reason = RequestCardParts.Description(item.Why);
+            var explanation = new Expander { Header = "Why this approach?", Content = reason,
+                HorizontalAlignment = HorizontalAlignment.Stretch };
+            Body.Children.Add(explanation);
+            if (item.Choice is { } chosen)
+            {
+                var answer = $"✓ {chosen}. {item.Option(chosen)}";
+                var label = RequestCardParts.Description(answer);
+                Body.Children.Add(label);
+                var undo = RequestCardParts.Action("Undo", "small");
+                undo.Click += (_, _) => Choose(item, null);
+                Body.Children.Add(undo);
+                continue;
+            }
+            for (var letter = 'A'; letter <= 'C'; letter++)
+            {
+                var option = letter;
+                var text = new TextBlock { Text = $"{option}. {item.Option(option)}", TextWrapping = TextWrapping.Wrap };
+                var button = new Button { Content = text, HorizontalAlignment = HorizontalAlignment.Stretch };
+                if (option == 'A')
+                    button.Classes.Add("plan-accept");
+                button.Click += (_, _) => Choose(item, option);
+                Body.Children.Add(button);
+            }
+        }
+    }
+
+    private void Choose(Proposal item, char? choice)
+    {
+        item.Choice = choice;
+        Refresh();
+    }
+}

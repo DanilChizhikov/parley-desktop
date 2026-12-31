@@ -49,6 +49,8 @@
   <data name="ModeAcceptEdits" xml:space="preserve"><value>Accept Edits</value></data>
   <data name="ModePlan" xml:space="preserve"><value>Plan</value></data>
   <data name="ModeGuidedInterview" xml:space="preserve"><value>Guided Interview</value></data>
+  <data name="ModeProposalReview" xml:space="preserve"><value>Proposal Review</value></data>
+  <data name="ModeHintProposalReview" xml:space="preserve"><value>Compare recommendations and alternatives before reviewing a final plan.</value></data>
   <data name="ModeHintGuidedInterview" xml:space="preserve"><value>Resolve questions in rounds and draft a glossary and decision records.</value></data>
   <data name="ModeAuto" xml:space="preserve"><value>Auto (Claude Code)</value></data>
   <data name="ModeDontAsk" xml:space="preserve"><value>Don’t ask</value></data>

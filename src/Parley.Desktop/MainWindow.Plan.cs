@@ -14,6 +14,7 @@ public sealed partial class MainWindow
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<ChatTranscript, PresentedPlan> _presentedPlans = new();
 
     private sealed record PresentedPlan(Guid Turn, string? Call);
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<ChatTranscript, ProposalReviewCard> _proposals = new();
 
     private static string? ReviewText(ProjectChat chat)
     {
@@ -38,6 +39,7 @@ public sealed partial class MainWindow
 
         var key = new PresentedPlan(turn, pending?.Call.Id);
         _presentedPlans.AddOrUpdate(chat.Transcript, key);
+        PrepareProposals(chat, pending, turn);
         DetailsTabs.Select(ChatDetailsSection.Plan, notify: false);
         ChatDetailsSearch.Text = null;
         ChatDetailsScroll.Offset = default;
@@ -46,13 +48,49 @@ public sealed partial class MainWindow
             SetSidebarCollapsed(true);
     }
 
+    private void PrepareProposals(ProjectChat chat, PendingApproval? pending, Guid turn)
+    {
+        var transcript = chat.Transcript;
+        _proposals.TryGetValue(transcript, out var previous);
+        _proposals.Remove(transcript);
+        if (chat.Session.Options.Planning != PlanningStyle.ProposalReview || ReviewText(chat) is not { } text)
+            return;
+        var round = ProposalRound.Parse(text, previous?.Round);
+        if (round is null)
+            return;
+
+        var card = new ProposalReviewCard(round, message =>
+        {
+            if (!ReferenceEquals(Chat, chat) || !HasPlanReview(chat) || chat.Approval != pending)
+                return;
+            if (pending is not null)
+            {
+                var feedback = new ApprovalDecision(false, Message: message);
+                pending.Respond(feedback);
+            }
+            else if (transcript.ReviewableResponse == turn)
+            {
+                var next = new ChatSubmission(message, chat.Session.Profile, PermissionMode.Plan)
+                {
+                    Options = chat.Session.Options, PresentationPrompt = "Review proposal decisions"
+                };
+                chat.Start(next, _lifetime.Token);
+            }
+        });
+        _proposals.Add(transcript, card);
+    }
+
     private void RenderPlanActions(ProjectChat chat)
     {
         if (!HasPlanReview(chat))
             return;
 
         Control actions;
-        if (chat.Approval is { } approval)
+        if (_proposals.TryGetValue(chat.Transcript, out var proposals))
+        {
+            actions = proposals.Footer;
+        }
+        else if (chat.Approval is { } approval)
         {
             if (!_requestCards.TryGetValue(approval, out var cached))
             {
