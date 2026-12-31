@@ -6,7 +6,8 @@ using Parley.Desktop.Chat.Lead;
 namespace Parley.Desktop.Chat;
 
 internal sealed class DesktopSessionTools(
-    (Action<ChatDelegation> Submit, IReadOnlyList<string> Targets)? delegation = null, LeadPlanCapture? lead = null) : IToolProvider, IBoundedToolExecutor
+    (Action<ChatDelegation> Submit, IReadOnlyList<string> Targets)? delegation = null, LeadPlanCapture? lead = null,
+    FolderTools? folders = null) : IToolProvider, IBoundedToolExecutor
 {
     internal const string DescribeSession = "describe_session";
     internal const string AskUser = "ask_user";
@@ -27,12 +28,20 @@ internal sealed class DesktopSessionTools(
             { Effect = ToolEffect.UserInput }
     ];
 
-    public IReadOnlyList<ToolDefinition> Tools { get; } = lead is not null ? [.. BaseTools, LeadPlanTool]
-        : delegation is { } route
-        ? [.. BaseTools, DescribeDelegation(route.Targets)] : BaseTools;
+    public IReadOnlyList<ToolDefinition> Tools { get; } = Definitions(delegation, lead, folders);
+
+    private static IReadOnlyList<ToolDefinition> Definitions(
+        (Action<ChatDelegation> Submit, IReadOnlyList<string> Targets)? delegation, LeadPlanCapture? lead, FolderTools? folders)
+    {
+        ToolDefinition[] tools = lead is not null ? [.. BaseTools, LeadPlanTool]
+            : delegation is { } route ? [.. BaseTools, DescribeDelegation(route.Targets)] : BaseTools;
+        return folders is null ? tools : [.. tools, .. FolderTools.Definitions];
+    }
 
     public bool ValidateArguments(ToolCall call)
     {
+        if (FolderTools.Owns(call.Name))
+            return folders is not null && FolderTools.Valid(call);
         var arguments = JObject.Parse(call.ArgumentsJson);
         return call.Name switch
         {
@@ -47,6 +56,8 @@ internal sealed class DesktopSessionTools(
     public ValueTask<ToolCompleted> ExecuteAsync(BoundedToolInvocation invocation, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        if (folders is not null && FolderTools.Owns(invocation.Call.Name))
+            return folders.RunAsync(invocation.Call, invocation.Mode, cancellationToken);
         if (invocation.Call.Name == SubmitLeadPlan)
         {
             var planResult = invocation.Mode is not (PermissionMode.Plan or PermissionMode.DontAsk) && lead is not null

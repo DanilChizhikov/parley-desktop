@@ -76,13 +76,14 @@ public sealed partial class MainWindow
         get
         {
             var mode = Chat?.Session.NextMode ?? Chat?.Session.Mode ?? Project?.DraftMode ?? _workspace.Preferences.DefaultPermission;
-            var modes = ComposerModes(ComposerProfile.Kind, Chat?.WorktreeAvailable == true);
+            var modes = ComposerModes(ComposerProfile.Kind, Chat?.WorktreeAvailable == true, Project?.IsMultiFolder == true);
             return Array.IndexOf(modes, mode) >= 0 ? mode : PermissionMode.Manual;
         }
     }
 
-    private static PermissionMode[] ComposerModes(BackendKind kind, bool worktree) => (kind, worktree) switch
+    internal static PermissionMode[] ComposerModes(BackendKind kind, bool worktree, bool multiFolder = false) => (kind, worktree) switch
     {
+        (BackendKind.Codex, _) when !ProjectFolderAccess.AllowsAcceptEdits(kind, multiFolder) => LegacySharedCodexModes,
         (BackendKind.Claude, true) => ClaudeWorktreeModes,
         (BackendKind.Claude, false) => ClaudeModes,
         (_, true) => WorktreeModes,
@@ -276,7 +277,7 @@ public sealed partial class MainWindow
         var selected = models.FirstOrDefault(item => item.Id == (profile.Model ?? string.Empty));
         var supportsEffort = ModelChoice.Levels(profile, catalog).Count > 0;
         ActiveChatPane.ShowModel(profile, selected?.DisplayName ?? label, supportsEffort);
-        var modes = ComposerModes(profile.Kind, chat?.WorktreeAvailable == true);
+        var modes = ComposerModes(profile.Kind, chat?.WorktreeAvailable == true, project?.IsMultiFolder == true);
         if (!ReferenceEquals(_shownModes, modes))
         {
             _shownModes = modes;
@@ -330,6 +331,7 @@ public sealed partial class MainWindow
             return;
         }
 
+        mode = ProjectFolderAccess.NormalizeMode(profile.Kind, project.IsMultiFolder, mode);
         if (Chat is { } chat)
         {
             if (!chat.CanSend)
@@ -743,7 +745,7 @@ public sealed partial class MainWindow
                 var slash = fragment.LastIndexOf('/');
                 var directory = slash < 0 ? string.Empty : fragment[..slash];
                 var filter = fragment[(slash + 1)..];
-                var files = new ProjectFiles(Chat?.WorkingDirectory ?? project.Root);
+                var files = new ProjectFiles(Chat?.WorkingDirectory ?? project.Root, project.Folders);
                 var children = await files.ListAsync(directory, token);
                 entries = children.Where(file => file.Name.StartsWith(filter, StringComparison.OrdinalIgnoreCase))
                     .Select(file => ("@" + file.RelativePath.Replace('\\', '/') + (file.IsDirectory ? "/" : string.Empty), (string?)null));

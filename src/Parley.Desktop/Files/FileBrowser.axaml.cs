@@ -93,9 +93,9 @@ public sealed partial class FileBrowser : UserControl, IDisposable
         _highlighting?.Dispose();
     }
 
-    internal void SetRoot(string? root, string? projectName)
+    internal void SetRoot(string? root, string? projectName, IReadOnlyList<ProjectFolder>? folders = null)
     {
-        if (WorkspacePaths.Equal(_files?.Root, root) || IsDirty)
+        if (IsDirty || WorkspacePaths.Equal(_files?.Root, root) && (_files is null || _files.Folders.SequenceEqual(folders ?? [])))
         {
             return;
         }
@@ -103,12 +103,24 @@ public sealed partial class FileBrowser : UserControl, IDisposable
         _rootLifetime?.Cancel();
         _rootLifetime?.Dispose();
         _fileRead?.Cancel();
-        _files = root is null ? null : new ProjectFiles(root);
+        _files = root is null ? null : new ProjectFiles(root, folders);
         _changes.Clear();
         _rootLifetime = root is null ? null : new CancellationTokenSource();
         SetUsageRoot(_files, _rootLifetime?.Token ?? default);
         ClearFile();
         FileTree.Items.Clear();
+        if (_files is { Folders.Count: > 0 })
+        {
+            for (var index = 0; index < _files.Folders.Count; index++)
+            {
+                var folder = _files.Folders[index];
+                var folderEntry = new ProjectFileEntry(folder.Alias, folder.Alias, true);
+                var node = CreateItem(folderEntry);
+                ToolTip.SetTip(node, folder.Path);
+                FileTree.Items.Add(node);
+            }
+            return;
+        }
         if (root is not null)
         {
             var name = projectName ?? Path.GetFileName(root);
@@ -178,7 +190,7 @@ public sealed partial class FileBrowser : UserControl, IDisposable
         var path = reference.Path;
         if (Path.IsPathFullyQualified(path))
         {
-            path = Path.GetRelativePath(files.Root, path);
+            path = files.RelativePath(path);
         }
 
         var resolved = files.Resolve(path, directory: false);

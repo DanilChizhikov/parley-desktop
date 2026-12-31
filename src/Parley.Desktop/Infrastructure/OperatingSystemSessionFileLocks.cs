@@ -13,16 +13,21 @@ internal sealed class OperatingSystemSessionFileLocks : ISessionFileLocks
     private const int LinuxCloseOnExec = 0x80000;
     private const int NoSuchFile = 2;
     private const int ExclusiveNonblocking = 2 | 4;
+    private const int SharedNonblocking = 1 | 4;
 
     public IDisposable? TryAcquire(string path) => TryAcquireFile(path);
 
-    internal SafeFileHandle? TryAcquireFile(string path)
+    internal SafeFileHandle? TryAcquireFile(string path) => TryAcquireFile(path, false);
+
+    internal IDisposable? TryAcquireShared(string path) => TryAcquireFile(path, true);
+
+    private SafeFileHandle? TryAcquireFile(string path, bool shared)
     {
         if (OperatingSystem.IsWindows())
         {
             try
             {
-                return File.OpenHandle(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+                return File.OpenHandle(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, shared ? FileShare.ReadWrite : FileShare.None);
             }
             catch (IOException error) when (error.HResult == WindowsSharingViolation)
             {
@@ -32,18 +37,18 @@ internal sealed class OperatingSystemSessionFileLocks : ISessionFileLocks
 
         if (OperatingSystem.IsMacOS())
         {
-            return TryAcquireUnix(path, MacCloseOnExec, 35);
+            return TryAcquireUnix(path, MacCloseOnExec, 35, shared);
         }
 
         if (OperatingSystem.IsLinux())
         {
-            return TryAcquireUnix(path, LinuxCloseOnExec, 11);
+            return TryAcquireUnix(path, LinuxCloseOnExec, 11, shared);
         }
 
         throw new PlatformNotSupportedException("Session locking requires Windows, macOS or Linux.");
     }
 
-    private static SafeFileHandle? TryAcquireUnix(string path, int flags, int wouldBlock)
+    private static SafeFileHandle? TryAcquireUnix(string path, int flags, int wouldBlock, bool shared)
     {
         var openFlags = flags | ReadWrite;
         var descriptor = Open(path, openFlags);
@@ -59,7 +64,7 @@ internal sealed class OperatingSystemSessionFileLocks : ISessionFileLocks
         }
 
         var handle = new SafeFileHandle(descriptor, true);
-        if (Flock(handle, ExclusiveNonblocking) == 0)
+        if (Flock(handle, shared ? SharedNonblocking : ExclusiveNonblocking) == 0)
         {
             return handle;
         }

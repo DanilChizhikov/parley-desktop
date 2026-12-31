@@ -11,7 +11,7 @@ internal sealed class BackendFactory(IProcessRunner processes, HttpClient http, 
 {
     internal IAgentBackend Create(BackendProfile profile) => Create(profile, null);
 
-    internal IAgentBackend Create(BackendProfile profile, Launch.ClaudeLaunch? launch)
+    internal IAgentBackend Create(BackendProfile profile, Launch.ClaudeLaunch? launch, ProjectFolderAccess? folders = null)
     {
         if (preview)
         {
@@ -22,7 +22,7 @@ internal sealed class BackendFactory(IProcessRunner processes, HttpClient http, 
         {
             BackendKind.Claude when launch is not null => CreateClaude(profile, launch),
             BackendKind.Claude => CreateClaude(profile),
-            BackendKind.Codex => CreateCodex(profile),
+            BackendKind.Codex => CreateCodex(profile, folders),
             BackendKind.OpenAi => CreateOpenAi(profile),
             _ => throw new AgentBackendException("backend_required", "Select a backend.")
         };
@@ -152,7 +152,7 @@ internal sealed class BackendFactory(IProcessRunner processes, HttpClient http, 
         return await host.RunAsync(request, token);
     }
 
-    private CodexBackend CreateCodex(BackendProfile profile)
+    private CodexBackend CreateCodex(BackendProfile profile, ProjectFolderAccess? folders)
     {
         var executable = CliLocator.Find(profile.Executable, "codex");
         var home = profile.ConfigDirectory;
@@ -175,6 +175,8 @@ internal sealed class BackendFactory(IProcessRunner processes, HttpClient http, 
             ThreadDeveloperInstructions = "When user input is required, use the blocking request_user_input tool. Wait for the answer before proposing a plan. Do not use request_user_input_async for decisions.",
             NativeHome = home
         };
+        if (folders is not null)
+            folders.ConfigureCodex(options);
         return new CodexBackend(processes, options);
     }
 

@@ -56,7 +56,7 @@ public sealed partial class MainWindow
     private void RenderDraftWorktree(ChatPaneView pane, ProjectChat chat)
     {
         var option = pane.UseWorktree;
-        option.IsVisible = chat.IsDraft;
+        option.IsVisible = chat.IsDraft && _workspace.Find(chat.Root)?.IsMultiFolder != true;
         pane.WorktreePreview.IsVisible = chat.Session.DraftWorktree == true;
         if (!chat.IsDraft)
         {
@@ -113,12 +113,14 @@ public sealed partial class MainWindow
 
     private async Task ShowNewWorktreeAsync(string? root)
     {
-        if (_workspace.Projects.Count == 0)
+        var projects = _workspace.Projects.Where(item => !item.IsMultiFolder).ToArray();
+        if (projects.Length == 0 || root is not null && _workspace.Find(root)?.IsMultiFolder == true)
         {
             return;
         }
 
-        var context = (_workspace, root, _roleCatalog.Roles.Values.AsEnumerable());
+        var single = _workspace with { Projects = projects };
+        var context = (single, root, _roleCatalog.Roles.Values.AsEnumerable());
         var dialog = new NewWorktreeChatDialog(context, _worktrees.Commands);
         if (await dialog.ShowDialog(this) is not { } request ||
             !await FilePane.CloseForWorkspaceChangeAsync(this))

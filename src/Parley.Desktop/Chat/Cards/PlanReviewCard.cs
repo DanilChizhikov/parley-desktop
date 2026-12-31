@@ -43,10 +43,13 @@ internal sealed class PlanReviewCard : StackPanel
         {
             var review = RequestCardParts.Action(UiText.Get("ApprovePlanReview"), string.Empty);
             review.Click += (_, _) => Approve(respond, PermissionMode.Manual);
-            var edits = RequestCardParts.Action(UiText.Get("ApproveEdits"), "plan-accept");
-            edits.Click += (_, _) => Approve(respond, PermissionMode.AcceptEdits);
             Children.Add(review);
-            Children.Add(edits);
+            if (context.AllowAcceptEdits)
+            {
+                var edits = RequestCardParts.Action(UiText.Get("ApproveEdits"), "plan-accept");
+                edits.Click += (_, _) => Approve(respond, PermissionMode.AcceptEdits);
+                Children.Add(edits);
+            }
         }
         if (discard is not null)
         {

@@ -42,6 +42,9 @@ internal sealed partial class ProjectChat : IAsyncDisposable
     private SessionAccess Access => _access ?? throw new InvalidOperationException("The chat is still a draft.");
     private SessionAccess? _previewOwner;
     private AgentSession? _agent;
+    private IDisposable? _folderUse;
+    private bool _folderTurnActive, _folderUseUncertain;
+    private int _disposingAgents;
     private Launch.ClaudeStreamFacts? _facts;
     private string? _launchFingerprint;
     private Task? _run;
@@ -141,6 +144,7 @@ internal sealed partial class ProjectChat : IAsyncDisposable
     internal Func<ApprovedModeChange, Task<SavedSession>>? PersistApprovedMode { get; set; }
     internal Action<ChatSubmission>? RestoreDraft { get; set; }
     internal Func<string?>? ReadProjectInstructions { get; set; }
+    internal ProjectFolderAccess? ProjectFolders { get; init; }
     internal Func<IReadOnlyList<ToolAllowRule>>? ReadAllowRules { get; set; }
     internal Func<SavedSession, Func<IReadOnlyList<ToolAllowRule>, bool, bool, bool>,
         CancellationToken, Task<bool>>? VerifyAutoApproval { get; set; }
@@ -332,6 +336,7 @@ internal sealed partial class ProjectChat : IAsyncDisposable
     {
         if (CanSend)
         {
+            mode = ProjectFolderAccess.NormalizeMode(profile.Kind, ProjectFolders is not null, mode);
             if ((Session.NextProfile ?? Session.Profile) != profile || (Session.NextMode ?? Session.Mode) != mode)
                 ProposalReview.Reset();
             Session = Session with { NextProfile = profile, NextMode = mode, SelectionRevision = Guid.NewGuid() };
@@ -1006,7 +1011,10 @@ internal sealed partial class ProjectChat : IAsyncDisposable
                 }
                 _nativeDiscardIntent = null;
                 if (failure is null)
+                {
                     _retiredRuntimeCleanupUncertain = false;
+                    ReleaseFolderUseIfIdle();
+                }
                 else
                 {
                     RetiredRuntimeQuarantine.TryAdd(Session.ActiveRuntime, this);
@@ -1073,19 +1081,41 @@ internal sealed partial class ProjectChat : IAsyncDisposable
 
     private async Task DisposeAgentAsync()
     {
+        _disposingAgents++;
         var agent = _agent;
         _agent = null;
-        if (agent is not null)
+        try
         {
-            await agent.DisposeAsync();
+            if (agent is not null)
+                await agent.DisposeAsync();
+            await DisposeToolsAsync();
+            if (_backgroundTasks.Count > 0)
+            {
+                _backgroundTasks = [];
+                Changed?.Invoke(this);
+            }
         }
+        catch
+        {
+            // A failed native drain is not proof that its old folder authority
+            // is gone. Retain the share rather than advertise a completed revoke.
+            if (_folderUse is not null) _folderUseUncertain = true;
+            throw;
+        }
+        finally
+        {
+            _disposingAgents--;
+            ReleaseFolderUseIfIdle();
+        }
+    }
 
-        await DisposeToolsAsync();
-        if (_backgroundTasks.Count > 0)
-        {
-            _backgroundTasks = [];
-            Changed?.Invoke(this);
-        }
+    private void ReleaseFolderUseIfIdle()
+    {
+        if (_folderTurnActive || _folderUseUncertain || _disposingAgents != 0 ||
+            _nativeDiscardIntent is not null || _retiredRuntimeCleanupUncertain ||
+            _agent is { HasPendingTurn: true } || _agent?.BackgroundTasks.Count > 0)
+            return;
+        Interlocked.Exchange(ref _folderUse, null)?.Dispose();
     }
 
     private async Task DisposeRetiredAgentAsync()
@@ -1271,6 +1301,21 @@ internal sealed partial class ProjectChat : IAsyncDisposable
 
     private async Task<TurnStatus> RunProviderTurnAsync(ChatSubmission submission, WorktreeAutoMerge? autoMerge, CancellationToken token)
     {
+        if (ProjectFolders is not { } folders)
+            return await RunProviderTurnCoreAsync(submission, autoMerge, token);
+
+        _folderUse ??= await folders.AcquireUseAsync(token);
+        _folderTurnActive = true;
+        try { return await RunProviderTurnCoreAsync(submission, autoMerge, token); }
+        finally
+        {
+            _folderTurnActive = false;
+            ReleaseFolderUseIfIdle();
+        }
+    }
+
+    private async Task<TurnStatus> RunProviderTurnCoreAsync(ChatSubmission submission, WorktreeAutoMerge? autoMerge, CancellationToken token)
+    {
         if (InteractivePlanReview)
             ProposalReview.BeginSubmission(submission);
         var sharedWorktree = Session.LeadWorktreeOwner;
@@ -1322,7 +1367,7 @@ internal sealed partial class ProjectChat : IAsyncDisposable
         var snapshot = skills.AddCapabilities(previous.Capabilities);
         var updatedSkills = !snapshot.Features.SequenceEqual(previous.Capabilities.Features, StringComparer.Ordinal);
         var mode = submission.Mode == PermissionMode.BypassPermissions && (switching || !WorktreeAvailable)
-            ? PermissionMode.Manual : submission.Mode;
+            ? PermissionMode.Manual : ProjectFolderAccess.NormalizeMode(profile.Kind, ProjectFolders is not null, submission.Mode);
         var mcpRevision = turn.McpAllowed && ProjectConfigurations.AllowsMcp(mode) &&
             turn.Configuration.Servers.Any(name => !servers.Contains(name, StringComparer.Ordinal))
             ? turn.Configuration.McpSnapshot?.Revision : null;
@@ -1484,6 +1529,11 @@ internal sealed partial class ProjectChat : IAsyncDisposable
         if (!submission.Continuation)
         {
             prompt = ChatContext.Compose(submission, Session.PendingContext);
+            if (ProjectFolders is { } folders)
+            {
+                var instructions = await folders.InstructionsAsync(token);
+                prompt = ChatContext.AppendContext(prompt, instructions);
+            }
             if (submission.DelegatedContext is { } delegationContext)
             {
                 prompt = ChatContext.AppendContext(prompt, delegationContext);
@@ -1680,6 +1730,15 @@ internal sealed partial class ProjectChat : IAsyncDisposable
 
     private async Task VerifyWorkingDirectoryAsync(CancellationToken token)
     {
+        if (ProjectFolders is { } folders)
+        {
+            if (HasWorktree || Session.Mode == PermissionMode.BypassPermissions)
+                throw new AgentBackendException("shared_worktree", "Shared chats cannot use worktrees or bypass permissions.");
+            if (Session.Profile.Kind == BackendKind.Codex && Session.Mode == PermissionMode.AcceptEdits &&
+                !ProjectFolderAccess.SupportsCodexEdits)
+                throw new AgentBackendException("codex_shared_edits", "Codex needs a newer Parley Core for multi-folder Accept Edits. Use Manual or Plan.");
+            await folders.VerifyAsync(token);
+        }
         if ((Session.LeadWorktreeOwner.HasValue && !await _persistence.VerifyLeadWorktreeAsync(Access.Metadata, Session, token)) ||
             (HasWorktree && !await RefreshWorktreeAsync(token)) ||
             Session.Mode == PermissionMode.BypassPermissions && !WorktreeAvailable)
@@ -1745,7 +1804,9 @@ internal sealed partial class ProjectChat : IAsyncDisposable
         try
         {
             (Action<ChatDelegation>, IReadOnlyList<string>)? delegation = delegating ? (QueueDelegation, targets) : null;
-            var builtIn = new DesktopSessionTools(delegation, lead);
+            var folders = Session.Profile.Kind == BackendKind.OpenAi && ProjectFolders is { } access
+                ? new FolderTools(access) : null;
+            var builtIn = new DesktopSessionTools(delegation, lead, folders);
             var diagnostics = UnityDiagnosticsClient is { } client && diagnosticAccess is not null
                 ? new UnityDiagnosticTools(client, diagnosticAccess, Access) : null;
             var configuration = (Access.Metadata.Capabilities, mcp, options.DisabledSkills, diagnostics);
@@ -1794,6 +1855,7 @@ internal sealed partial class ProjectChat : IAsyncDisposable
     internal void ApplyBackgroundTasks(IReadOnlyList<BackgroundTask> tasks)
     {
         _backgroundTasks = tasks;
+        ReleaseFolderUseIfIdle();
         for (var index = 0; index < tasks.Count; index++)
         {
             Transcript.TrackBackgroundTask(tasks[index], finished: false);
