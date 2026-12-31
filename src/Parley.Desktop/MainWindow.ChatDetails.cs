@@ -337,6 +337,11 @@ public sealed partial class MainWindow
         var controls = ChatDetailsContent.Children;
         var plan = ReviewText(chat);
         RenderPlanActions(chat);
+        if (HasPlanReview(chat) && _proposals.TryGetValue(chat.Transcript, out var proposals))
+        {
+            controls.Add(proposals.Body);
+            return;
+        }
         if (!string.IsNullOrWhiteSpace(plan))
         {
             if (HasPlanReview(chat))

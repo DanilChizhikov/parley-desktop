@@ -38,6 +38,7 @@
   <data name="ChooseProject" xml:space="preserve"><value>Choose a project folder</value></data>
   <data name="EmptyWorkspace" xml:space="preserve"><value>Add a folder to start working with Parley.</value></data>
   <data name="EmptyProject" xml:space="preserve"><value>Start a chat in this project.</value></data>
+  <data name="RetiredRuntimeCleanupFailed" xml:space="preserve"><value>The previous agent could not be confirmed stopped. This chat is quarantined. Use another chat until the old runtime can be recovered safely.</value></data>
   <data name="WorkspaceFailure" xml:space="preserve"><value>Parley could not open or save the workspace. Check the folder and its permissions.</value></data>
   <data name="LoadingChat" xml:space="preserve"><value>Loading chat…</value></data>
   <data name="RestartForUpdate" xml:space="preserve"><value>Restart to update to {0}</value></data>
@@ -49,6 +50,8 @@
   <data name="ModeAcceptEdits" xml:space="preserve"><value>Accept Edits</value></data>
   <data name="ModePlan" xml:space="preserve"><value>Plan</value></data>
   <data name="ModeGuidedInterview" xml:space="preserve"><value>Guided Interview</value></data>
+  <data name="ModeProposalReview" xml:space="preserve"><value>Proposal Review</value></data>
+  <data name="ModeHintProposalReview" xml:space="preserve"><value>Compare recommendations and alternatives before reviewing a final plan.</value></data>
   <data name="ModeHintGuidedInterview" xml:space="preserve"><value>Resolve questions in rounds and draft a glossary and decision records.</value></data>
   <data name="ModeAuto" xml:space="preserve"><value>Auto (Claude Code)</value></data>
   <data name="ModeDontAsk" xml:space="preserve"><value>Don’t ask</value></data>

@@ -86,6 +86,75 @@ public sealed class InteractiveChatTests
         }, token);
     }
 
+    [TestMethod]
+    public async Task SharedProjectNativeProposalRetirementKeepsMembershipUntilBackendJoin()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var token = timeout.Token;
+        await DialogTests.RunAsync(async () =>
+        {
+            using var folder = new TemporaryDirectory();
+            var root = Directory.CreateDirectory(Path.Combine(folder.Path, "shared")).FullName;
+            var connected = Directory.CreateDirectory(Path.Combine(folder.Path, "connected")).FullName;
+            var other = Directory.CreateDirectory(Path.Combine(folder.Path, "other")).FullName;
+            var roots = ProjectFolder.Add(ProjectFolder.Add([], connected), other);
+            var profile = new BackendProfile(BackendKind.Claude);
+            var project = new WorkspaceProject(root, profile) { Folders = roots };
+            var locks = new OperatingSystemSessionFileLocks();
+            var store = new WorkspaceStore(folder.Path, locks);
+            var independent = new WorkspaceStore(folder.Path, new OperatingSystemSessionFileLocks());
+            await store.UpdateAsync(state => state.Put(project), token);
+            using var http = new HttpClient();
+            var processes = new DesktopProcessRunner();
+            var configurations = new ProjectConfigurations(folder.Path, OsSecretStore.Create(processes), new McpTransportFactory(processes, http));
+            var persistence = new ChatPersistence(root, locks);
+            var configuration = await configurations.LoadAsync(root, token);
+            var options = new ChatOptions { Planning = PlanningStyle.ProposalReview };
+            var saved = (await persistence.CreateAsync(profile, token, (configuration.Skills, false, true))) with { Mode = PermissionMode.Plan, Options = options };
+            var backend = new RetiringSharedBackend();
+            await using var chat = new ProjectChat((root, saved, persistence), await persistence.AcquireAsync(saved, token),
+                (_ => backend, configurations, configuration)) { ProjectFolders = new ProjectFolderAccess(project, store) };
+            Assert.IsTrue(chat.Start(new ChatSubmission("Plan", profile, PermissionMode.Plan) { Options = options }, token));
+            try
+            {
+                while (chat.Approval is null && chat.IsRunning) await Task.Delay(10, token);
+                var pending = chat.Approval;
+                Assert.IsNotNull(pending);
+                Assert.IsTrue(chat.DiscardNativeProposalReview(pending));
+                await backend.JoinEntered.Task.WaitAsync(token);
+                Assert.IsTrue(chat.IsRunning);
+                await Assert.ThrowsExactlyAsync<IOException>(() => independent.UpdateAsync(state =>
+                    state.Put(project with { Folders = [roots[1]] }), token));
+                await Assert.ThrowsExactlyAsync<IOException>(() => independent.UpdateAsync(state => state.Remove(root), token));
+            }
+            finally { backend.ReleaseJoin.TrySetResult(); }
+            while (chat.IsRunning) await Task.Delay(10, token);
+            Assert.IsFalse(chat.RetiredRuntimeQuarantined);
+            Assert.IsTrue(chat.CanSend);
+            await independent.UpdateAsync(state => state.Put(project with { Folders = [roots[1]] }), token);
+            return true;
+        }, token);
+    }
+
+    private sealed class RetiringSharedBackend : IAgentBackend
+    {
+        internal TaskCompletionSource JoinEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal TaskCompletionSource ReleaseJoin { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async Task RunTurnAsync(TurnRequest request, IAgentSink sink, CancellationToken token)
+        {
+            await sink.PublishAsync(new BackendSessionStarted("shared-plan"), token);
+            var decision = await sink.RequestApprovalAsync(new ToolCall("plan", "ExitPlanMode", """{"plan":"# Premature prose"}""") { IsPlanReview = true }, token);
+            Assert.IsFalse(decision.Allowed);
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            JoinEntered.TrySetResult();
+            await ReleaseJoin.Task;
+        }
+    }
+
     private sealed class BlockingBackend : IAgentBackend
     {
         internal TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);

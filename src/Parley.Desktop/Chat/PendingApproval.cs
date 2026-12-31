@@ -12,6 +12,8 @@ internal sealed class PendingApproval(ApprovalRequest request)
     internal SavedSession? SelectionAtAdmission { get; set; }
     internal ToolCall Call => request.Call;
     internal ApprovalDecision? Decision => _decision.Task.IsCompletedSuccessfully ? _decision.Task.Result : null;
+    internal Func<ApprovalDecision, bool>? CanRespond { get; set; }
+    internal object? ResponseSync { get; init; }
 
     internal Task<ApprovalDecision> WaitAsync(CancellationToken token) => _decision.Task.WaitAsync(token);
 
@@ -19,6 +21,11 @@ internal sealed class PendingApproval(ApprovalRequest request)
 
     internal void Respond(ApprovalDecision decision, PermissionMode? mode = null)
     {
-        _decision.TrySetResult(decision with { ApprovedMode = mode });
+        var resolved = decision with { ApprovedMode = mode };
+        lock (ResponseSync ?? _decision)
+        {
+            if (CanRespond?.Invoke(resolved) != false)
+                _decision.TrySetResult(resolved);
+        }
     }
 }

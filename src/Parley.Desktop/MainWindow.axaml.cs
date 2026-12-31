@@ -501,6 +501,11 @@ public sealed partial class MainWindow : Window
         catch (Exception) when (token.IsCancellationRequested)
         {
         }
+        catch (AgentBackendException error) when (error.Code == "desktop_retired_runtime_cleanup_failed")
+        {
+            WorkspaceError.Text = UiText.Get("RetiredRuntimeCleanupFailed");
+            WorkspaceError.IsVisible = true;
+        }
         catch (Exception)
         {
             WorkspaceError.Text = UiText.Get("WorkspaceFailure");
