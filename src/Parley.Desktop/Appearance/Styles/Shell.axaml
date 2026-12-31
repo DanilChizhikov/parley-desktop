@@ -8,6 +8,20 @@
     <Setter Property="CornerRadius" Value="{StaticResource ParleyRadius}" />
     <Setter Property="ClipToBounds" Value="True" />
   </Style>
+  <Style Selector="Border#MainCard">
+    <Setter Property="Margin" Value="0,0,6,6" />
+    <Setter Property="CornerRadius" Value="10" />
+  </Style>
+  <Style Selector="Border#MainCard.has-sidebar">
+    <Setter Property="CornerRadius" Value="0,10,10,0" />
+  </Style>
+  <Style Selector="Border#MainCard.has-details">
+    <Setter Property="CornerRadius" Value="10,0,0,10" />
+    <Setter Property="Margin" Value="0,0,0,6" />
+  </Style>
+  <Style Selector="Border#MainCard.has-sidebar.has-details">
+    <Setter Property="CornerRadius" Value="0" />
+  </Style>
   <Style Selector="Border.app-mark">
     <Setter Property="Width" Value="18" />
     <Setter Property="Height" Value="18" />
