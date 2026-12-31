@@ -24,7 +24,7 @@ internal sealed class ProposalReviewCard
         feedback.Click += (_, _) => Send(false);
         _comment.KeyDown += (_, e) =>
         {
-            if (e.Key != Key.Enter)
+            if (e.Key != Avalonia.Input.Key.Enter)
                 return;
             e.Handled = true;
             Send(false);
