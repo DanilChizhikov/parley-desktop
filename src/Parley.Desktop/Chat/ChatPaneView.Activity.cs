@@ -57,7 +57,7 @@ internal sealed partial class ChatPaneView
             return;
         }
 
-        var canDeliver = chat is { CanCompose: true, Approval: null } && !items.Any(item => item.Sending);
+        var canDeliver = chat is { CanCompose: true, Approval: null, HasPendingResponseReview: false } && !items.Any(item => item.Sending);
         var labels = Bounds.Width > 460;
         if (_canDeliver == canDeliver && _showLabels == labels && Matches(items))
         {

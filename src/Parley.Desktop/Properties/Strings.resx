@@ -38,6 +38,7 @@
   <data name="ChooseProject" xml:space="preserve"><value>Choose a project folder</value></data>
   <data name="EmptyWorkspace" xml:space="preserve"><value>Add a folder to start working with Parley.</value></data>
   <data name="EmptyProject" xml:space="preserve"><value>Start a chat in this project.</value></data>
+  <data name="RetiredRuntimeCleanupFailed" xml:space="preserve"><value>The previous agent could not be confirmed stopped. This chat is quarantined. Use another chat until the old runtime can be recovered safely.</value></data>
   <data name="WorkspaceFailure" xml:space="preserve"><value>Parley could not open or save the workspace. Check the folder and its permissions.</value></data>
   <data name="LoadingChat" xml:space="preserve"><value>Loading chat…</value></data>
   <data name="RestartForUpdate" xml:space="preserve"><value>Restart to update to {0}</value></data>
@@ -484,6 +485,8 @@
   <data name="SkillLibraryInvalid" xml:space="preserve"><value>Could not read or save the skill.</value></data>
   <data name="PlanFeedback" xml:space="preserve"><value>What should change in the plan?</value></data>
   <data name="KeepPlanning" xml:space="preserve"><value>Keep planning</value></data>
+  <data name="DiscardPlanReview" xml:space="preserve"><value>Discard plan review</value></data>
+  <data name="RevisedPlanMissing" xml:space="preserve"><value>No revised plan was received. Send feedback again or discard this review. Queued messages are paused.</value></data>
   <data name="ApproveEdits" xml:space="preserve"><value>Approve and accept edits</value></data>
   <data name="OtherAnswer" xml:space="preserve"><value>Type your own answer</value></data>
   <data name="InterruptedTurn" xml:space="preserve"><value>This request ended before completion. Review its last action before continuing.</value></data>

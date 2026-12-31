@@ -394,6 +394,214 @@ public sealed class UnityDiagnosticTests
         return true;
     }
 
+    [TestMethod]
+    public async Task FailedRetiredNativeRuntimeJoinRevokesDiagnosticToolsAndCannotSendAgain()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var token = timeout.Token;
+        await DialogTests.RunAsync(async () =>
+        {
+            using var fixture = new Fixture();
+            var services = new NoServices();
+            var configurations = new ProjectConfigurations(fixture.Root, services, services);
+            var configuration = await configurations.LoadAsync(fixture.Root, token);
+            var profile = new BackendProfile(BackendKind.Codex);
+            var options = new ChatOptions { Planning = PlanningStyle.ProposalReview };
+            var saved = (await fixture.Persistence.CreateAsync(profile, token, (configuration.Skills, false, true))) with { AppliedUnityDiagnostics = true };
+            var backend = new ThrowingDiscardBackend();
+            var creations = 0;
+            // The backend is a pure test double, so the fixture can release its
+            // exact lease after verifying production quarantine retained it.
+            await using var owner = await fixture.Persistence.AcquireAsync(saved, token);
+            var chat = new ProjectChat((fixture.Root, saved, fixture.Persistence), owner,
+                (_ => { creations++; return backend; }, configurations, configuration)) { UnityDiagnosticsClient = fixture.Client };
+            var target = await chat.PrepareUnityDiagnosticsAsync(PermissionMode.Plan, token);
+            Assert.IsNotNull(target);
+            chat.SetUnityDiagnosticConsent(target, true);
+            Assert.IsTrue(chat.Start(new ChatSubmission("Plan", profile, PermissionMode.Plan) { Options = options }, token));
+            while (chat.Approval is null && chat.IsRunning)
+                await Task.Delay(10, token);
+            var pending = chat.Approval;
+            Assert.IsNotNull(pending);
+            Assert.IsNotNull(backend.Request);
+            Assert.IsTrue(backend.Request.ToolPolicy!.AdvertisedTools(PermissionMode.Plan).Any(tool => tool.Name == UnityDiagnosticTools.Play));
+            Assert.IsTrue(chat.Start(new ChatSubmission("Queued edit", profile, PermissionMode.AcceptEdits), token));
+            Assert.IsTrue(chat.DiscardNativeProposalReview(pending));
+            while (chat.IsRunning)
+                await Task.Delay(10, token);
+            Assert.AreEqual(1, backend.Disposals);
+            Assert.IsFalse(chat.CanSend);
+            Assert.AreEqual(ProjectStatus.Error, chat.Status);
+            Assert.AreEqual(1, chat.QueuedCount);
+            var calls = fixture.Processes.Requests.Count;
+            var sink = new Sink();
+            var refused = await backend.Request.ToolPolicy.DispatchAsync(new ToolCall("late-play", UnityDiagnosticTools.Play, "{}"),
+                (PermissionMode.Plan, sink), token);
+            Assert.IsTrue(refused.IsError);
+            Assert.AreEqual(calls, fixture.Processes.Requests.Count);
+            Assert.AreEqual(0, fixture.Processes.Effects);
+            Assert.IsFalse(chat.Start(new ChatSubmission("New edit", profile, PermissionMode.AcceptEdits), token));
+            await chat.SendPendingAsync(chat.Outbox.Items.Single(item => item.Submission.Prompt == "Queued edit"), () => Task.FromResult(true));
+            Assert.AreEqual(1, creations);
+            Assert.AreEqual(1, backend.Turns);
+            Assert.AreEqual(1, chat.QueuedCount);
+            chat.ClearQueue();
+            Assert.IsTrue(chat.PreventRetirement);
+            Assert.IsTrue(chat.RetiredRuntimeQuarantined);
+            var cache = new ProjectChatCache();
+            cache.Add(chat);
+            var otherChats = new List<ProjectChat>();
+            try
+            {
+                for (var index = 0; index < 4; index++)
+                {
+                    var other = await fixture.Persistence.CreateAsync(profile, token, (configuration.Skills, false, true));
+                    var otherChat = new ProjectChat((fixture.Root, other, fixture.Persistence), await fixture.Persistence.AcquireAsync(other, token),
+                        (_ => throw new InvalidOperationException(), configurations, configuration));
+                    Assert.IsTrue(otherChat.CanSend);
+                    otherChats.Add(otherChat);
+                    cache.Add(otherChat);
+                }
+                Assert.IsFalse(cache.TakeEvictions((Guid?)null).Contains(chat));
+                Assert.AreSame(chat, cache.Find(chat.Session.Id));
+                await Assert.ThrowsExactlyAsync<AgentBackendException>(() => chat.DisposeAsync().AsTask());
+                await Assert.ThrowsExactlyAsync<AgentBackendException>(() => chat.DisposeAsync().AsTask());
+                Assert.AreEqual(1, backend.Disposals);
+                Assert.AreEqual(owner.Metadata.Id, chat.Session.ActiveRuntime);
+                await owner.EnsureWritableAsync(token);
+                var fresh = new ChatPersistence(fixture.Root, new OperatingSystemSessionFileLocks());
+                var reopening = await Assert.ThrowsExactlyAsync<AgentBackendException>(() => fresh.AcquireAsync(chat.Session, token));
+                Assert.AreEqual("desktop_retired_runtime_cleanup_failed", reopening.Code);
+                var takeover = await Assert.ThrowsExactlyAsync<AgentBackendException>(() => fresh.TakeoverAsync(owner.ActiveLease!, token));
+                Assert.AreEqual("desktop_retired_runtime_cleanup_failed", takeover.Code);
+                Assert.IsTrue(File.Exists(Path.Combine(fixture.Root, ".parley", "sessions",
+                    chat.Session.ActiveRuntime.ToString("D"), "desktop-retired-runtime.quarantine")));
+            }
+            finally
+            {
+                foreach (var other in otherChats)
+                    await other.DisposeAsync();
+            }
+            return true;
+        }, token);
+    }
+
+    [TestMethod]
+    public async Task DurableRetirementMarkerStopsFreshOpenAndTakeoverWithoutInstanceLatch()
+    {
+        using var fixture = new Fixture();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var token = timeout.Token;
+        var saved = await fixture.Persistence.CreateAsync(new BackendProfile(BackendKind.Codex), token, (null, false, true));
+        await using var owner = await fixture.Persistence.AcquireAsync(saved, token);
+        var marker = await fixture.Persistence.MarkRetirementAsync(owner);
+        var fresh = new ChatPersistence(fixture.Root, new OperatingSystemSessionFileLocks());
+        try
+        {
+            Assert.IsFalse(ProjectChat.IsRuntimeQuarantined(saved.ActiveRuntime));
+            var reopening = await Assert.ThrowsExactlyAsync<AgentBackendException>(() => fresh.AcquireAsync(saved, token));
+            Assert.AreEqual("desktop_retired_runtime_cleanup_failed", reopening.Code);
+            await Assert.ThrowsExactlyAsync<AgentBackendException>(() => fresh.TakeoverAsync(owner.ActiveLease!, token));
+            await Assert.ThrowsExactlyAsync<AgentBackendException>(() => fresh.DeleteHistoryAsync(saved,
+                () => throw new InvalidOperationException("Unexpected removal"), token));
+            await Assert.ThrowsExactlyAsync<AgentBackendException>(() => fixture.Persistence.ClearRetirementAsync(owner, Guid.NewGuid().ToString("N")));
+        }
+        finally
+        {
+            await fixture.Persistence.ClearRetirementAsync(owner, marker);
+        }
+        await using var competing = await fresh.AcquireAsync(saved, token);
+        Assert.IsFalse(competing.IsWritable);
+    }
+
+    [TestMethod]
+    public async Task RetirementIntentAndTakeoverShareExactRuntimeAdmission()
+    {
+        using var fixture = new Fixture();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var token = timeout.Token;
+        var saved = await fixture.Persistence.CreateAsync(new BackendProfile(BackendKind.Codex), token, (null, false, true));
+        await using var owner = await fixture.Persistence.AcquireAsync(saved, token);
+        var markerLocks = new RetirementProbeLocks();
+        var takeoverLocks = new RetirementProbeLocks();
+        var marking = new ChatPersistence(fixture.Root, markerLocks);
+        var competing = new ChatPersistence(fixture.Root, takeoverLocks);
+        IDisposable? effect = await owner.AcquireEffectAdmissionAsync(token, token);
+        string? marker = null;
+        Task<string>? mark = null;
+        Task<SessionAccess>? takeover = null;
+        try
+        {
+            mark = Task.Run(() => marking.MarkRetirementAsync(owner, token));
+            await markerLocks.Acquired.Task.WaitAsync(token);
+            takeover = competing.TakeoverAsync(owner.ActiveLease!, token);
+            await takeoverLocks.Waiting.Task.WaitAsync(token);
+            Assert.IsFalse(mark.IsCompleted);
+            Assert.IsFalse(takeover.IsCompleted);
+            effect.Dispose();
+            effect = null;
+            marker = await mark.WaitAsync(token);
+            var refused = await Assert.ThrowsExactlyAsync<AgentBackendException>(async () => { await takeover.WaitAsync(token); });
+            Assert.AreEqual("desktop_retired_runtime_cleanup_failed", refused.Code);
+            await owner.EnsureWritableAsync(token);
+        }
+        finally
+        {
+            effect?.Dispose();
+            if (mark is not null && marker is null)
+            {
+                try { marker = await mark; }
+                catch (Exception) { }
+            }
+            if (marker is not null)
+                await marking.ClearRetirementAsync(owner, marker);
+            if (takeover is { IsCompletedSuccessfully: true })
+                await takeover.Result.DisposeAsync();
+        }
+    }
+
+    private sealed class RetirementProbeLocks : ISessionFileLocks
+    {
+        private readonly OperatingSystemSessionFileLocks _locks = new();
+        internal TaskCompletionSource Acquired { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal TaskCompletionSource Waiting { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public IDisposable? TryAcquire(string path)
+        {
+            var handle = _locks.TryAcquire(path);
+            if (Path.GetFileName(path) == "desktop-retired-runtime.quarantine.lock")
+            {
+                if (handle is null)
+                    Waiting.TrySetResult();
+                else
+                    Acquired.TrySetResult();
+            }
+            return handle;
+        }
+    }
+
+    private sealed class ThrowingDiscardBackend : IAgentBackend
+    {
+        internal int Disposals { get; private set; }
+        internal int Turns { get; private set; }
+        internal TurnRequest? Request { get; private set; }
+
+        public async Task RunTurnAsync(TurnRequest request, IAgentSink sink, CancellationToken token)
+        {
+            Turns++;
+            Request = request;
+            await sink.PublishAsync(new BackendSessionStarted("retirement-fixture"), token);
+            var plan = new ToolCall("plan", "ExitPlanMode", """{"plan":"# Premature prose"}""") { IsPlanReview = true };
+            await sink.RequestApprovalAsync(plan, token);
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            if (++Disposals == 1)
+                throw new InvalidOperationException("Synthetic backend join failed");
+            return ValueTask.CompletedTask;
+        }
+    }
+
     private static async Task WaitForChatAsync(ProjectChat chat, CancellationToken token)
     {
         while (chat.IsRunning)

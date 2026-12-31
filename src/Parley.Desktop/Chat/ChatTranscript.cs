@@ -49,6 +49,7 @@ internal sealed class ChatTranscript
     internal bool LatestPlanIsModeResponse { get; private set; }
     internal bool HoldPlanResponse { get; set; }
     internal Guid? ReviewableResponse { get; private set; }
+    private Guid? _retiredResponseReview;
     internal IReadOnlyList<ChatTodo> Todos { get; private set; } = [];
     internal int TodoRevision { get; private set; }
     internal bool HasIncompleteTurn { get; private set; }
@@ -229,6 +230,15 @@ internal sealed class ChatTranscript
     }
 
     internal void Advance(SessionHistoryEntry entry) => HistoryPosition = entry.Position;
+
+    internal bool DiscardResponseReview(Guid turn)
+    {
+        if (ReviewableResponse != turn)
+            return false;
+        _retiredResponseReview = turn;
+        ReviewableResponse = null;
+        return true;
+    }
 
     internal void BeginRuntime()
     {
@@ -604,7 +614,8 @@ internal sealed class ChatTranscript
                 break;
             case TurnFinished finished:
                 Finish(message.TurnId, finished.Status == TurnStatus.Completed);
-                if (finished.Status == TurnStatus.Completed && LatestPlanIsModeResponse && _explicitPlanTurn == message.TurnId)
+                if (finished.Status == TurnStatus.Completed && LatestPlanIsModeResponse && _explicitPlanTurn == message.TurnId &&
+                    _currentTurn == message.TurnId && _retiredResponseReview != message.TurnId)
                     ReviewableResponse = message.TurnId;
                 if (finished.Status is TurnStatus.Failed or TurnStatus.RateLimited or TurnStatus.TimedOut)
                 {
@@ -834,6 +845,7 @@ internal sealed class ChatTranscript
         "worktree_unavailable" => UiText.Get("WorktreeUnavailable"),
         "worktree_busy" => UiText.Get("WorktreeBusy"),
         "desktop_chat_ownership_lost" => UiText.Get("LeaseLost"),
+        "desktop_retired_runtime_cleanup_failed" => UiText.Get("RetiredRuntimeCleanupFailed"),
         "background_restart_confirmation_required" => UiText.Get("BackgroundRestartConfirmationRequired"),
         "handoff_target_unavailable" => UiText.Get("HandoffTargetUnavailable"),
         null or "" => UiText.Get("TurnFailed"),

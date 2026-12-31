@@ -7,15 +7,16 @@ namespace Parley.Desktop.Chat.Cards;
 
 internal sealed class ProposalReviewCard
 {
-    private readonly Action<string> _submit;
+    private readonly Func<string, bool, bool> _submit;
     private readonly TextBox _comment = new() { PlaceholderText = "Reply with 2b or add a comment" };
     private readonly Button _finish = RequestCardParts.Action("Accept all", "plan-accept");
 
     internal ProposalRound Round { get; }
+    internal ProposalReviewKey? Key { get; init; }
     internal StackPanel Body { get; } = new() { Spacing = 10 };
     internal StackPanel Footer { get; } = new() { Spacing = 6 };
 
-    internal ProposalReviewCard(ProposalRound round, Action<string> submit)
+    internal ProposalReviewCard(ProposalRound round, Func<string, bool, bool> submit, Action? discard = null)
     {
         Round = round;
         _submit = submit;
@@ -31,13 +32,19 @@ internal sealed class ProposalReviewCard
         _finish.Click += (_, _) => Send(true);
         Footer.Children.Add(_comment);
         Footer.Children.Add(feedback);
+        if (discard is not null)
+        {
+            var discardReview = RequestCardParts.Action("Discard plan review", string.Empty);
+            discardReview.Click += (_, _) => discard();
+            Footer.Children.Add(discardReview);
+        }
         Footer.Children.Add(_finish);
         Refresh();
     }
 
     private void Send(bool finish)
     {
-        if (!Footer.IsEnabled)
+        if (!Footer.IsEnabled || finish && !Round.CanFinish)
             return;
         var comment = _comment.Text ?? string.Empty;
         if (Round.TryReply(comment))
@@ -49,7 +56,12 @@ internal sealed class ProposalReviewCard
         Footer.IsEnabled = false;
         Body.IsEnabled = false;
         var message = Round.Feedback(comment, finish);
-        _submit(message);
+        if (!_submit(message, finish))
+        {
+            Footer.IsEnabled = true;
+            Body.IsEnabled = true;
+            Refresh();
+        }
     }
 
     private void Refresh()
@@ -58,6 +70,9 @@ internal sealed class ProposalReviewCard
         var count = Round.Items.Count;
         var open = Round.Open;
         _finish.Content = open == 0 ? "View plan" : "Accept all";
+        _finish.IsEnabled = Round.CanFinish;
+        if (!Round.CanFinish)
+            Body.Children.Add(RequestCardParts.Description($"At least {Round.Overflow} proposals exceeded the review limit. Existing open questions are retained; discard and restart with a smaller scope before finalizing."));
         var summary = $"{count - open} of {count} decided · {open} open";
         var status = RequestCardParts.Description(summary);
         Body.Children.Add(status);
