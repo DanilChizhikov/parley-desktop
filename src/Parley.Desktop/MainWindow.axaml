@@ -6,6 +6,15 @@
         xmlns:shell="using:Parley.Desktop.Shell"
         x:Class="Parley.Desktop.MainWindow"
         Width="1240" Height="800" MinWidth="760" MinHeight="520">
+  <Window.Styles>
+    <Style Selector="Grid.plan-overlay">
+      <Setter Property="Background" Value="{DynamicResource ParleySidebarBrush}" />
+    </Style>
+    <Style Selector="StackPanel#PlanActions Button">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+    </Style>
+  </Window.Styles>
   <Panel>
   <Grid x:Name="ShellGrid" RowDefinitions="38,*,26" ColumnDefinitions="44,Auto,*" Background="{DynamicResource ParleyChromeBrush}"
         IsEnabled="{Binding !#Dialogs.IsVisible}">
@@ -153,7 +162,11 @@
           <ui:LineIcon Data="{x:Static ui:IconGeometry.History}" />
         </Button>
         <Button x:Name="ChatDetailsButton" Classes="quiet icon subtle">
-          <ui:LineIcon Data="{x:Static ui:IconGeometry.PanelRight}" />
+          <Grid>
+            <ui:LineIcon Data="{x:Static ui:IconGeometry.PanelRight}" />
+            <Border x:Name="PlanIndicator" Background="{DynamicResource ParleyPlanBrush}" Width="7" Height="7" CornerRadius="4"
+                    IsVisible="False" HorizontalAlignment="Right" VerticalAlignment="Top" />
+          </Grid>
         </Button>
       </StackPanel>
       <shell:CaptionButtons Grid.Column="3" x:Name="WindowCaptionButtons" IsVisible="False" />
@@ -312,11 +325,12 @@
                 </Button>
               </Grid>
             </Border>
-            <Grid Grid.Row="1" RowDefinitions="Auto,*">
+            <Grid Grid.Row="1" RowDefinitions="Auto,*,Auto">
               <TextBox x:Name="ChatDetailsSearch" Classes="search" IsVisible="False" Margin="12,8,12,0" />
               <ScrollViewer Grid.Row="1" x:Name="ChatDetailsScroll" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel x:Name="ChatDetailsContent" Spacing="8" Margin="12,10,12,14" />
               </ScrollViewer>
+              <StackPanel Grid.Row="2" x:Name="PlanActions" Margin="10,6,10,10" IsVisible="False" />
             </Grid>
           </Grid>
         </Border>

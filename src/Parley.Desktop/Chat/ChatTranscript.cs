@@ -47,6 +47,9 @@ internal sealed class ChatTranscript
     internal int ErrorRevision { get; private set; }
     internal string? LatestPlan { get; private set; }
     internal bool LatestPlanIsModeResponse { get; private set; }
+    internal bool HoldPlanResponse { get; set; }
+    internal Guid? ReviewableResponse { get; private set; }
+    private Guid? _retiredResponseReview;
     internal IReadOnlyList<ChatTodo> Todos { get; private set; } = [];
     internal int TodoRevision { get; private set; }
     internal bool HasIncompleteTurn { get; private set; }
@@ -135,6 +138,7 @@ internal sealed class ChatTranscript
                     {
                         _explicitPlanTurn = record.TurnId;
                         LatestPlanIsModeResponse = record.Status == "mode_response";
+                        HidePlanText(record.TurnId, record.Text);
                     }
                     else if (record.Status is "checklist")
                     {
@@ -227,8 +231,19 @@ internal sealed class ChatTranscript
 
     internal void Advance(SessionHistoryEntry entry) => HistoryPosition = entry.Position;
 
+    internal bool DiscardResponseReview(Guid turn)
+    {
+        if (ReviewableResponse != turn)
+            return false;
+        _retiredResponseReview = turn;
+        ReviewableResponse = null;
+        return true;
+    }
+
     internal void BeginRuntime()
     {
+        HoldPlanResponse = false;
+        ReviewableResponse = null;
         BackendSessionId = null;
         HistoryPosition = 0;
         _backendTurn = Guid.Empty;
@@ -396,6 +411,8 @@ internal sealed class ChatTranscript
         _prompt = prompt;
         _reply.Clear();
         _turnReasoning.Clear();
+        HoldPlanResponse = false;
+        ReviewableResponse = null;
         _pendingModeResponse = null;
         Progress = null;
         LastErrorCode = null;
@@ -570,7 +587,7 @@ internal sealed class ChatTranscript
             case BackendEventReceived { Event: Parley.Core.Codex.CodexPlanUpdated plan } when message.TurnId == _currentTurn:
                 var steps = plan.Steps.Where(step => !string.IsNullOrWhiteSpace(step.Text))
                     .Select(step => new ChatTodo(step.Text, ChatTodo.ReadStatus(step.Status))).ToArray();
-                SetTodos(steps, plan.Explanation, preserveExplicit: _explicitPlanTurn == message.TurnId);
+                SetTodos(steps, plan.Explanation);
                 break;
             case BackendEventReceived { Event: BackendNotice { Code: TurnStarted.ContinuationNotice } }:
                 break;
@@ -597,6 +614,9 @@ internal sealed class ChatTranscript
                 break;
             case TurnFinished finished:
                 Finish(message.TurnId, finished.Status == TurnStatus.Completed);
+                if (finished.Status == TurnStatus.Completed && LatestPlanIsModeResponse && _explicitPlanTurn == message.TurnId &&
+                    _currentTurn == message.TurnId && _retiredResponseReview != message.TurnId)
+                    ReviewableResponse = message.TurnId;
                 if (finished.Status is TurnStatus.Failed or TurnStatus.RateLimited or TurnStatus.TimedOut)
                 {
                     RecordError(finished.ErrorCode);
@@ -841,7 +861,7 @@ internal sealed class ChatTranscript
         EndThinking();
         if (_response is null || _textTurn != turn)
         {
-            _response = new ChatLine("SpeakerParley") { TurnId = turn };
+            _response = new ChatLine("SpeakerParley") { TurnId = turn, PanelOnly = HoldPlanResponse && turn == _currentTurn };
             _lines.Add(_response);
             _textTurn = turn;
         }
@@ -899,7 +919,8 @@ internal sealed class ChatTranscript
         EndThinking();
         var call = new ChatToolCall(tool.Id, tool.Name);
         call.Arguments.Append(tool.Arguments);
-        var line = new ChatLine("SpeakerTool") { Heading = tool.Name, TurnId = turn, Tool = call, StartedAt = tool.StartedAt };
+        var line = new ChatLine("SpeakerTool") { Heading = tool.Name, PanelOnly = tool.Name is "Plan" or "ExitPlanMode",
+            TurnId = turn, Tool = call, StartedAt = tool.StartedAt };
         line.Content.Append(tool.Arguments);
         _tools.Add(key, line);
         var parentId = ResolveParent?.Invoke(tool.Id);
@@ -971,7 +992,7 @@ internal sealed class ChatTranscript
                 if (turn == _currentTurn && firstCompletion && !failed &&
                     call.ParentId is null && update.Structured is { } structured &&
                     ClaudeTaskProjection.Apply(Todos, call.Name, (call.Arguments.ToString(), structured)) is { } tasks)
-                    SetTodos(tasks, null, preserveExplicit: true);
+                    SetTodos(tasks, null);
                 call.Result = text ?? string.Empty;
                 call.Status = failed ? ToolRunStatus.Failed : ToolRunStatus.Done;
             }
@@ -1000,6 +1021,9 @@ internal sealed class ChatTranscript
                 var activity = new ChatToolUsage(tool, update.Text?.Length ?? 0, failed);
                 _usage.SetTool((turn, id), activity);
             }
+
+            if (failed)
+                line.PanelOnly = false;
 
             if (!string.IsNullOrWhiteSpace(text))
             {
@@ -1040,6 +1064,7 @@ internal sealed class ChatTranscript
             LatestPlan = update.Text;
             LatestPlanIsModeResponse = false;
             _explicitPlanTurn = turn;
+            HidePlanText(turn, update.Text);
         }
     }
 
@@ -1180,6 +1205,7 @@ internal sealed class ChatTranscript
             LatestPlan = markdown;
             LatestPlanIsModeResponse = false;
             _explicitPlanTurn = _currentTurn;
+            HidePlanText(turn, markdown);
         }
     }
 
@@ -1202,11 +1228,11 @@ internal sealed class ChatTranscript
                 steps[index] = new ChatTodo(item.Text, status, item.ActiveForm);
             }
 
-            SetTodos(steps, plan.Explanation, preserveExplicit: true);
+            SetTodos(steps, plan.Explanation);
         }
     }
 
-    private void SetTodos(IReadOnlyList<ChatTodo> steps, string? explanation, bool preserveExplicit = false)
+    private void SetTodos(IReadOnlyList<ChatTodo> steps, string? explanation)
     {
         if (!Todos.SequenceEqual(steps))
         {
@@ -1215,9 +1241,8 @@ internal sealed class ChatTranscript
             TodoRevision++;
         }
 
-        if (preserveExplicit && _explicitPlanTurn is not null)
+        if (_explicitPlanTurn is not null)
             return;
-        _explicitPlanTurn = null;
         LatestPlanIsModeResponse = false;
         var checklist = string.Join("\n", steps.Select(step =>
             (step.Status == ChatTodoStatus.Completed ? "- [x] " : "- [ ] ") + step.Text));
@@ -1248,6 +1273,25 @@ internal sealed class ChatTranscript
             _pendingModeResponse = (turn, text);
     }
 
+    private void HidePlanText(Guid turn, string? plan)
+    {
+        if (string.IsNullOrWhiteSpace(plan))
+            return;
+
+        for (var index = _lines.Count - 1; index >= 0; index--)
+        {
+            var line = _lines[index];
+            if (line.TurnId != turn)
+                break;
+            if (line.Label == "SpeakerParley" && line.Content.ToString().Trim() == plan.Trim())
+            {
+                line.PanelOnly = true;
+                _updatedRows.Add(index);
+                break;
+            }
+        }
+    }
+
     private void Finish(Guid turn, bool succeeded)
     {
         if (_pendingModeResponse is { } pending && pending.Turn == turn)
@@ -1258,6 +1302,20 @@ internal sealed class ChatTranscript
                 LatestPlan = pending.Text;
                 LatestPlanIsModeResponse = true;
                 _explicitPlanTurn = turn;
+                HidePlanText(turn, pending.Text);
+            }
+        }
+
+        if (HoldPlanResponse && turn == _currentTurn)
+        {
+            HoldPlanResponse = false;
+            for (var index = _lines.Count - 1; index >= 0 && _lines[index].TurnId == turn; index--)
+            {
+                var line = _lines[index];
+                if (line.Label != "SpeakerParley" || !line.PanelOnly)
+                    continue;
+                line.PanelOnly = succeeded && _explicitPlanTurn == turn && line.Content.ToString().Trim() == LatestPlan?.Trim();
+                _updatedRows.Add(index);
             }
         }
 
