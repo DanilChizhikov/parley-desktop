@@ -86,7 +86,8 @@ internal static class ComposerMenu
         return menu;
     }
 
-    internal static MenuFlyout Modes(ComboBox picker, Action<PermissionMode> choose)
+    internal static MenuFlyout Modes(ComboBox picker, Action<PermissionMode> choose,
+        (PlanningStyle Current, Action<PlanningStyle> Select)? planning = null)
     {
         var menu = Create("Permissions");
         var modes = picker.Items;
@@ -107,8 +108,30 @@ internal static class ComposerMenu
             menu.Items.Add(group);
             var heading = Heading("PlanningGroup");
             menu.Items.Add(heading);
-            var plan = Mode(picker, PermissionMode.Plan, choose);
-            menu.Items.Add(plan);
+            if (planning is { } selection)
+            {
+                for (var i = 0; i < PlanningModes.Styles.Length; i++)
+                {
+                    var style = PlanningModes.Styles[i];
+                    var key = PlanningModes.Key(style);
+                    var title = UiText.Get("Mode" + key);
+                    var description = UiText.Get("ModeHint" + key);
+                    var selected = picker.SelectedItem is PermissionMode.Plan && selection.Current == style;
+                    var row = Entry(title, description, selected);
+                    row.Icon = new LineIcon { Data = PlanningModes.Icon(style), Width = 14, Height = 14 };
+                    row.Click += (_, _) =>
+                    {
+                        if (picker.Items.Contains(PermissionMode.Plan))
+                            selection.Select(style);
+                    };
+                    menu.Items.Add(row);
+                }
+            }
+            else
+            {
+                var plan = Mode(picker, PermissionMode.Plan, choose);
+                menu.Items.Add(plan);
+            }
         }
 
         var divider = new Separator();
