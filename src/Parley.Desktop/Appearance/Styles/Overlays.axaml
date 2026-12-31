@@ -107,10 +107,14 @@
     <Setter Property="ClipToBounds" Value="True" />
   </Style>
   <Style Selector="Border.dialog-footer">
+    <Setter Property="CornerRadius" Value="0,0,11,11" />
     <Setter Property="Padding" Value="20,12" />
     <Setter Property="Background" Value="{DynamicResource ParleySurface2Brush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource ParleyBorderBrush}" />
     <Setter Property="BorderThickness" Value="0,1,0,0" />
+  </Style>
+  <Style Selector="Border.interaction-card Border.dialog-footer">
+    <Setter Property="CornerRadius" Value="0,0,13,13" />
   </Style>
   <Style Selector="Border.dialog-icon">
     <Setter Property="Background" Value="{DynamicResource ParleyHoverBrush}" />
