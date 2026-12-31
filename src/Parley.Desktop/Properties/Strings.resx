@@ -32,6 +32,9 @@
   <data name="Prompt" xml:space="preserve"><value>Message this project</value></data>
   <data name="ModeHelp" xml:space="preserve"><value>Shift+Tab cycles permission modes. Bypass permissions requires a verified session worktree.</value></data>
   <data name="Permissions" xml:space="preserve"><value>Permission mode</value></data>
+  <data name="Provider" xml:space="preserve"><value>Provider</value></data>
+  <data name="PlanningGroup" xml:space="preserve"><value>Planning</value></data>
+  <data name="BypassRequiresWorktree" xml:space="preserve"><value>Requires a verified session worktree.</value></data>
   <data name="ChooseProject" xml:space="preserve"><value>Choose a project folder</value></data>
   <data name="EmptyWorkspace" xml:space="preserve"><value>Add a folder to start working with Parley.</value></data>
   <data name="EmptyProject" xml:space="preserve"><value>Start a chat in this project.</value></data>
