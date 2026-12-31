@@ -11,7 +11,7 @@ internal sealed class PlanReviewCard : StackPanel
     {
     }
 
-    internal PlanReviewCard(Action<ApprovalDecision, PermissionMode?> respond, RequestCardContext context)
+    internal PlanReviewCard(Action<ApprovalDecision, PermissionMode?> respond, RequestCardContext context, Action? discard = null, bool canApprove = true)
     {
         Spacing = 6;
         var labels = (UiText.Get("PlanFeedback"), UiText.Get("KeepPlanning"));
@@ -22,7 +22,9 @@ internal sealed class PlanReviewCard : StackPanel
             respond(decision, null);
         }, allowEmpty: true);
         Children.Add(feedback);
-        if (context.AllowBypass)
+        if (!canApprove)
+            Children.Add(RequestCardParts.Description(UiText.Get("RevisedPlanMissing")));
+        if (canApprove && context.AllowBypass)
         {
             var bypass = RequestCardParts.Action(UiText.Get("ApprovePlanBypass"), "danger");
             bypass.Click += async (_, _) =>
@@ -37,12 +39,25 @@ internal sealed class PlanReviewCard : StackPanel
             Children.Add(bypass);
         }
 
-        var review = RequestCardParts.Action(UiText.Get("ApprovePlanReview"), string.Empty);
-        review.Click += (_, _) => Approve(respond, PermissionMode.Manual);
-        var edits = RequestCardParts.Action(UiText.Get("ApproveEdits"), "plan-accept");
-        edits.Click += (_, _) => Approve(respond, PermissionMode.AcceptEdits);
-        Children.Add(review);
-        Children.Add(edits);
+        if (canApprove)
+        {
+            var review = RequestCardParts.Action(UiText.Get("ApprovePlanReview"), string.Empty);
+            review.Click += (_, _) => Approve(respond, PermissionMode.Manual);
+            var edits = RequestCardParts.Action(UiText.Get("ApproveEdits"), "plan-accept");
+            edits.Click += (_, _) => Approve(respond, PermissionMode.AcceptEdits);
+            Children.Add(review);
+            Children.Add(edits);
+        }
+        if (discard is not null)
+        {
+            var discardReview = RequestCardParts.Action(UiText.Get("DiscardPlanReview"), string.Empty);
+            discardReview.Click += (_, _) =>
+            {
+                RequestCardParts.Lock(this);
+                discard();
+            };
+            Children.Add(discardReview);
+        }
     }
 
     private void Approve(Action<ApprovalDecision, PermissionMode?> respond, PermissionMode mode)
