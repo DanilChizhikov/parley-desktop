@@ -167,6 +167,8 @@ internal sealed class SplitChatPane : Grid
 
     private void RenderPickers(BackendProfile profile, PermissionMode mode)
     {
+        var planning = mode == PermissionMode.Plan ? _chat.Session.Options.Planning : PlanningStyle.None;
+        _pane.ShowPlanning(planning);
         if (_pickerState == (profile, mode))
         {
             return;

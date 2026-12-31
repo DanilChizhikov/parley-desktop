@@ -14,6 +14,10 @@ internal static class ChatContext
     internal static string Compose(ChatSubmission submission, string? handoff)
     {
         var context = new List<string>();
+        if (submission.Mode == Parley.Core.PermissionMode.Plan &&
+            PlanningModes.Instructions(submission.Options.Planning) is { } instructions)
+            context.Add(instructions);
+
         if (!string.IsNullOrWhiteSpace(submission.ProjectInstructions))
         {
             context.Add("Project instructions:\n" + submission.ProjectInstructions);
