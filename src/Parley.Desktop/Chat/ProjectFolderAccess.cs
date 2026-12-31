@@ -1,4 +1,5 @@
 using System.Text;
+using Parley.Core;
 using Parley.Core.Codex;
 using Parley.Desktop.Files;
 using Parley.Desktop.Infrastructure;
@@ -16,25 +17,63 @@ internal sealed class ProjectFolderAccess(WorkspaceProject project, WorkspaceSto
 
     internal static bool SupportsCodexEdits => WritableRoots is { CanWrite: true };
 
+    internal static bool AllowsAcceptEdits(BackendKind kind, bool multiFolder) =>
+        kind != BackendKind.Codex || !multiFolder || SupportsCodexEdits;
+
+    internal static PermissionMode NormalizeMode(BackendKind kind, bool multiFolder, PermissionMode mode) =>
+        mode == PermissionMode.AcceptEdits && !AllowsAcceptEdits(kind, multiFolder) ? PermissionMode.Manual : mode;
+
     internal void ConfigureCodex(CodexOptions options) => WritableRoots?.SetValue(options, Paths);
 
     internal async Task VerifyAsync(CancellationToken token)
     {
-        var state = await store.ReadAsync(token);
-        var current = state.Find(project.Root);
-        if (current is null || !current.Folders.SequenceEqual(project.Folders))
-            throw new IOException("The shared folders changed. Reopen this chat.");
-        for (var i = 0; i < Paths.Count; i++)
+        using var lease = await AcquireUseAsync(token);
+    }
+
+    internal async Task<IDisposable> AcquireUseAsync(CancellationToken token)
+    {
+        var lease = await store.AcquireFolderUseAsync(project, token);
+        try
         {
-            var path = Paths[i];
-            if (!Path.IsPathFullyQualified(path) || path == Path.GetPathRoot(path))
-                throw new IOException("Invalid project folder.");
-            RegularPath.Check(path, true);
+            for (var i = 0; i < Paths.Count; i++)
+            {
+                token.ThrowIfCancellationRequested();
+                var path = Paths[i];
+                if (!Path.IsPathFullyQualified(path) || path == Path.GetPathRoot(path))
+                    throw new IOException("Invalid project folder.");
+                RegularPath.Check(path, true);
+            }
+            token.ThrowIfCancellationRequested();
+            return lease;
+        }
+        catch
+        {
+            lease.Dispose();
+            throw;
+        }
+    }
+
+    internal async Task<IDisposable> AcquireWithAsync(Func<CancellationToken, Task<IDisposable>> acquire, CancellationToken token)
+    {
+        var membership = await AcquireUseAsync(token);
+        try { return new CombinedLease(membership, await acquire(token)); }
+        catch { membership.Dispose(); throw; }
+    }
+
+    private sealed class CombinedLease(IDisposable membership, IDisposable operation) : IDisposable
+    {
+        private IDisposable? _operation = operation;
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _operation, null) is not { } held) return;
+            try { held.Dispose(); }
+            finally { membership.Dispose(); }
         }
     }
 
     internal async Task<string> InstructionsAsync(CancellationToken token)
     {
+        using var lease = await AcquireUseAsync(token);
         var context = new StringBuilder("Shared project. Work only in the listed folders. Use alias/path in references and project tools. Apply each folder's instructions only within it.\n");
         for (var i = 0; i < project.Folders.Count; i++)
         {

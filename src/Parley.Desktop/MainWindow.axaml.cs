@@ -29,6 +29,7 @@ namespace Parley.Desktop;
 public sealed partial class MainWindow : Window
 {
     private static readonly PermissionMode[] Modes = [PermissionMode.Manual, PermissionMode.AcceptEdits, PermissionMode.Plan, PermissionMode.DontAsk];
+    private static readonly PermissionMode[] LegacySharedCodexModes = [PermissionMode.Manual, PermissionMode.Plan, PermissionMode.DontAsk];
     private static readonly PermissionMode[] WorktreeModes = [.. Modes, PermissionMode.BypassPermissions];
     private static readonly PermissionMode[] ClaudeModes = [.. Modes, PermissionMode.Auto];
     private static readonly PermissionMode[] ClaudeWorktreeModes = [.. ClaudeModes, PermissionMode.BypassPermissions];
@@ -819,7 +820,7 @@ public sealed partial class MainWindow : Window
             args.Handled = true;
             if (!_working && Project is not null && !IsOpeningChat && ModePicker.IsEnabled)
             {
-                var modes = ComposerModes(ComposerProfile.Kind, worktree: false);
+                var modes = ComposerModes(ComposerProfile.Kind, worktree: false, multiFolder: Project?.IsMultiFolder == true);
                 var current = Array.IndexOf(modes, ComposerMode);
                 var next = modes[(current + 1) % modes.Length];
                 ChangeMode(next);
@@ -921,7 +922,8 @@ public sealed partial class MainWindow : Window
 
     private void ChangeMode(PermissionMode mode)
     {
-        if (Project is null || ComposerMode == mode || Chat is { CanSend: false })
+        if (Project is null || ComposerMode == mode || Chat is { CanSend: false } ||
+            !ComposerModes(ComposerProfile.Kind, Chat?.WorktreeAvailable == true, Project.IsMultiFolder).Contains(mode))
         {
             return;
         }
@@ -1597,6 +1599,7 @@ public sealed partial class MainWindow : Window
         var root = chat.Root;
         return new RequestCardContext(chat.WorkingDirectory, chat.WorktreeAvailable)
         {
+            AllowAcceptEdits = ProjectFolderAccess.AllowsAcceptEdits(chat.Session.Profile.Kind, chat.ProjectFolders is not null),
             AlwaysAllow = rule => UpdateProjectAsync(root, project => project with
             {
                 AllowRules = project.AllowRules.Contains(rule) ? project.AllowRules : [.. project.AllowRules, rule]

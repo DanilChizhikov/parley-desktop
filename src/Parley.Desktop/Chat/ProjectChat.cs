@@ -41,6 +41,9 @@ internal sealed partial class ProjectChat : IAsyncDisposable
     private SessionAccess Access => _access ?? throw new InvalidOperationException("The chat is still a draft.");
     private SessionAccess? _previewOwner;
     private AgentSession? _agent;
+    private IDisposable? _folderUse;
+    private bool _folderTurnActive, _folderUseUncertain;
+    private int _disposingAgents;
     private Launch.ClaudeStreamFacts? _facts;
     private string? _launchFingerprint;
     private Task? _run;
@@ -308,7 +311,7 @@ internal sealed partial class ProjectChat : IAsyncDisposable
     {
         if (CanSend)
         {
-            Session = Session with { NextProfile = profile, NextMode = mode, SelectionRevision = Guid.NewGuid() };
+            Session = Session with { NextProfile = profile, NextMode = ProjectFolderAccess.NormalizeMode(profile.Kind, ProjectFolders is not null, mode), SelectionRevision = Guid.NewGuid() };
             Changed?.Invoke(this);
         }
     }
@@ -877,19 +880,40 @@ internal sealed partial class ProjectChat : IAsyncDisposable
 
     private async Task DisposeAgentAsync()
     {
+        _disposingAgents++;
         var agent = _agent;
         _agent = null;
-        if (agent is not null)
+        try
         {
-            await agent.DisposeAsync();
+            if (agent is not null)
+                await agent.DisposeAsync();
+            await DisposeToolsAsync();
+            if (_backgroundTasks.Count > 0)
+            {
+                _backgroundTasks = [];
+                Changed?.Invoke(this);
+            }
         }
+        catch
+        {
+            // A failed native drain is not proof that its old folder authority
+            // is gone. Retain the share rather than advertise a completed revoke.
+            if (_folderUse is not null) _folderUseUncertain = true;
+            throw;
+        }
+        finally
+        {
+            _disposingAgents--;
+            ReleaseFolderUseIfIdle();
+        }
+    }
 
-        await DisposeToolsAsync();
-        if (_backgroundTasks.Count > 0)
-        {
-            _backgroundTasks = [];
-            Changed?.Invoke(this);
-        }
+    private void ReleaseFolderUseIfIdle()
+    {
+        if (_folderTurnActive || _folderUseUncertain || _disposingAgents != 0 ||
+            _agent is { HasPendingTurn: true } || _agent?.BackgroundTasks.Count > 0)
+            return;
+        Interlocked.Exchange(ref _folderUse, null)?.Dispose();
     }
 
     private async Task DisposeToolsAsync()
@@ -1034,6 +1058,21 @@ internal sealed partial class ProjectChat : IAsyncDisposable
 
     private async Task<TurnStatus> RunProviderTurnAsync(ChatSubmission submission, WorktreeAutoMerge? autoMerge, CancellationToken token)
     {
+        if (ProjectFolders is not { } folders)
+            return await RunProviderTurnCoreAsync(submission, autoMerge, token);
+
+        _folderUse ??= await folders.AcquireUseAsync(token);
+        _folderTurnActive = true;
+        try { return await RunProviderTurnCoreAsync(submission, autoMerge, token); }
+        finally
+        {
+            _folderTurnActive = false;
+            ReleaseFolderUseIfIdle();
+        }
+    }
+
+    private async Task<TurnStatus> RunProviderTurnCoreAsync(ChatSubmission submission, WorktreeAutoMerge? autoMerge, CancellationToken token)
+    {
         var sharedWorktree = Session.LeadWorktreeOwner;
         using var project = HasWorktree || sharedWorktree.HasValue || _leadExecution || _leadSupervisor is not null
             ? null : await _persistence.LockProjectTurnAsync(token);
@@ -1083,7 +1122,7 @@ internal sealed partial class ProjectChat : IAsyncDisposable
         var snapshot = skills.AddCapabilities(previous.Capabilities);
         var updatedSkills = !snapshot.Features.SequenceEqual(previous.Capabilities.Features, StringComparer.Ordinal);
         var mode = submission.Mode == PermissionMode.BypassPermissions && (switching || !WorktreeAvailable)
-            ? PermissionMode.Manual : submission.Mode;
+            ? PermissionMode.Manual : ProjectFolderAccess.NormalizeMode(profile.Kind, ProjectFolders is not null, submission.Mode);
         var mcpRevision = turn.McpAllowed && ProjectConfigurations.AllowsMcp(mode) &&
             turn.Configuration.Servers.Any(name => !servers.Contains(name, StringComparer.Ordinal))
             ? turn.Configuration.McpSnapshot?.Revision : null;
@@ -1559,6 +1598,7 @@ internal sealed partial class ProjectChat : IAsyncDisposable
     internal void ApplyBackgroundTasks(IReadOnlyList<BackgroundTask> tasks)
     {
         _backgroundTasks = tasks;
+        ReleaseFolderUseIfIdle();
         for (var index = 0; index < tasks.Count; index++)
         {
             Transcript.TrackBackgroundTask(tasks[index], finished: false);

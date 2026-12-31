@@ -171,6 +171,7 @@ internal sealed class SplitChatPane : Grid
 
     private void RenderPickers(BackendProfile profile, PermissionMode mode)
     {
+        mode = ProjectFolderAccess.NormalizeMode(profile.Kind, _chat.ProjectFolders is not null, mode);
         if (_pickerState == (profile, mode))
         {
             return;

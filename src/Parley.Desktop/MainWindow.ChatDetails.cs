@@ -327,7 +327,7 @@ public sealed partial class MainWindow
 
         controls.Add(EmptyDetail(IconGeometry.Map, UiText.Get("NoPlan")));
         if (chat.CanSend && ComposerMode != PermissionMode.Plan &&
-            ComposerModes(ComposerProfile.Kind, chat.WorktreeAvailable).Contains(PermissionMode.Plan))
+            ComposerModes(ComposerProfile.Kind, chat.WorktreeAvailable, chat.ProjectFolders is not null).Contains(PermissionMode.Plan))
         {
             var planMode = DetailButton("SwitchToPlan", () => ChangeMode(PermissionMode.Plan));
             planMode.HorizontalAlignment = HorizontalAlignment.Center;

@@ -21,7 +21,7 @@ internal sealed class UsageSourceReader
 
     internal static bool IsCSharp(string path) => string.Equals(Path.GetExtension(path), ".cs", StringComparison.OrdinalIgnoreCase);
 
-    internal static bool IsUnityRoot(ProjectFiles files) => File.Exists(Path.Combine(files.Root, "ProjectSettings", "ProjectVersion.txt"));
+    internal static bool IsUnityRoot(string root) => File.Exists(Path.Combine(root, "ProjectSettings", "ProjectVersion.txt"));
 
     internal static bool IsIgnored(string relative, bool unityRoot = false)
     {
@@ -37,20 +37,51 @@ internal sealed class UsageSourceReader
         return false;
     }
 
+    internal static bool IsIgnored(ProjectFiles files, string relative)
+    {
+        if (files.Folders.Count == 0)
+            return IsIgnored(relative, IsUnityRoot(files.Root));
+        var parts = relative.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        if (parts.Length < 2)
+            return true;
+        foreach (var folder in files.Folders)
+        {
+            if (WorkspacePaths.Equal(parts[0], folder.Alias))
+                return IsIgnored(Path.Combine(parts[1..]), IsUnityRoot(folder.Path));
+        }
+        return true;
+    }
+
+    private static bool IsIgnoredInRoots(string relative, IReadOnlyList<(string Alias, bool Unity)> roots)
+    {
+        if (roots.Count == 1 && roots[0].Alias.Length == 0)
+            return IsIgnored(relative, roots[0].Unity);
+        var parts = relative.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        if (parts.Length < 2)
+            return true;
+        for (var index = 0; index < roots.Count; index++)
+        {
+            if (WorkspacePaths.Equal(parts[0], roots[index].Alias))
+                return IsIgnored(Path.Combine(parts[1..]), roots[index].Unity);
+        }
+        return true;
+    }
+
     internal async Task<IReadOnlyList<UsageSource>> ReadAsync(ProjectFiles files, UsageSource? current, CancellationToken token)
     {
         var sources = new List<UsageSource>();
         var descriptors = new List<string>();
-        var unityRoot = IsUnityRoot(files);
-        var pending = new Stack<string>();
-        if (files.Folders.Count == 0)
-            pending.Push(string.Empty);
-        for (var index = 0; index < files.Folders.Count; index++)
-            pending.Push(files.Folders[index].Alias);
+        var roots = files.Folders.Count == 0
+            ? new[] { (Alias: string.Empty, Unity: IsUnityRoot(files.Root)) }
+            : files.Folders.Select(folder => (folder.Alias, Unity: IsUnityRoot(folder.Path))).ToArray();
+        var pending = new Stack<(string Relative, bool Unity, bool RootLevel)>();
+        for (var index = 0; index < roots.Length; index++)
+            pending.Push((roots[index].Alias, roots[index].Unity, true));
         var entries = 0;
         var characters = 0;
-        while (pending.TryPop(out var relative))
+        while (pending.TryPop(out var entry))
         {
+            var (relative, unityRoot, rootLevel) = entry;
             token.ThrowIfCancellationRequested();
             var directory = files.Resolve(relative, directory: true);
             foreach (var path in Directory.EnumerateFileSystemEntries(directory))
@@ -62,7 +93,7 @@ internal sealed class UsageSourceReader
                 }
 
                 var name = Path.GetFileName(path);
-                if (name.StartsWith('.') || Ignored.Contains(name) || unityRoot && relative.Length == 0 && UnityRootGenerated.Contains(name))
+                if (name.StartsWith('.') || Ignored.Contains(name) || unityRoot && rootLevel && UnityRootGenerated.Contains(name))
                 {
                     continue;
                 }
@@ -76,7 +107,7 @@ internal sealed class UsageSourceReader
                 var child = Path.Combine(relative, name);
                 if ((attributes & FileAttributes.Directory) != 0)
                 {
-                    pending.Push(child);
+                    pending.Push((child, unityRoot, false));
                     continue;
                 }
 
@@ -119,7 +150,7 @@ internal sealed class UsageSourceReader
             }
         }
 
-        if (current is not null && !sources.Any(source => WorkspacePaths.Equal(source.Path, current.Path)) && IsCSharp(current.Path) && !IsIgnored(current.Path, unityRoot))
+        if (current is not null && !sources.Any(source => WorkspacePaths.Equal(source.Path, current.Path)) && IsCSharp(current.Path) && !IsIgnoredInRoots(current.Path, roots))
         {
             files.Resolve(current.Path, directory: false);
             if (sources.Count >= MaximumFiles || current.Text.Length > MaximumCharacters - characters)

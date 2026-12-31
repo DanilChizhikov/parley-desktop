@@ -36,6 +36,74 @@ public sealed class InteractiveChatTests
         await DialogTests.RunAsync(verify, token);
     }
 
+    [TestMethod]
+    public async Task NativeSharedProjectTurnPreventsDetachInAnotherWorkspace()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var token = timeout.Token;
+        await DialogTests.RunAsync(async () =>
+        {
+            using var folder = new TemporaryDirectory();
+            var projectRoot = Directory.CreateDirectory(Path.Combine(folder.Path, "shared")).FullName;
+            var connected = Directory.CreateDirectory(Path.Combine(folder.Path, "connected")).FullName;
+            var other = Directory.CreateDirectory(Path.Combine(folder.Path, "other")).FullName;
+            var roots = ProjectFolder.Add(ProjectFolder.Add([], connected), other);
+            var profile = new BackendProfile(BackendKind.Claude);
+            var project = new WorkspaceProject(projectRoot, profile) { Folders = roots };
+            var locks = new OperatingSystemSessionFileLocks();
+            var store = new WorkspaceStore(folder.Path, locks);
+            var independent = new WorkspaceStore(folder.Path, new OperatingSystemSessionFileLocks());
+            await store.UpdateAsync(state => state.Put(project), token);
+            using var http = new HttpClient();
+            var processes = new DesktopProcessRunner();
+            var configurations = new ProjectConfigurations(folder.Path, OsSecretStore.Create(processes), new McpTransportFactory(processes, http));
+            var persistence = new ChatPersistence(projectRoot, locks);
+            var configuration = await configurations.LoadAsync(projectRoot, token);
+            var saved = await persistence.CreateAsync(profile, token, (configuration.Skills, false, true));
+            var access = await persistence.AcquireAsync(saved, token);
+            var backend = new BlockingBackend();
+            await using var chat = new ProjectChat((projectRoot, saved, persistence), access, (_ => backend, configurations, configuration))
+            {
+                ProjectFolders = new ProjectFolderAccess(project, store)
+            };
+            Assert.IsTrue(chat.Start("turn", token));
+            try
+            {
+                await backend.Entered.Task.WaitAsync(token);
+                await Assert.ThrowsExactlyAsync<IOException>(() => independent.UpdateAsync(state =>
+                    state.Put(project with { Folders = [roots[1]] }), token));
+                await Assert.ThrowsExactlyAsync<IOException>(() => independent.UpdateAsync(state => state.Remove(projectRoot), token));
+            }
+            finally { backend.Release.TrySetResult(); }
+            while (chat.IsRunning) await Task.Delay(10, token);
+            Assert.AreEqual(TurnStatus.Completed, chat.LastTurnStatus);
+            await independent.UpdateAsync(state => state.Put(project with { Folders = [roots[1]] }), token);
+            Assert.IsTrue(chat.Start("stale", token));
+            while (chat.IsRunning) await Task.Delay(10, token);
+            Assert.AreEqual(1, backend.Calls);
+            Assert.AreNotEqual(TurnStatus.Completed, chat.LastTurnStatus);
+            return true;
+        }, token);
+    }
+
+    private sealed class BlockingBackend : IAgentBackend
+    {
+        internal TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal int Calls { get; private set; }
+
+        public async Task RunTurnAsync(TurnRequest request, IAgentSink sink, CancellationToken token)
+        {
+            Calls++;
+            await sink.PublishAsync(new BackendSessionStarted("shared-session"), token);
+            Entered.TrySetResult();
+            await Release.Task.WaitAsync(token);
+            await sink.PublishAsync(new TextDelta("Complete"), token);
+        }
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
     private static async Task<bool> VerifyRecoveryAsync(CancellationToken token)
     {
         using var folder = new TemporaryDirectory();

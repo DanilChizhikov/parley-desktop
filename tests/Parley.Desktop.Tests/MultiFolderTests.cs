@@ -18,6 +18,47 @@ namespace Parley.Desktop.Tests;
 public sealed class MultiFolderTests
 {
     [TestMethod]
+    public async Task MembershipChangesWaitForEveryIndependentStoreUse()
+    {
+        using var temp = new TemporaryDirectory();
+        var first = Directory.CreateDirectory(Path.Combine(temp.Path, "first")).FullName;
+        var second = Directory.CreateDirectory(Path.Combine(temp.Path, "second")).FullName;
+        var folders = ProjectFolder.Add(ProjectFolder.Add([], first), second);
+        var project = new WorkspaceProject(temp.Path, new BackendProfile(BackendKind.None)) { Folders = folders };
+        var left = new WorkspaceStore(temp.Path, new OperatingSystemSessionFileLocks());
+        var right = new WorkspaceStore(temp.Path, new OperatingSystemSessionFileLocks());
+        var token = CancellationToken.None;
+        await left.UpdateAsync(state => state.Put(project), token);
+        var stale = new ProjectFolderAccess(project, left);
+        using var one = await stale.AcquireUseAsync(token);
+        using var two = await new ProjectFolderAccess(project, right).AcquireUseAsync(token);
+        var detached = project with { Folders = [folders[1]] };
+        var reconnected = project with { Folders = [folders[0] with { Alias = "renamed" }, folders[1]] };
+        await Assert.ThrowsExactlyAsync<IOException>(() => right.UpdateAsync(state => state.Put(detached), token));
+        await Assert.ThrowsExactlyAsync<IOException>(() => right.UpdateAsync(state => state.Put(reconnected), token));
+        await Assert.ThrowsExactlyAsync<IOException>(() => right.UpdateAsync(state => state.Remove(project.Root), token));
+        await right.UpdateAsync(state => state.Put(project with { DisplayName = "Ordinary metadata" }), token);
+        one.Dispose();
+        await Assert.ThrowsExactlyAsync<IOException>(() => right.UpdateAsync(state => state.Put(detached), token));
+        two.Dispose();
+        await right.UpdateAsync(state => state.Put(detached), token);
+        await Assert.ThrowsExactlyAsync<IOException>(() => stale.VerifyAsync(token));
+        Assert.AreEqual(1, (await left.ReadAsync(token)).Find(project.Root)!.Folders.Count);
+    }
+
+    [TestMethod]
+    public void LegacySharedCodexDoesNotOfferOrRetainUnsupportedEditMode()
+    {
+        var supported = ProjectFolderAccess.SupportsCodexEdits;
+        Assert.AreEqual(supported, MainWindow.ComposerModes(BackendKind.Codex, false, true).Contains(PermissionMode.AcceptEdits));
+        Assert.IsTrue(MainWindow.ComposerModes(BackendKind.Codex, false, false).Contains(PermissionMode.AcceptEdits));
+        Assert.IsTrue(MainWindow.ComposerModes(BackendKind.Claude, false, true).Contains(PermissionMode.AcceptEdits));
+        Assert.AreEqual(supported ? PermissionMode.AcceptEdits : PermissionMode.Manual,
+            ProjectFolderAccess.NormalizeMode(BackendKind.Codex, true, PermissionMode.AcceptEdits));
+        Assert.AreEqual(PermissionMode.Plan, ProjectFolderAccess.NormalizeMode(BackendKind.Codex, true, PermissionMode.Plan));
+    }
+
+    [TestMethod]
     public async Task ManagingFoldersPreservesDetachedFilesAndRenamesTheProject()
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));

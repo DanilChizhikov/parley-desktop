@@ -39,7 +39,7 @@ internal sealed class FolderTools(ProjectFolderAccess access)
         if (!Valid(call) || call.Name == Write && mode is not (PermissionMode.Manual or PermissionMode.AcceptEdits))
             return new ToolCompleted(call.Id, "Invalid call or permission mode.", true);
 
-        await access.VerifyAsync(token);
+        using var lease = await access.AcquireUseAsync(token);
         var files = access.Files;
         var args = JObject.Parse(call.ArgumentsJson);
         var path = (string)args["path"]!;

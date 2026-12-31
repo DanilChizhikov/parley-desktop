@@ -36,10 +36,13 @@ internal sealed class PlanReviewCard : RequestCard
 
         var review = RequestCardParts.Action(UiText.Get("ApprovePlanReview"), string.Empty);
         review.Click += (_, _) => Approve(pending, PermissionMode.Manual);
-        var edits = RequestCardParts.Action(UiText.Get("ApproveEdits"), "plan-accept");
-        edits.Click += (_, _) => Approve(pending, PermissionMode.AcceptEdits);
         actions.Children.Add(review);
-        actions.Children.Add(edits);
+        if (context.AllowAcceptEdits)
+        {
+            var edits = RequestCardParts.Action(UiText.Get("ApproveEdits"), "plan-accept");
+            edits.Click += (_, _) => Approve(pending, PermissionMode.AcceptEdits);
+            actions.Children.Add(edits);
+        }
         SetActions(actions);
         var feedback = RequestCardParts.FeedbackRow((UiText.Get("PlanFeedback"), UiText.Get("KeepPlanning")), message =>
         {

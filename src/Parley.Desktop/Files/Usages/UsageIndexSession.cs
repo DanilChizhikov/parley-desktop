@@ -12,7 +12,6 @@ internal sealed class UsageIndexSession(UsageSourceReader reader, CodeUsageAnaly
     private UsageSource? _current;
     private CancellationToken _rootToken;
     private bool _disposed;
-    private bool _unityRoot;
     private int _pendingInvalidation;
 
     internal UsageIndex? Index { get; private set; }
@@ -33,7 +32,6 @@ internal sealed class UsageIndexSession(UsageSourceReader reader, CodeUsageAnaly
         _watchers.Clear();
         CancelRequest();
         _files = files;
-        _unityRoot = files is not null && UsageSourceReader.IsUnityRoot(files);
         _rootToken = token;
         _current = null;
         Index = null;
@@ -208,7 +206,7 @@ internal sealed class UsageIndexSession(UsageSourceReader reader, CodeUsageAnaly
         if (path is not null)
         {
             var relative = Path.GetRelativePath(root, path);
-            if (UsageSourceReader.IsIgnored(relative, _unityRoot))
+            if (UsageSourceReader.IsIgnored(relative, UsageSourceReader.IsUnityRoot(root)))
             {
                 return;
             }
