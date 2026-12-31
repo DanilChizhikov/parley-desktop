@@ -43,7 +43,10 @@ internal sealed class UsageSourceReader
         var descriptors = new List<string>();
         var unityRoot = IsUnityRoot(files);
         var pending = new Stack<string>();
-        pending.Push(string.Empty);
+        if (files.Folders.Count == 0)
+            pending.Push(string.Empty);
+        for (var index = 0; index < files.Folders.Count; index++)
+            pending.Push(files.Folders[index].Alias);
         var entries = 0;
         var characters = 0;
         while (pending.TryPop(out var relative))

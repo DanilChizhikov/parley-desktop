@@ -92,6 +92,7 @@ public sealed partial class MainWindow : Window
         _updates = preview || testProfile is not null ? null : InstalledUpdates.Create();
         Action? profileGuard = preview || testProfile is null ? null : testProfile.RequireSame;
         _store = new WorkspaceStore(directory, _locks, profileGuard);
+        _projectsDirectory = Path.Combine(directory, "projects");
         var handler = new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false };
         _http = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
         var processes = _processes;
@@ -113,7 +114,12 @@ public sealed partial class MainWindow : Window
         ProjectRows.IsEnabled = false;
         Opened += OnOpened;
         Closing += OnClosing;
-        AddProjectButton.Click += (_, _) => RunAsync(AddProjectAsync);
+        AddProjectButton.Click += (_, _) => ShowProjectMenu();
+        ProjectLocation.PointerPressed += (_, e) =>
+        {
+            if (Project is { IsMultiFolder: true } project && e.GetCurrentPoint(ProjectLocation).Properties.IsLeftButtonPressed)
+                RunAsync(() => ManageFoldersAsync(project));
+        };
         EmptyWorkspaceAction.Click += (_, _) => RunAsync(AddProjectAsync);
         PaletteButton.Click += (_, _) => RunAsync(() => ShowPaletteAsync(projectsOnly: false));
         ConfigurationButton.Click += (_, _) => OpenSettings(SettingsCategory.McpAndSkills);
@@ -556,10 +562,13 @@ public sealed partial class MainWindow : Window
         var persistence = new ChatPersistence(root, _locks, _worktrees);
         var access = saved.DraftWorktree.HasValue ? null : await persistence.AcquireAsync(saved, token);
         var context = (root, saved, persistence);
-        var runtime = ((Func<BackendProfile, IAgentBackend>)_backend.Create, _configurations, configuration);
+        var projectFolders = _workspace.Find(root) is { IsMultiFolder: true } shared
+            ? new ProjectFolderAccess(shared, _store) : null;
+        Func<BackendProfile, IAgentBackend> create = profile => _backend.Create(profile, null, projectFolders);
+        var runtime = (create, _configurations, configuration);
         var diagnosticClient = _previewDirectory is null
             ? new UnityDiagnosticClient(new UnityCliProcess(_processes, _processes), UnityDiagnosticPaths.InstalledCliPath()) : null;
-        var chat = new ProjectChat(context, access, runtime) { UnityDiagnosticsClient = diagnosticClient };
+        var chat = new ProjectChat(context, access, runtime) { UnityDiagnosticsClient = diagnosticClient, ProjectFolders = projectFolders };
         try
         {
             if (chat.IsDraft)
@@ -840,7 +849,8 @@ public sealed partial class MainWindow : Window
         {
             index.AddCommand("ChatDetails", mod + "I");
             index.AddCommand("SplitView", mod + "\\");
-            index.AddCommand("NewWorktreeChat");
+            if (Project?.IsMultiFolder != true)
+                index.AddCommand("NewWorktreeChat");
             index.AddCommand("SendContext");
         }
         var dialog = new CommandPaletteDialog(index, projectsOnly);
@@ -945,6 +955,11 @@ public sealed partial class MainWindow : Window
 
     private async Task OpenProjectFolderAsync(string path)
     {
+        if (_workspace.Find(path) is { IsMultiFolder: true } project)
+        {
+            await ManageFoldersAsync(project);
+            return;
+        }
         var folder = new DirectoryInfo(path);
         if (!await Launcher.LaunchDirectoryInfoAsync(folder))
         {
@@ -1358,7 +1373,8 @@ public sealed partial class MainWindow : Window
         try
         {
             ProjectTitle.Text = project?.Name;
-            ProjectLocation.Text = project?.Root;
+            ProjectLocation.Text = project?.IsMultiFolder == true ? $"{project.Folders.Count} folders · Manage folders" : project?.Root;
+            OpenProjectFolderItem.Header = project?.IsMultiFolder == true ? "Manage folders…" : UiText.Get("OpenFolder");
             ToolTip.SetTip(ProjectTitle, project?.Root);
             ProjectHeader.IsVisible = project is not null && !AgentGraphHost.IsVisible;
             ChatHeaderActions.IsVisible = ReferenceEquals(ProjectPane.SelectedItem, ChatTab);
@@ -1373,7 +1389,7 @@ public sealed partial class MainWindow : Window
             var previewUnavailable = _previewDirectory is not null && StartFile == "unavailable" &&
                 ReferenceEquals(ProjectPane.SelectedItem, FilesTab);
             var visibleRoot = IsOpeningChat || previewUnavailable ? null : fileRoot;
-            FilePane.SetRoot(visibleRoot, project?.Name);
+            FilePane.SetRoot(visibleRoot, project?.Name, project?.Folders);
             FilePane.IsEnabled = !_busyVisible && !IsOpeningChat;
             AddProjectButton.IsEnabled = !_busyVisible;
             EmptyWorkspaceAction.IsEnabled = !_busyVisible;

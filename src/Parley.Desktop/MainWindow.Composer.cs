@@ -718,7 +718,7 @@ public sealed partial class MainWindow
                 var slash = fragment.LastIndexOf('/');
                 var directory = slash < 0 ? string.Empty : fragment[..slash];
                 var filter = fragment[(slash + 1)..];
-                var files = new ProjectFiles(Chat?.WorkingDirectory ?? project.Root);
+                var files = new ProjectFiles(Chat?.WorkingDirectory ?? project.Root, project.Folders);
                 var children = await files.ListAsync(directory, token);
                 entries = children.Where(file => file.Name.StartsWith(filter, StringComparison.OrdinalIgnoreCase))
                     .Select(file => ("@" + file.RelativePath.Replace('\\', '/') + (file.IsDirectory ? "/" : string.Empty), (string?)null));

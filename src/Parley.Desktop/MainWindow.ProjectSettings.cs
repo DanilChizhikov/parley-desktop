@@ -28,6 +28,8 @@ public sealed partial class MainWindow
             var profile = chat.Session.Profile;
             var settings = TrustedSettings(root);
             var directories = settings is null ? [] : ProjectSharedContext.Directories(root, settings);
+            if (chat.ProjectFolders is { } folders)
+                directories = folders.Paths;
             var arguments = ClaudeArgumentBuilder.Build(profile.ExtraArguments, directories);
             var plugins = Path.Combine(WorkspacePaths.SettingsDirectory(), "claude-skills");
             try

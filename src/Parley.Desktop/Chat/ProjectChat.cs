@@ -116,6 +116,7 @@ internal sealed partial class ProjectChat : IAsyncDisposable
     internal Func<ApprovedModeChange, Task<SavedSession>>? PersistApprovedMode { get; set; }
     internal Action<ChatSubmission>? RestoreDraft { get; set; }
     internal Func<string?>? ReadProjectInstructions { get; set; }
+    internal ProjectFolderAccess? ProjectFolders { get; init; }
     internal Func<IReadOnlyList<ToolAllowRule>>? ReadAllowRules { get; set; }
     internal Func<SavedSession, Func<IReadOnlyList<ToolAllowRule>, bool, bool, bool>,
         CancellationToken, Task<bool>>? VerifyAutoApproval { get; set; }
@@ -1064,8 +1065,6 @@ internal sealed partial class ProjectChat : IAsyncDisposable
         if (status == TurnStatus.Completed && _approvedMode is { } selected && !_disposing && CanSend)
         {
             _approvedMode = null;
-            // Native Claude changes are confirmed by PermissionModeApplied, not by turn completion.
-            // Codex and the verified Claude restart select the next turn's mode after plan completion.
             if (!selected.IsPlanReview || _review.Next(Session.Profile.Kind, Session.Mode) is { } followUp && followUp.Mode == selected.Mode)
                 await CommitApprovedModeAsync(selected);
         }
@@ -1240,6 +1239,11 @@ internal sealed partial class ProjectChat : IAsyncDisposable
         if (!submission.Continuation)
         {
             prompt = ChatContext.Compose(submission, Session.PendingContext);
+            if (ProjectFolders is { } folders)
+            {
+                var instructions = await folders.InstructionsAsync(token);
+                prompt = ChatContext.AppendContext(prompt, instructions);
+            }
             if (submission.DelegatedContext is { } delegationContext)
             {
                 prompt = ChatContext.AppendContext(prompt, delegationContext);
@@ -1319,9 +1323,6 @@ internal sealed partial class ProjectChat : IAsyncDisposable
             !optedIn && (expected.Mode == PermissionMode.Plan || (ReadAllowRules?.Invoke().Count ?? 0) == 0))
             return false;
 
-        // Capture the opt-in at admission; a later enable never converts an
-        // already pending request. The existing rule path remains separate but
-        // also reads the exact durable rules, not a stale workspace cache.
         bool RuntimeCurrent()
         {
             var current = Session;
@@ -1352,8 +1353,6 @@ internal sealed partial class ProjectChat : IAsyncDisposable
                 }
             }
 
-            // A project-scoped rule was already explicitly authorized by the
-            // user and does not depend on the new per-chat switch.
             var allowed = expected.Mode != PermissionMode.Plan && ToolAllowRuleMatcher.Matches(rules, (call.Name, call.ArgumentsJson), WorkingDirectory);
             token.ThrowIfCancellationRequested();
             return allowed;
@@ -1361,10 +1360,6 @@ internal sealed partial class ProjectChat : IAsyncDisposable
 
         try
         {
-            // Begin on the UI dispatcher, before acquiring the workspace lock.
-            // The durable callback runs synchronously on that dispatcher, so
-            // neither a UI dispatch nor a second store operation is awaited
-            // while the final authorization is being admitted.
             return await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
                 RuntimeCurrent() ? verify(expected, Admit, token) : Task.FromResult(false));
         }
@@ -1386,8 +1381,6 @@ internal sealed partial class ProjectChat : IAsyncDisposable
             active.Key.Disabled.Servers != string.Join('\u001f', current.AppliedDisabledServers))
             return false;
 
-        // An alias or provider-supplied effect is not authority. Membership
-        // must be in this chat's activated hub and the governed registry.
         return hub.ValidateArguments(call) &&
             hub.Tools.Any(tool => tool.Name == call.Name && tool.Effect == ToolEffect.Opaque && !tool.RequiresUnityGrant) &&
             active.Policy.Registry.Tools.Any(tool => tool.Name == call.Name && tool.Effect == ToolEffect.Opaque && !tool.RequiresUnityGrant);
@@ -1412,7 +1405,7 @@ internal sealed partial class ProjectChat : IAsyncDisposable
         }
 
         if (VerifyAutoApproval is not null)
-            return false; // The actual workspace-backed path was already checked above.
+            return false;
         var rules = ReadAllowRules?.Invoke() ?? [];
         var arguments = (call.Name, (string?)call.ArgumentsJson);
         return Session.Mode != PermissionMode.Plan && ToolAllowRuleMatcher.Matches(rules, arguments, WorkingDirectory);
@@ -1447,6 +1440,15 @@ internal sealed partial class ProjectChat : IAsyncDisposable
 
     private async Task VerifyWorkingDirectoryAsync(CancellationToken token)
     {
+        if (ProjectFolders is { } folders)
+        {
+            if (HasWorktree || Session.Mode == PermissionMode.BypassPermissions)
+                throw new AgentBackendException("shared_worktree", "Shared chats cannot use worktrees or bypass permissions.");
+            if (Session.Profile.Kind == BackendKind.Codex && Session.Mode == PermissionMode.AcceptEdits &&
+                !ProjectFolderAccess.SupportsCodexEdits)
+                throw new AgentBackendException("codex_shared_edits", "Codex needs a newer Parley Core for multi-folder Accept Edits. Use Manual or Plan.");
+            await folders.VerifyAsync(token);
+        }
         if ((Session.LeadWorktreeOwner.HasValue && !await _persistence.VerifyLeadWorktreeAsync(Access.Metadata, Session, token)) ||
             (HasWorktree && !await RefreshWorktreeAsync(token)) ||
             Session.Mode == PermissionMode.BypassPermissions && !WorktreeAvailable)
@@ -1512,7 +1514,9 @@ internal sealed partial class ProjectChat : IAsyncDisposable
         try
         {
             (Action<ChatDelegation>, IReadOnlyList<string>)? delegation = delegating ? (QueueDelegation, targets) : null;
-            var builtIn = new DesktopSessionTools(delegation, lead);
+            var folders = Session.Profile.Kind == BackendKind.OpenAi && ProjectFolders is { } access
+                ? new FolderTools(access) : null;
+            var builtIn = new DesktopSessionTools(delegation, lead, folders);
             var diagnostics = UnityDiagnosticsClient is { } client && diagnosticAccess is not null
                 ? new UnityDiagnosticTools(client, diagnosticAccess, Access) : null;
             var configuration = (Access.Metadata.Capabilities, mcp, options.DisabledSkills, diagnostics);
@@ -1741,8 +1745,6 @@ internal sealed partial class ProjectChat : IAsyncDisposable
         }
         catch
         {
-            // The provider has already accepted the mode; keep the live selection truthful
-            // even if saving it fails, without replacing a newer user choice.
             if (change.Applied && IsWritable && change.MatchesSelection(Session))
             {
                 Session = Session with { NextMode = change.Mode, SelectionRevision = change.SelectionRevision };

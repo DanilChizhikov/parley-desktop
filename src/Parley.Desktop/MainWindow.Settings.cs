@@ -248,7 +248,16 @@ public sealed partial class MainWindow
         ToolTip.SetTip(path, project.Root);
         var selector = new Grid { ColumnDefinitions = new ColumnDefinitions("260,*"), ColumnSpacing = 8, Children = { picker, path } };
         Grid.SetColumn(path, 1);
-        editor.SetProjectSections(selector, sharedEditor);
+        if (project.IsMultiFolder)
+        {
+            path.Text = $"{project.Folders.Count} folders";
+            var manage = new Button { Content = "Manage folders…" };
+            manage.Click += (_, _) => RunAsync(() => ManageFoldersAsync(project));
+            var header = new StackPanel { Spacing = 8, Children = { selector, manage } };
+            editor.SetProjectSections(header, sharedEditor);
+        }
+        else
+            editor.SetProjectSections(selector, sharedEditor);
         SettingsContent.Content = editor;
     }
 
