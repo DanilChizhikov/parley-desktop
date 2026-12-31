@@ -11,7 +11,9 @@ namespace Parley.Desktop;
 public sealed partial class MainWindow
 {
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<ChatTranscript, PlanReviewCard> _responseActions = new();
-    private (Guid Session, Guid Turn, string? Call)? _presentedPlan;
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<ChatTranscript, PresentedPlan> _presentedPlans = new();
+
+    private sealed record PresentedPlan(Guid Turn, string? Call);
 
     private static string? ReviewText(ProjectChat chat)
     {
@@ -22,27 +24,20 @@ public sealed partial class MainWindow
     }
 
     private static bool HasPlanReview(ProjectChat? chat) =>
-        chat?.Approval is { Call.IsPlanReview: true } || chat is
-        {
-            IsRunning: false, CanCompose: true, Approval: null, Transcript.ReviewableResponse: not null,
-            Session.Profile.Kind: BackendKind.OpenAi, Session.Mode: PermissionMode.Plan, Session.LeadReadOnly: false
-        };
+        chat?.Approval is { Call.IsPlanReview: true } || chat?.HasResponseReview == true;
 
     private void PresentPlanReview(ProjectChat? chat)
     {
-        if (chat is null || !HasPlanReview(chat))
-        {
-            _presentedPlan = null;
+        if (chat is null || !HasPlanReview(chat) || !WorkspaceView.IsVisible || AgentGraphHost.IsVisible)
             return;
-        }
 
         var pending = chat.Approval;
         var turn = pending?.TurnId ?? chat.Transcript.ReviewableResponse!.Value;
-        var key = (chat.Session.Id, turn, pending?.Call.Id);
-        if (_presentedPlan == key || !WorkspaceView.IsVisible || AgentGraphHost.IsVisible)
+        if (_presentedPlans.TryGetValue(chat.Transcript, out var previous) && previous.Turn == turn && previous.Call == pending?.Call.Id)
             return;
 
-        _presentedPlan = key;
+        var key = new PresentedPlan(turn, pending?.Call.Id);
+        _presentedPlans.AddOrUpdate(chat.Transcript, key);
         DetailsTabs.Select(ChatDetailsSection.Plan, notify: false);
         ChatDetailsSearch.Text = null;
         ChatDetailsScroll.Offset = default;

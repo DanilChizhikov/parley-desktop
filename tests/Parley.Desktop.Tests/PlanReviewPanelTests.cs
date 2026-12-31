@@ -3,9 +3,14 @@ using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Parley.Core;
+using Parley.Core.Mcp;
 using Parley.Desktop.Chat;
+using Parley.Desktop.Configuration;
+using Parley.Desktop.Infrastructure;
 using Parley.Desktop.Properties;
+using Parley.Desktop.Settings;
 using Parley.Desktop.Shell;
+using Parley.Desktop.Workspace;
 
 namespace Parley.Desktop.Tests;
 
@@ -106,6 +111,41 @@ public sealed class PlanReviewPanelTests
         restored.Restore(new SessionHistoryEntry(4, new SessionRecord("turn_finished", turn) { Status = "Completed" }));
         Assert.IsTrue(restored.Lines.Last().PanelOnly);
         Assert.IsNull(restored.ReviewableResponse);
+    }
+
+    [TestMethod]
+    public async Task CompletedApiPlanRequiresAttentionUntilTheNextTurn()
+    {
+        using var folder = new TemporaryDirectory();
+        using var http = new HttpClient();
+        var processes = new DesktopProcessRunner();
+        var transports = new McpTransportFactory(processes, http);
+        var secrets = OsSecretStore.Create(processes);
+        var configurations = new ProjectConfigurations(folder.Path, secrets, transports);
+        var locks = new OperatingSystemSessionFileLocks();
+        var persistence = new ChatPersistence(folder.Path, locks);
+        var profile = new BackendProfile(BackendKind.OpenAi);
+        var token = CancellationToken.None;
+        var saved = await persistence.CreateAsync(profile, token);
+        saved = saved with { Mode = PermissionMode.Plan };
+        var configuration = await configurations.LoadAsync(folder.Path, token);
+        var access = await persistence.AcquireAsync(saved, token);
+        Func<BackendProfile, IAgentBackend> backend = _ => throw new InvalidOperationException();
+        var project = (folder.Path, saved, persistence);
+        var runtime = (backend, configurations, configuration);
+        await using var chat = new ProjectChat(project, access, runtime);
+        var turn = Guid.NewGuid();
+        chat.Transcript.BeginTurn(turn, "Plan");
+        var response = new PlanModeResponseReported("Read the project.");
+        var message = new BackendEventReceived(turn, response);
+        chat.Transcript.Publish(message);
+        Assert.AreEqual(ProjectStatus.Idle, chat.Status);
+        var finished = new TurnFinished(turn, TurnStatus.Completed);
+        chat.Transcript.Publish(finished);
+        Assert.AreEqual(ProjectStatus.NeedsInput, chat.Status);
+        var followUp = Guid.NewGuid();
+        chat.Transcript.BeginTurn(followUp, "Revise");
+        Assert.AreEqual(ProjectStatus.Idle, chat.Status);
     }
 
     private static void Click(Button button)

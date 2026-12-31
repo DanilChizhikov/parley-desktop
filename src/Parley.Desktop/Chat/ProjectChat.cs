@@ -101,7 +101,9 @@ internal sealed partial class ProjectChat : IAsyncDisposable
     internal bool IsWritable => IsDraft || Access.IsWritable && !_ownershipLost;
     internal bool CanTakeOver => !IsDraft && Access.ActiveLease is { } lease && lease.SessionId == Session.ActiveRuntime && !IsWritable;
     internal SessionLeaseInfo? BlockingLease => IsWritable ? null : Access.ActiveLease;
-    internal ProjectStatus Status => Approval is not null || _awaitingDelegationReview ? ProjectStatus.NeedsInput
+    internal bool HasResponseReview => Transcript.ReviewableResponse is not null && !IsRunning && Approval is null &&
+        CanCompose && Session is { Profile.Kind: BackendKind.OpenAi, Mode: PermissionMode.Plan, LeadReadOnly: false };
+    internal ProjectStatus Status => Approval is not null || _awaitingDelegationReview || HasResponseReview ? ProjectStatus.NeedsInput
         : _status == ProjectStatus.Idle && HasBackgroundWork ? ProjectStatus.Running : _status;
     internal IReadOnlyList<BackgroundTask> BackgroundTasks => _backgroundTasks;
     internal bool HasBackgroundWork => _backgroundTasks.Count > 0;
@@ -1399,7 +1401,7 @@ internal sealed partial class ProjectChat : IAsyncDisposable
         }
 
         if (VerifyAutoApproval is not null)
-            return false; // The actual workspace-backed path was already checked above.
+            return false;
         var rules = ReadAllowRules?.Invoke() ?? [];
         var arguments = (call.Name, (string?)call.ArgumentsJson);
         return Session.Mode != PermissionMode.Plan && ToolAllowRuleMatcher.Matches(rules, arguments, WorkingDirectory);
