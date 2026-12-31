@@ -177,8 +177,10 @@ internal sealed class ChatPersistence(string root, ISessionFileLocks locks, GitW
         return options.Skills?.AddCapabilities(snapshot) ?? snapshot;
     }
 
+    internal const string RetirementMarkerName = "desktop-retired-runtime.quarantine";
+
     private string RetirementMarker(Guid runtime) =>
-        Path.Combine(root, ".parley", "sessions", runtime.ToString("D"), "desktop-retired-runtime.quarantine");
+        Path.Combine(root, ".parley", "sessions", runtime.ToString("D"), RetirementMarkerName);
 
     internal static AgentBackendException RetirementBlocked() => new("desktop_retired_runtime_cleanup_failed",
         "The previous agent could not be confirmed stopped. This chat is quarantined; use another chat until that runtime can be recovered safely.");

@@ -20,6 +20,41 @@ namespace Parley.Desktop.Tests;
 public sealed class MultiFolderTests
 {
     [TestMethod]
+    public async Task DurableRetirementMarkerBlocksMembershipInFreshStoreWithoutSharedLock()
+    {
+        using var temp = new TemporaryDirectory();
+        var root = Directory.CreateDirectory(Path.Combine(temp.Path, "shared")).FullName;
+        var unrelatedRoot = Directory.CreateDirectory(Path.Combine(temp.Path, "unrelated")).FullName;
+        var first = Directory.CreateDirectory(Path.Combine(temp.Path, "first")).FullName;
+        var second = Directory.CreateDirectory(Path.Combine(temp.Path, "second")).FullName;
+        var profile = new BackendProfile(BackendKind.Claude);
+        var folders = ProjectFolder.Add(ProjectFolder.Add([], first), second);
+        var locks = new OperatingSystemSessionFileLocks();
+        var persistence = new ChatPersistence(root, locks);
+        var token = CancellationToken.None;
+        var saved = await persistence.CreateAsync(profile, token);
+        var project = new WorkspaceProject(root, profile) { Folders = folders, Sessions = [saved] };
+        var unrelated = new WorkspaceProject(unrelatedRoot, profile) { Folders = folders };
+        var store = new WorkspaceStore(temp.Path, locks);
+        await store.UpdateAsync(state => state.Put(project).Put(unrelated), token);
+        await using var owner = await persistence.AcquireAsync(saved, token);
+        // The actual quarantine marker persists, but no shared project
+        // membership handle exists, as after the Desktop process exits.
+        var marker = await persistence.MarkRetirementAsync(owner, token);
+        var fresh = new WorkspaceStore(temp.Path, new OperatingSystemSessionFileLocks());
+        var detached = project with { Folders = [folders[1]] };
+        await Assert.ThrowsExactlyAsync<IOException>(() => fresh.UpdateAsync(state => state.Put(detached), token));
+        await Assert.ThrowsExactlyAsync<IOException>(() => fresh.UpdateAsync(state => state.Remove(root), token));
+        await fresh.UpdateAsync(state => state.Put(unrelated with { Folders = [folders[1]] }), token);
+        await fresh.UpdateAsync(state => state.Put(project with { DisplayName = "Metadata only" }), token);
+        await persistence.ClearRetirementAsync(owner, marker);
+        await fresh.UpdateAsync(state => state.Put(detached), token);
+        var restored = await store.ReadAsync(token);
+        Assert.AreEqual(1, restored.Find(root)!.Folders.Count);
+        Assert.AreEqual(1, restored.Find(unrelatedRoot)!.Folders.Count);
+    }
+
+    [TestMethod]
     public async Task SharedCodexPlanReviewKeepsExplicitReviewAndFeedbackWithoutUnsupportedEdits()
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
