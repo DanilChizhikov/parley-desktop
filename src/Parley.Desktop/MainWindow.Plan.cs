@@ -32,7 +32,7 @@ public sealed partial class MainWindow
             return;
 
         var pending = chat.Approval;
-        var turn = pending?.TurnId ?? chat.Transcript.ReviewableResponse!.Value;
+        var turn = pending?.TurnId ?? chat.ResponseReviewTurn!.Value;
         if (_presentedPlans.TryGetValue(chat.Transcript, out var previous) && previous.Turn == turn && previous.Call == pending?.Call.Id)
             return;
 
@@ -67,13 +67,13 @@ public sealed partial class MainWindow
         else
         {
             var transcript = chat.Transcript;
-            var turn = transcript.ReviewableResponse!.Value;
-            if (!_responseActions.TryGetValue(transcript, out var card) || !Equals(card.Tag, turn))
+            var turn = chat.ResponseReviewTurn!.Value;
+            if (!_responseActions.TryGetValue(transcript, out var card) || !Equals(card.Tag, (turn, chat.CanApproveResponseReview)))
             {
                 var context = new RequestCardContext(chat.WorkingDirectory, false);
                 card = new PlanReviewCard((decision, mode) =>
                 {
-                    if (!ReferenceEquals(Chat, chat) || chat.Transcript.ReviewableResponse != turn || !HasPlanReview(chat))
+                    if (!ReferenceEquals(Chat, chat) || chat.ResponseReviewTurn != turn || !HasPlanReview(chat))
                         return;
 
                     var prompt = decision.Allowed ? "Implement the plan." : decision.Message;
@@ -83,8 +83,15 @@ public sealed partial class MainWindow
                     {
                         Options = chat.Session.Options
                     };
-                    chat.Start(submission, _lifetime.Token);
-                }, context) { Tag = turn };
+                    _responseActions.Remove(transcript);
+                    chat.StartReviewedResponse(turn, submission, _lifetime.Token);
+                }, context, () =>
+                {
+                    if (!ReferenceEquals(Chat, chat))
+                        return;
+                    _responseActions.Remove(transcript);
+                    chat.DiscardResponseReview(turn);
+                }, chat.CanApproveResponseReview) { Tag = (turn, chat.CanApproveResponseReview) };
                 _responseActions.AddOrUpdate(transcript, card);
             }
 

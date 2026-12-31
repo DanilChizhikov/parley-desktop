@@ -5,6 +5,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Parley.Core;
 using Parley.Core.Mcp;
 using Parley.Desktop.Chat;
+using Parley.Desktop.Chat.Lead;
 using Parley.Desktop.Configuration;
 using Parley.Desktop.Infrastructure;
 using Parley.Desktop.Properties;
@@ -146,6 +147,173 @@ public sealed class PlanReviewPanelTests
         var followUp = Guid.NewGuid();
         chat.Transcript.BeginTurn(followUp, "Revise");
         Assert.AreEqual(ProjectStatus.Idle, chat.Status);
+    }
+
+    [TestMethod]
+    public async Task EditQueuedDuringApiPlanCannotRunBeforeExplicitReview()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var token = timeout.Token;
+        await DialogTests.RunAsync(async () =>
+        {
+            using var folder = new TemporaryDirectory();
+            using var http = new HttpClient();
+            var processes = new DesktopProcessRunner();
+            var transports = new McpTransportFactory(processes, http);
+            var secrets = OsSecretStore.Create(processes);
+            var configurations = new ProjectConfigurations(folder.Path, secrets, transports);
+            var persistence = new ChatPersistence(folder.Path, new OperatingSystemSessionFileLocks());
+            var profile = new BackendProfile(BackendKind.OpenAi);
+            var saved = await persistence.CreateAsync(profile, token);
+            saved = saved with { Mode = PermissionMode.Plan };
+            var configuration = await configurations.LoadAsync(folder.Path, token);
+            var access = await persistence.AcquireAsync(saved, token);
+            var backend = new QueuedPlanBackend();
+            Func<BackendProfile, IAgentBackend> create = _ => backend;
+            await using var chat = new ProjectChat((folder.Path, saved, persistence), access, (create, configurations, configuration));
+            Assert.IsTrue(chat.Start(new ChatSubmission("Plan", profile, PermissionMode.Plan), token));
+            await backend.Entered.Task.WaitAsync(token);
+            Assert.IsTrue(chat.Start(new ChatSubmission("Queued edit", profile, PermissionMode.AcceptEdits), token));
+            backend.Release.TrySetResult();
+            while (chat.IsRunning)
+                await Task.Delay(10, token);
+            Assert.IsTrue(chat.HasResponseReview);
+            Assert.AreEqual(ProjectStatus.NeedsInput, chat.Status);
+            Assert.HasCount(1, backend.Turns);
+            Assert.AreEqual(1, chat.QueuedCount);
+            await chat.SendPendingAsync(chat.Outbox.Items.Single(), () => Task.FromResult(true));
+            Assert.HasCount(1, backend.Turns);
+            var turn = chat.Transcript.ReviewableResponse!.Value;
+            var wrong = new ChatSubmission("Wrong provider", new BackendProfile(BackendKind.Claude), PermissionMode.AcceptEdits);
+            Assert.IsFalse(chat.StartReviewedResponse(turn, wrong, token));
+            Assert.IsFalse(chat.StartReviewedResponse(Guid.NewGuid(), new ChatSubmission("Wrong turn", profile, PermissionMode.AcceptEdits), token));
+            Assert.IsTrue(chat.StartReviewedResponse(turn, new ChatSubmission("Implement the plan.", profile, PermissionMode.Manual), token));
+            while (chat.IsRunning)
+                await Task.Delay(10, token);
+            Assert.HasCount(3, backend.Turns);
+            Assert.AreEqual("Implement the plan.", backend.Turns[1].Prompt);
+            Assert.AreEqual(PermissionMode.Manual, backend.Turns[1].Mode);
+            Assert.AreEqual("Queued edit", backend.Turns[2].Prompt);
+            Assert.AreEqual(PermissionMode.AcceptEdits, backend.Turns[2].Mode);
+            Assert.IsFalse(chat.HasResponseReview);
+            Assert.IsEmpty(chat.Outbox.Items);
+            return true;
+        }, token);
+    }
+
+    [TestMethod]
+    [DataRow(false, false)]
+    [DataRow(true, false)]
+    [DataRow(false, true)]
+    public async Task NegativeReviewWithoutNewPlanKeepsQueuedEditBlocked(bool failure, bool cancelBeforeStart)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var token = timeout.Token;
+        await DialogTests.RunAsync(async () =>
+        {
+            using var folder = new TemporaryDirectory();
+            using var http = new HttpClient();
+            var processes = new DesktopProcessRunner();
+            var transports = new McpTransportFactory(processes, http);
+            var configurations = new ProjectConfigurations(folder.Path, OsSecretStore.Create(processes), transports);
+            var persistence = new ChatPersistence(folder.Path, new OperatingSystemSessionFileLocks());
+            var profile = new BackendProfile(BackendKind.OpenAi);
+            var saved = await persistence.CreateAsync(profile, token);
+            saved = saved with { Mode = PermissionMode.Plan };
+            var configuration = await configurations.LoadAsync(folder.Path, token);
+            var access = await persistence.AcquireAsync(saved, token);
+            var backend = new QueuedPlanBackend(failure);
+            await using var chat = new ProjectChat((folder.Path, saved, persistence), access, (_ => backend, configurations, configuration));
+            Assert.IsTrue(chat.Start(new ChatSubmission("Plan", profile, PermissionMode.Plan), token));
+            await backend.Entered.Task.WaitAsync(token);
+            Assert.IsTrue(chat.Start(new ChatSubmission("Unapproved queued edit", profile, PermissionMode.AcceptEdits), token));
+            backend.Release.TrySetResult();
+            while (chat.IsRunning)
+                await Task.Delay(10, token);
+            var turn = chat.ResponseReviewTurn!.Value;
+            using var revision = CancellationTokenSource.CreateLinkedTokenSource(token);
+            if (cancelBeforeStart)
+                revision.Cancel();
+            Assert.IsTrue(chat.StartReviewedResponse(turn, new ChatSubmission("Keep planning", profile, PermissionMode.Plan), revision.Token));
+            while (chat.IsRunning)
+                await Task.Delay(10, token);
+            var expected = cancelBeforeStart ? 1 : 2;
+            Assert.HasCount(expected, backend.Turns);
+            Assert.AreEqual(1, chat.QueuedCount);
+            Assert.IsTrue(chat.HasResponseReview);
+            Assert.IsFalse(chat.CanApproveResponseReview);
+            Assert.AreEqual(turn, chat.ResponseReviewTurn);
+            Assert.IsFalse(chat.StartReviewedResponse(turn, new ChatSubmission("Implement rejected plan", profile, PermissionMode.AcceptEdits), token));
+            await chat.SendPendingAsync(chat.Outbox.Items.Single(item => item.Submission.Prompt == "Unapproved queued edit"), () => Task.FromResult(true));
+            Assert.HasCount(expected, backend.Turns);
+            Assert.IsTrue(chat.DiscardResponseReview(turn));
+            Assert.HasCount(expected, backend.Turns);
+            if (cancelBeforeStart)
+                return true;
+            await chat.SendPendingAsync(chat.Outbox.Items.Single(item => item.Submission.Prompt == "Unapproved queued edit"), () => Task.FromResult(true));
+            while (chat.IsRunning)
+                await Task.Delay(10, token);
+            Assert.HasCount(3, backend.Turns);
+            Assert.AreEqual("Unapproved queued edit", backend.Turns[2].Prompt);
+            return true;
+        }, token);
+    }
+
+    [TestMethod]
+    public async Task ReadOnlyOpenAiLeadWorkerCanRunTwoSequentialPlanTurns()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var token = timeout.Token;
+        await DialogTests.RunAsync(async () =>
+        {
+            using var folder = new TemporaryDirectory();
+            using var http = new HttpClient();
+            var processes = new DesktopProcessRunner();
+            var configurations = new ProjectConfigurations(folder.Path, OsSecretStore.Create(processes), new McpTransportFactory(processes, http));
+            var persistence = new ChatPersistence(folder.Path, new OperatingSystemSessionFileLocks());
+            var profile = new BackendProfile(BackendKind.OpenAi);
+            var configuration = await configurations.LoadAsync(folder.Path, token);
+            var saved = await persistence.CreateLeadWorkerAsync(profile, (configuration.Skills, null), token);
+            saved = saved with { Mode = PermissionMode.Plan, LeadReadOnly = true };
+            var backend = new QueuedPlanBackend();
+            backend.Release.TrySetResult();
+            await using var chat = new ProjectChat((folder.Path, saved, persistence), await persistence.AcquireAsync(saved, token),
+                (_ => backend, configurations, configuration));
+            var lease = new LeadExecutionLease((folder.Path, folder.Path), cancellation => persistence.LockLeadAsync(null, cancellation));
+            using (var first = await lease.EnterAsync(token))
+                Assert.AreEqual(TurnStatus.Completed, (await chat.ExecuteLeadAsync("First plan", first, token)).Status);
+            Assert.IsFalse(chat.HasPendingResponseReview);
+            using (var second = await lease.EnterAsync(token))
+                Assert.AreEqual(TurnStatus.Completed, (await chat.ExecuteLeadAsync("Second plan", second, token)).Status);
+            Assert.HasCount(2, backend.Turns);
+            return true;
+        }, token);
+    }
+
+    private sealed class QueuedPlanBackend(bool? revisionFails = null) : IAgentBackend
+    {
+        internal TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal List<TurnRequest> Turns { get; } = [];
+
+        public async Task RunTurnAsync(TurnRequest request, IAgentSink sink, CancellationToken cancellationToken)
+        {
+            Turns.Add(request);
+            if (Turns.Count == 1)
+            {
+                Entered.TrySetResult();
+                await Release.Task.WaitAsync(cancellationToken);
+                await sink.PublishAsync(new BackendSessionStarted("same-session"), cancellationToken);
+                await sink.PublishAsync(new TextDelta("Proposed plan"), cancellationToken);
+                await sink.PublishAsync(new PlanModeResponseReported("Proposed plan"), cancellationToken);
+                return;
+            }
+            if (Turns.Count == 2 && revisionFails == true)
+                throw new AgentBackendException("synthetic_failure", "Synthetic review failure");
+            await sink.PublishAsync(new TextDelta("Completed"), cancellationToken);
+        }
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
     private static void Click(Button button)
