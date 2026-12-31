@@ -70,6 +70,7 @@ public sealed partial class MainWindow
         DetailsTabs.SetSections(DetailsSections);
         DetailsTabs.SectionSelected += _ =>
         {
+            FitDetailsWidth();
             ChatDetailsSearch.Text = null;
             if (DetailsTabs.Selected == ChatDetailsSection.Changes)
             {
@@ -100,11 +101,13 @@ public sealed partial class MainWindow
         {
             RefreshWorktreeChanges(Chat, invalidate: true);
         }
-        SetChatDetailsOpen(true);
+        SetChatDetailsOpen(true, explicitSection: true);
     }
 
-    private void SetChatDetailsOpen(bool open)
+    private void SetChatDetailsOpen(bool open, bool explicitSection = false)
     {
+        if (open && !explicitSection && !SidePanel.IsVisible && PlanIndicator.IsVisible)
+            DetailsTabs.Select(ChatDetailsSection.Plan, notify: false);
         _detailsRequested = open;
         if (open && Bounds.Width is > 0 and < 920 && !_sidebarCollapsed)
         {
@@ -132,7 +135,14 @@ public sealed partial class MainWindow
     private void FitDetailsWidth()
     {
         var column = WorkspaceView.ColumnDefinitions[2];
-        if (!SidePanel.IsVisible)
+        var overlay = SidePanel.IsVisible && DetailsTabs.Selected == ChatDetailsSection.Plan &&
+            WorkspaceView.Bounds.Width > 0 && WorkspaceView.Bounds.Width < (IsSplit ? 826 : 666);
+        Grid.SetColumn(SidePanel, overlay ? 0 : 2);
+        SidePanel.HorizontalAlignment = overlay ? HorizontalAlignment.Right : HorizontalAlignment.Stretch;
+        SidePanel.Width = overlay ? Math.Clamp(WorkspaceView.Bounds.Width - 6, 0, 360) : double.NaN;
+        SidePanel.Classes.Set("plan-overlay", overlay);
+        SidePanelSplitter.IsVisible = SidePanel.IsVisible && !overlay;
+        if (!SidePanel.IsVisible || overlay)
         {
             column.MinWidth = 0;
             column.Width = new GridLength(0);
@@ -190,6 +200,16 @@ public sealed partial class MainWindow
 
     private void RenderChatDetails(ProjectChat? chat, bool force = false)
     {
+        var pendingPlan = HasPlanReview(chat);
+        var badge = pendingPlan && (!SidePanel.IsVisible || DetailsTabs.Selected != ChatDetailsSection.Plan);
+        PlanIndicator.IsVisible = badge;
+        DetailsTabs.SetCount(ChatDetailsSection.Plan, badge ? "1" : null);
+        if (!SidePanel.IsVisible || DetailsTabs.Selected != ChatDetailsSection.Plan || !pendingPlan)
+        {
+            PlanActions.Children.Clear();
+            PlanActions.IsVisible = false;
+        }
+
         UpdateDetailCounts(chat);
         RenderReviewBadge(chat);
         if (!SidePanel.IsVisible)
@@ -214,7 +234,7 @@ public sealed partial class MainWindow
         var state = section switch
         {
             ChatDetailsSection.Todos => transcript.TodoRevision.ToString(CultureInfo.InvariantCulture),
-            ChatDetailsSection.Plan => $"{ComposerMode}:{chat.CanSend}:{transcript.LatestPlanIsModeResponse}:{transcript.LatestPlan}",
+            ChatDetailsSection.Plan => $"{ComposerMode}:{chat.CanSend}:{chat.Approval?.Call.Id}:{pendingPlan}:{transcript.LatestPlanIsModeResponse}:{transcript.LatestPlan}",
             ChatDetailsSection.Tasks => $"{chat.Status}:{chat.QueuedCount}:{transcript.Progress}:{AgentRevision(transcript)}:{BackgroundRevision(chat)}",
             ChatDetailsSection.Agents => DelegationDetailsState(chat) + ":" + AgentRevision(transcript),
             ChatDetailsSection.Changes => $"{_worktreeChanges?.Review?.Tree}:{_changesCancellation is not null}:{chat.Session.AutoMerge}",
@@ -315,13 +335,25 @@ public sealed partial class MainWindow
     private void RenderPlan(ProjectChat chat)
     {
         var controls = ChatDetailsContent.Children;
-        var plan = chat.Transcript.LatestPlan;
+        var plan = ReviewText(chat);
+        RenderPlanActions(chat);
         if (!string.IsNullOrWhiteSpace(plan))
         {
-            if (chat.Transcript.LatestPlanIsModeResponse)
+            if (HasPlanReview(chat))
+                controls.Add(DetailLabel(UiText.Get("ReviewPlan"), "label"));
+            else if (chat.Transcript.LatestPlanIsModeResponse)
                 controls.Add(DetailLabel(UiText.Get("PlanModeResponse"), "muted"));
             var context = TranscriptContextFor(chat);
             controls.Add(ChatMarkdown.Render(plan, context.OpenFile));
+            AddDetailAction(IconGeometry.Copy, UiText.Get("CopyPlan"), () => RunAsync(async () =>
+            {
+                if (Clipboard is { } clipboard)
+                {
+                    await clipboard.SetTextAsync(plan);
+                    var toast = new Shell.Toast(Shell.ToastLevel.Success, UiText.Get("PlanCopied"));
+                    ShowToast(toast);
+                }
+            }), true);
             return;
         }
 

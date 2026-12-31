@@ -186,6 +186,7 @@
     <Setter Property="FontSize" Value="12" />
   </Style>
   <Style Selector="Border.question-title">
+    <Setter Property="CornerRadius" Value="13,13,0,0" />
     <Setter Property="Background" Value="{DynamicResource ParleyRaisedBrush}" />
   </Style>
   <Style Selector="Button.question-skip">

@@ -104,7 +104,16 @@ internal sealed partial class ProjectChat : IAsyncDisposable
     internal bool IsWritable => IsDraft || Access.IsWritable && !_ownershipLost;
     internal bool CanTakeOver => !IsDraft && Access.ActiveLease is { } lease && lease.SessionId == Session.ActiveRuntime && !IsWritable;
     internal SessionLeaseInfo? BlockingLease => IsWritable ? null : Access.ActiveLease;
-    internal ProjectStatus Status => Approval is not null || _awaitingDelegationReview ? ProjectStatus.NeedsInput
+    private Guid? _awaitingRevisedPlan;
+    private bool InteractivePlanReview => !_delegatedExecution && !_leadExecution && _leadSupervisor is null && !Session.LeadReadOnly;
+    internal Guid? ResponseReviewTurn => InteractivePlanReview
+        ? (Session is { Profile.Kind: BackendKind.OpenAi, Mode: PermissionMode.Plan } ? Transcript.ReviewableResponse : null) ?? _awaitingRevisedPlan
+        : null;
+    internal bool HasPendingResponseReview => ResponseReviewTurn is not null;
+    internal bool CanApproveResponseReview => HasResponseReview && Transcript.ReviewableResponse is { } review && review != _awaitingRevisedPlan &&
+        Session is { Profile.Kind: BackendKind.OpenAi, Mode: PermissionMode.Plan };
+    internal bool HasResponseReview => HasPendingResponseReview && !IsRunning && Approval is null && CanCompose && !Session.LeadReadOnly;
+    internal ProjectStatus Status => Approval is not null || _awaitingDelegationReview || HasResponseReview ? ProjectStatus.NeedsInput
         : _status == ProjectStatus.Idle && HasBackgroundWork ? ProjectStatus.Running : _status;
     internal IReadOnlyList<BackgroundTask> BackgroundTasks => _backgroundTasks;
     internal bool HasBackgroundWork => _backgroundTasks.Count > 0;
@@ -366,6 +375,41 @@ internal sealed partial class ProjectChat : IAsyncDisposable
     internal bool Start(ChatSubmission submission, CancellationToken token, WorktreeAutoMerge? autoMerge = null) =>
         CanCompose && _leadSupervisor is null && StartCore(submission, token, autoMerge);
 
+    internal bool StartReviewedResponse(Guid turn, ChatSubmission submission, CancellationToken token)
+    {
+        if (!HasResponseReview || ResponseReviewTurn != turn || _leadSupervisor is not null ||
+            Session is not { Profile.Kind: BackendKind.OpenAi, Mode: PermissionMode.Plan } || submission.Profile != Session.Profile ||
+            submission.Mode is not (PermissionMode.Plan or PermissionMode.Manual or PermissionMode.AcceptEdits) || submission.Continuation ||
+            submission.Mode != PermissionMode.Plan && !CanApproveResponseReview)
+            return false;
+        if (submission.Mode == PermissionMode.Plan)
+        {
+            _awaitingRevisedPlan = turn;
+            Transcript.DiscardResponseReview(turn);
+            if (StartCore(submission, token, null, turn))
+                return true;
+            Changed?.Invoke(this);
+            return false;
+        }
+        var prior = _awaitingRevisedPlan;
+        _awaitingRevisedPlan = null;
+        if (StartCore(submission, token, null, turn))
+            return true;
+        _awaitingRevisedPlan = prior;
+        return false;
+    }
+
+    internal bool DiscardResponseReview(Guid turn)
+    {
+        if (!HasResponseReview || ResponseReviewTurn != turn)
+            return false;
+        if (Transcript.ReviewableResponse is { } review)
+            Transcript.DiscardResponseReview(review);
+        _awaitingRevisedPlan = null;
+        Changed?.Invoke(this);
+        return true;
+    }
+
     internal async Task<DelegationResult> ExecuteDelegatedAsync(string prompt, CancellationToken token)
     {
         if (IsRunning || !CanCompose)
@@ -540,7 +584,7 @@ internal sealed partial class ProjectChat : IAsyncDisposable
         }
     }
 
-    private bool StartCore(ChatSubmission submission, CancellationToken token, WorktreeAutoMerge? autoMerge)
+    private bool StartCore(ChatSubmission submission, CancellationToken token, WorktreeAutoMerge? autoMerge, Guid? reviewedTurn = null)
     {
         if (IsDraft || !CanSend || _disposing ||
             !submission.Continuation && string.IsNullOrWhiteSpace(submission.Prompt) && submission.Attachments.Count == 0)
@@ -548,9 +592,14 @@ internal sealed partial class ProjectChat : IAsyncDisposable
             return false;
         }
 
+        if (reviewedTurn is not null && (!HasResponseReview || ResponseReviewTurn != reviewedTurn))
+            return false;
+        var awaitingReview = HasPendingResponseReview && reviewedTurn is null;
+        if (awaitingReview && (submission.Continuation || _delegatedExecution || _leadExecution || _leadSupervisor is not null))
+            return false;
         _runToken = token;
         submission = submission with { ProjectInstructions = ReadProjectInstructions?.Invoke() };
-        if (IsRunning)
+        if (IsRunning || awaitingReview)
         {
             var pending = new PendingMessage(submission, autoMerge);
             Outbox.Items.Add(pending);
@@ -678,7 +727,7 @@ internal sealed partial class ProjectChat : IAsyncDisposable
 
     private async Task SendPendingCoreAsync(PendingMessage message, Func<Task<bool>> confirm)
     {
-        if (!CanCompose || Approval != null || _disposing || _sending != null || !Outbox.Items.Contains(message))
+        if (!CanCompose || Approval != null || HasPendingResponseReview || _disposing || _sending != null || !Outbox.Items.Contains(message))
         {
             return;
         }
@@ -699,7 +748,7 @@ internal sealed partial class ProjectChat : IAsyncDisposable
             submission.Options == Session.Options && !submission.Prompt.StartsWith('/') && Session.PendingAutoSkills?.Count is not > 0;
         if (input is not { Available: true } || !compatible)
         {
-            if (await confirm() && !_disposing && turn == _turnCancellation && IsRunning && CanCompose && Approval == null && Outbox.Items.Remove(message))
+            if (await confirm() && !_disposing && turn == _turnCancellation && IsRunning && CanCompose && Approval == null && !HasPendingResponseReview && Outbox.Items.Remove(message))
             {
                 message.Failed = false;
                 message.Unconfirmed = false;
@@ -720,14 +769,14 @@ internal sealed partial class ProjectChat : IAsyncDisposable
             {
                 await VerifyWorkingDirectoryAsync(_runToken);
             }
-            if (input != _input || turn != _turnCancellation || Approval != null || _disposing)
+            if (input != _input || turn != _turnCancellation || Approval != null || _disposing || HasPendingResponseReview)
             {
                 message.Failed = true;
                 return;
             }
             var preparation = new ChatImagePreparation(_persistence.Images(Access.Metadata.Id));
             _sendingAttachments = await preparation.PrepareUserAsync(submission.Attachments, _runToken);
-            if (input != _input || turn != _turnCancellation || Approval != null || _disposing)
+            if (input != _input || turn != _turnCancellation || Approval != null || _disposing || HasPendingResponseReview)
             {
                 message.Failed = true;
                 return;
@@ -854,6 +903,11 @@ internal sealed partial class ProjectChat : IAsyncDisposable
 
     private bool TakeNext(out (ChatSubmission Submission, WorktreeAutoMerge? AutoMerge) next)
     {
+        if (HasPendingResponseReview)
+        {
+            next = default;
+            return false;
+        }
         if (_agent is { HasPendingTurn: true })
         {
             next = (ContinuationSubmission(), null);
@@ -870,7 +924,7 @@ internal sealed partial class ProjectChat : IAsyncDisposable
 
     private void StartContinuation()
     {
-        if (_disposing || IsDraft || IsRunning || _leadExecution || _leadSupervisor is not null || !CanSend || _agent is not { HasPendingTurn: true })
+        if (_disposing || IsDraft || IsRunning || HasPendingResponseReview || _leadExecution || _leadSupervisor is not null || !CanSend || _agent is not { HasPendingTurn: true })
         {
             return;
         }
@@ -1725,6 +1779,7 @@ internal sealed partial class ProjectChat : IAsyncDisposable
                     Transcript.BeginPending(started.TurnId, _displayPrompt, _displayAttachments);
                 }
 
+                Transcript.HoldPlanResponse = Session.Profile.Kind == BackendKind.OpenAi && Session.Mode == PermissionMode.Plan;
                 _displayAttachments = [];
             }
 
@@ -1746,6 +1801,8 @@ internal sealed partial class ProjectChat : IAsyncDisposable
             else if (message is TurnFinished)
             {
                 _chatAutoApproved = null;
+                if (!InteractivePlanReview && Transcript.ReviewableResponse is { } noninteractive)
+                    Transcript.DiscardResponseReview(noninteractive);
             }
             Changed?.Invoke(this);
         });

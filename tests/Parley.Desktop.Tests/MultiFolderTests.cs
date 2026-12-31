@@ -6,6 +6,8 @@ using AvaloniaEdit;
 using Parley.Core;
 using Parley.Core.Codex;
 using Parley.Desktop.Chat;
+using Parley.Desktop.Chat.Cards;
+using Parley.Desktop.Properties;
 using Parley.Desktop.Chat.Launch;
 using Parley.Desktop.Files;
 using Parley.Desktop.Infrastructure;
@@ -17,6 +19,28 @@ namespace Parley.Desktop.Tests;
 [DoNotParallelize]
 public sealed class MultiFolderTests
 {
+    [TestMethod]
+    public async Task SharedCodexPlanReviewKeepsExplicitReviewAndFeedbackWithoutUnsupportedEdits()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        await DialogTests.RunAsync(() =>
+        {
+            using var temp = new TemporaryDirectory();
+            var context = new RequestCardContext(temp.Path, false) { AllowAcceptEdits = false };
+            var card = new PlanReviewCard((_, _) => { }, context, () => { });
+            var actions = card.Children.OfType<Button>().Select(button => button.Content).ToArray();
+            Assert.IsTrue(actions.Contains(UiText.Get("ApprovePlanReview")));
+            Assert.IsFalse(actions.Contains(UiText.Get("ApproveEdits")));
+            Assert.IsTrue(actions.Contains(UiText.Get("DiscardPlanReview")));
+            var pending = new PlanReviewCard((_, _) => { }, context, () => { }, canApprove: false);
+            var waitingActions = pending.Children.OfType<Button>().Select(button => button.Content).ToArray();
+            Assert.IsFalse(waitingActions.Contains(UiText.Get("ApprovePlanReview")));
+            Assert.IsFalse(waitingActions.Contains(UiText.Get("ApproveEdits")));
+            Assert.IsTrue(waitingActions.Contains(UiText.Get("DiscardPlanReview")));
+            return Task.FromResult(true);
+        }, timeout.Token);
+    }
+
     [TestMethod]
     public async Task MembershipChangesWaitForEveryIndependentStoreUse()
     {

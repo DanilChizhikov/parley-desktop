@@ -32,6 +32,9 @@
   <data name="Prompt" xml:space="preserve"><value>Message this project</value></data>
   <data name="ModeHelp" xml:space="preserve"><value>Shift+Tab cycles permission modes. Bypass permissions requires a verified session worktree.</value></data>
   <data name="Permissions" xml:space="preserve"><value>Permission mode</value></data>
+  <data name="Provider" xml:space="preserve"><value>Provider</value></data>
+  <data name="PlanningGroup" xml:space="preserve"><value>Planning</value></data>
+  <data name="BypassRequiresWorktree" xml:space="preserve"><value>Requires a verified session worktree.</value></data>
   <data name="ChooseProject" xml:space="preserve"><value>Choose a project folder</value></data>
   <data name="EmptyWorkspace" xml:space="preserve"><value>Add a folder to start working with Parley.</value></data>
   <data name="EmptyProject" xml:space="preserve"><value>Start a chat in this project.</value></data>
@@ -45,6 +48,8 @@
   <data name="ModeManual" xml:space="preserve"><value>Manual</value></data>
   <data name="ModeAcceptEdits" xml:space="preserve"><value>Accept Edits</value></data>
   <data name="ModePlan" xml:space="preserve"><value>Plan</value></data>
+  <data name="ModeGuidedInterview" xml:space="preserve"><value>Guided Interview</value></data>
+  <data name="ModeHintGuidedInterview" xml:space="preserve"><value>Resolve questions in rounds and draft a glossary and decision records.</value></data>
   <data name="ModeAuto" xml:space="preserve"><value>Auto (Claude Code)</value></data>
   <data name="ModeDontAsk" xml:space="preserve"><value>Don’t ask</value></data>
   <data name="ApprovePlanBypass" xml:space="preserve"><value>Approve and bypass permissions</value></data>
@@ -62,6 +67,8 @@
   <data name="TurnFailed" xml:space="preserve"><value>The turn could not finish.</value></data>
   <data name="TurnErrorCode" xml:space="preserve"><value>The turn could not finish ({0}).</value></data>
   <data name="ReviewPlan" xml:space="preserve"><value>Plan ready for review</value></data>
+  <data name="CopyPlan" xml:space="preserve"><value>Copy plan</value></data>
+  <data name="PlanCopied" xml:space="preserve"><value>Plan copied</value></data>
   <data name="ApproveTool" xml:space="preserve"><value>Allow {0}?</value></data>
   <data name="AnswerRequired" xml:space="preserve"><value>Answer each question before sending.</value></data>
   <data name="AnswerPrompt" xml:space="preserve"><value>Choose or enter an answer</value></data>
@@ -475,6 +482,8 @@
   <data name="SkillLibraryInvalid" xml:space="preserve"><value>Could not read or save the skill.</value></data>
   <data name="PlanFeedback" xml:space="preserve"><value>What should change in the plan?</value></data>
   <data name="KeepPlanning" xml:space="preserve"><value>Keep planning</value></data>
+  <data name="DiscardPlanReview" xml:space="preserve"><value>Discard plan review</value></data>
+  <data name="RevisedPlanMissing" xml:space="preserve"><value>No revised plan was received. Send feedback again or discard this review. Queued messages are paused.</value></data>
   <data name="ApproveEdits" xml:space="preserve"><value>Approve and accept edits</value></data>
   <data name="OtherAnswer" xml:space="preserve"><value>Type your own answer</value></data>
   <data name="InterruptedTurn" xml:space="preserve"><value>This request ended before completion. Review its last action before continuing.</value></data>
