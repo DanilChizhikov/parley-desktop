@@ -191,6 +191,10 @@
       <SolidColorBrush x:Key="ProgressBarBackground" Color="{StaticResource ParleySubtleColor}" />
 
       <SolidColorBrush x:Key="ParleyFrameBrush" Color="#2A2D31" />
+      <LinearGradientBrush x:Key="ParleyChromeBrush" StartPoint="25%,0%" EndPoint="75%,100%">
+        <GradientStop Color="#4B5058" Offset="0" />
+        <GradientStop Color="#24262A" Offset="0.78" />
+      </LinearGradientBrush>
       <SolidColorBrush x:Key="ParleyFrameHoverBrush" Color="#3E3F41" />
       <SolidColorBrush x:Key="ParleyFrameSelectedBrush" Color="#3F4246" />
       <SolidColorBrush x:Key="ParleyFrameLineBrush" Color="#44464A" />
@@ -404,6 +408,10 @@
       <SolidColorBrush x:Key="ProgressBarBackground" Color="{StaticResource ParleySubtleColor}" />
 
       <SolidColorBrush x:Key="ParleyFrameBrush" Color="#35192F" />
+      <LinearGradientBrush x:Key="ParleyChromeBrush" StartPoint="25%,0%" EndPoint="75%,100%">
+        <GradientStop Color="#703337" Offset="0" />
+        <GradientStop Color="#43194F" Offset="0.78" />
+      </LinearGradientBrush>
       <SolidColorBrush x:Key="ParleyFrameHoverBrush" Color="#413E41" />
       <SolidColorBrush x:Key="ParleyFrameSelectedBrush" Color="#5C252F" />
       <SolidColorBrush x:Key="ParleyFrameLineBrush" Color="#4D3548" />
@@ -617,6 +625,10 @@
       <SolidColorBrush x:Key="ProgressBarBackground" Color="{StaticResource ParleySubtleColor}" />
 
       <SolidColorBrush x:Key="ParleyFrameBrush" Color="#F8EBEF" />
+      <LinearGradientBrush x:Key="ParleyChromeBrush" StartPoint="25%,0%" EndPoint="75%,100%">
+        <GradientStop Color="#E9B8CD" Offset="0" />
+        <GradientStop Color="#F5D6E2" Offset="0.78" />
+      </LinearGradientBrush>
       <SolidColorBrush x:Key="ParleyFrameHoverBrush" Color="#E7E4E6" />
       <SolidColorBrush x:Key="ParleyFrameSelectedBrush" Color="#F1DAE1" />
       <SolidColorBrush x:Key="ParleyFrameLineBrush" Color="#DFD0D5" />
@@ -830,6 +842,10 @@
       <SolidColorBrush x:Key="ProgressBarBackground" Color="{StaticResource ParleySubtleColor}" />
 
       <SolidColorBrush x:Key="ParleyFrameBrush" Color="#EDF7EF" />
+      <LinearGradientBrush x:Key="ParleyChromeBrush" StartPoint="25%,0%" EndPoint="75%,100%">
+        <GradientStop Color="#A8E3CB" Offset="0" />
+        <GradientStop Color="#D9F0B8" Offset="0.78" />
+      </LinearGradientBrush>
       <SolidColorBrush x:Key="ParleyFrameHoverBrush" Color="#E4E6E6" />
       <SolidColorBrush x:Key="ParleyFrameSelectedBrush" Color="#D4E8DE" />
       <SolidColorBrush x:Key="ParleyFrameLineBrush" Color="#D1DDD5" />
