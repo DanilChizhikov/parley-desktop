@@ -177,9 +177,80 @@ internal sealed class ChatPersistence(string root, ISessionFileLocks locks, GitW
         return options.Skills?.AddCapabilities(snapshot) ?? snapshot;
     }
 
+    private string RetirementMarker(Guid runtime) =>
+        Path.Combine(root, ".parley", "sessions", runtime.ToString("D"), "desktop-retired-runtime.quarantine");
+
+    internal static AgentBackendException RetirementBlocked() => new("desktop_retired_runtime_cleanup_failed",
+        "The previous agent could not be confirmed stopped. This chat is quarantined; use another chat until that runtime can be recovered safely.");
+
+    private void EnsureNotQuarantined(Guid runtime)
+    {
+        ProjectStoragePaths.Validate(root, runtime);
+        if (ProjectChat.IsRuntimeQuarantined(runtime))
+            throw RetirementBlocked();
+        // Any entry, even malformed or a symbolic link, is fail-closed.
+        try
+        {
+            _ = File.GetAttributes(RetirementMarker(runtime));
+            throw RetirementBlocked();
+        }
+        catch (FileNotFoundException) { }
+    }
+
+    private async Task<IDisposable> LockRetirementAdmissionAsync(Guid runtime, CancellationToken token)
+    {
+        ProjectStoragePaths.Validate(root, runtime);
+        var path = RetirementMarker(runtime) + ".lock";
+        try
+        {
+            _ = RegularPath.Check(path, directory: false);
+        }
+        catch (FileNotFoundException)
+        {
+        }
+
+        while (true)
+        {
+            token.ThrowIfCancellationRequested();
+            if (locks.TryAcquire(path) is { } handle)
+                return handle;
+            await Task.Delay(75, token);
+        }
+    }
+
+    internal async Task<string> MarkRetirementAsync(SessionAccess owner, CancellationToken token = default)
+    {
+        var runtime = owner.Metadata.Id;
+        using var gate = await LockRetirementAdmissionAsync(runtime, token);
+        using var admission = await owner.AcquireEffectAdmissionAsync(token, token);
+        token.ThrowIfCancellationRequested();
+        EnsureNotQuarantined(runtime);
+        var marker = Guid.NewGuid().ToString("N");
+        await using var stream = new FileStream(RetirementMarker(runtime), FileMode.CreateNew, FileAccess.Write, FileShare.Read,
+            4096, FileOptions.Asynchronous | FileOptions.WriteThrough);
+        await stream.WriteAsync(System.Text.Encoding.ASCII.GetBytes(marker), token);
+        await stream.FlushAsync(token);
+        return marker;
+    }
+
+    internal async Task ClearRetirementAsync(SessionAccess owner, string marker)
+    {
+        var runtime = owner.Metadata.Id;
+        using var gate = await LockRetirementAdmissionAsync(runtime, CancellationToken.None);
+        using var admission = await owner.AcquireEffectAdmissionAsync(CancellationToken.None, CancellationToken.None);
+        ProjectStoragePaths.Validate(root, runtime);
+        var path = RetirementMarker(runtime);
+        var info = new FileInfo(path);
+        if (!info.Exists || info.Attributes.HasFlag(FileAttributes.ReparsePoint) || info.Length != marker.Length ||
+            !string.Equals(await File.ReadAllTextAsync(path, CancellationToken.None), marker, StringComparison.Ordinal))
+            throw RetirementBlocked();
+
+        File.Delete(path);
+    }
+
     internal async Task<SessionAccess> AcquireAsync(SavedSession saved, CancellationToken token)
     {
-        ProjectStoragePaths.Validate(root, saved.ActiveRuntime);
+        EnsureNotQuarantined(saved.ActiveRuntime);
         var metadata = await _files.OpenAsync(saved.ActiveRuntime, token);
         var backend = BackendFactory.Id(saved.Profile.Kind);
         if (metadata.Backend != backend || !MatchesProject(metadata, saved) ||
@@ -189,19 +260,43 @@ internal sealed class ChatPersistence(string root, ISessionFileLocks locks, GitW
         }
 
         var project = new ProjectSessionStore(_files, locks);
-        return await project.AcquireAsync(saved.ActiveRuntime, token);
+        var access = await project.AcquireAsync(saved.ActiveRuntime, token);
+        try
+        {
+            EnsureNotQuarantined(saved.ActiveRuntime);
+            return access;
+        }
+        catch
+        {
+            await access.DisposeAsync();
+            throw;
+        }
     }
 
     internal async Task<SessionAccess> TakeoverAsync(SessionLeaseInfo expected, CancellationToken token)
     {
-        ProjectStoragePaths.Validate(root, expected.SessionId);
+        // Serialize the marker check with its exact-session admission. Both
+        // paths acquire this gate before the Core lease/effect gate.
+        using var gate = await LockRetirementAdmissionAsync(expected.SessionId, token);
+        EnsureNotQuarantined(expected.SessionId);
         var project = new ProjectSessionStore(_files, locks);
-        return await project.TakeoverAsync(expected, token);
+        var access = await project.TakeoverAsync(expected, token);
+        try
+        {
+            EnsureNotQuarantined(expected.SessionId);
+            return access;
+        }
+        catch
+        {
+            await access.DisposeAsync();
+            throw;
+        }
     }
 
     internal async Task<SavedSession> CreateRuntimeAsync(SavedSession saved,
         (BackendProfile Profile, SessionMetadata Previous, SkillCatalog Skills, string? Context) target, CancellationToken token)
     {
+        EnsureNotQuarantined(saved.ActiveRuntime);
         var id = Guid.NewGuid();
         ProjectStoragePaths.Validate(root, id);
         var snapshot = CreateSnapshot(target.Profile.Kind, (HasWorktree(target.Previous), target.Skills));
@@ -293,7 +388,7 @@ internal sealed class ChatPersistence(string root, ISessionFileLocks locks, GitW
             for (var index = 0; index < ids.Length; index++)
             {
                 var id = ids[index];
-                ProjectStoragePaths.Validate(root, id);
+                EnsureNotQuarantined(id);
                 var access = await project.AcquireAsync(id, token);
                 accesses.Add(access);
                 if (!MatchesProject(access.Metadata, saved))
@@ -307,6 +402,7 @@ internal sealed class ChatPersistence(string root, ISessionFileLocks locks, GitW
             for (var index = 0; index < ids.Length; index++)
             {
                 await accesses[index].EnsureWritableAsync(token);
+                EnsureNotQuarantined(ids[index]);
                 var folder = Path.Combine(root, ".parley", "sessions", ids[index].ToString("D"));
                 StageRemoval(Path.Combine(folder, "meta.json"), staged);
                 StageRemoval(Path.Combine(folder, "messages.jsonl"), staged);
