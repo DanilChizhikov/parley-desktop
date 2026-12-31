@@ -11,6 +11,7 @@ internal sealed class ProviderBadge : Border
     {
         HorizontalAlignment = HorizontalAlignment.Center,
         VerticalAlignment = VerticalAlignment.Center,
+        UseLayoutRounding = false,
         Width = 11, Height = 11, StrokeWidth = 2,
     };
 

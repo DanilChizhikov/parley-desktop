@@ -162,11 +162,7 @@ internal sealed class SplitChatPane : Grid
     private void Route(ComboBox picker, string label)
     {
         ToolTip.SetTip(picker, UiText.Get(label));
-        picker.DropDownOpened += (_, _) =>
-        {
-            picker.IsDropDownOpen = false;
-            ControlRequested?.Invoke(picker.Name!);
-        };
+        ComposerMenu.Route(picker, () => ControlRequested?.Invoke(picker.Name!));
     }
 
     private void RenderPickers(BackendProfile profile, PermissionMode mode)
