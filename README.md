@@ -21,11 +21,12 @@
 
 ## Features
 
-- **One workspace for your projects.** Switch between folders and chats while agents work in the background. Filter the sidebar to see which chats need input.
+- **One workspace for your projects.** Switch between projects and chats while agents work in the background, or group several local folders into one named project with shared chats. Filter the sidebar to see which chats need input.
 - **Parallel worktrees.** Give each task a branch and working directory. Review the diff and merge changes when ready.
 - **Flexible chat panes.** Split the workspace to compare answers, follow a second task or switch providers mid-conversation.
 - **Files and code navigation.** Browse and edit source files, inspect syntax-highlighted diffs, and find C# symbol usages across the active worktree.
 - **Rich chat.** Write Markdown, attach files and images, inspect tool results, and open images returned by agents in a gallery.
+- **Interactive planning.** Review plans in the Details panel, resolve requirements with Guided Interview, or compare alternatives with Proposal Review before approving implementation.
 - **Agent orchestration.** Follow delegated work in the agent graph, start role-based chats, or enable Lead Agent to coordinate parallel tasks, dependencies and independent reviews.
 - **Personal Dot (experimental).** Reach your personal Dot through an explicitly configured HTTPS relay, with independent local conversations and reported task updates.
 - **Tools and permissions.** Choose when to approve actions, connect MCP servers, share skills and reuse presets across projects. Inspect an explicitly authorized running Unity editor from Plan mode.
@@ -71,11 +72,11 @@ Match the filename ending in the table. On Linux, mark the AppImage executable o
 > [!IMPORTANT]
 > Windows and macOS installers are unsigned. macOS packages are also unnotarized. SmartScreen or Gatekeeper may block installation.
 
-See [Desktop releases](docs/releases.md) for update channels and package details.
+See [Desktop releases](docs/releases.md) for update channels and package details. On macOS 13 and later, the main workspace participates in Stage Manager as a primary window, including when returning to a fullscreen Split View after switching Spaces.
 
 ## Start a chat
 
-1. Select **Add folder** and choose a project folder.
+1. Open the project-add menu and choose **Add folder…** for one local folder, or **New multi-folder project…** to group several folders into one project.
 2. In the composer, choose a provider and permission mode. Open the model picker to choose a model and reasoning effort. Parley remembers the last selection for each profile. Supported models also offer Claude Code **Ultracode** or Codex **Persistent**. **Preferences → Providers** opens profile settings in the same window. Claude Code and Codex can use an existing CLI sign-in. For an OpenAI-compatible API, add an endpoint and model. HTTPS endpoints accept a key stored in the system keychain. Loopback HTTP endpoints can run without a key.
 3. Write a message with Markdown highlighting as you type. Press **Enter** or **Ctrl/Command+Enter** to send. **Shift+Enter** adds a line. In the chat view, **Shift+Tab** cycles permissions even when focus is outside the message editor.
 
@@ -87,7 +88,7 @@ Agent turns have no artificial total duration limit. Long-running tasks can fini
 
 Sending while a turn is running queues your message. Choose **Send** on a queued message to deliver it to the running Claude Code or Codex turn when supported. If delivery needs a new turn, **Stop and send** interrupts the current turn and sends that message next. Check the conversation before retrying a message marked **Unconfirmed**.
 
-Choose **System**, **Light**, **Dark**, **Dracula**, **Graphite**, **Sunset**, **Cherry**, or **Mint** in **Preferences → Appearance**.
+Choose **System**, **Light**, **Dark**, **Dracula**, **Graphite**, **Sunset**, **Cherry**, or **Mint** in **Preferences → Appearance**. Workspace surfaces use graduated colors across these themes.
 
 The workspace rail switches between chats and the agent graph. Filter projects with **Needs attention**, use **Chat | Files** in the workspace header, and open the Details panel with **Ctrl/Command+I**. **Ctrl/Command+B** toggles the sidebar and **Ctrl/Command+,** opens Preferences.
 
@@ -121,21 +122,35 @@ Select **Import servers** in **Preferences → MCP and skills** or the MCP panel
 
 Import stores environment values and HTTP headers in the system keychain. Environment references are resolved at import time. Keep credentials out of commands, arguments and URLs. Enable the servers you want to use after import.
 
-Desktop stores workspace settings in the system's local application data directory and writes chat history to the project's `.parley/` directory. For a Git working tree, Desktop uses the repository's local excludes to keep `.parley/` out of Git status.
+Desktop stores workspace settings in the system's local application data directory and writes single-folder chat history to the project's `.parley/` directory. Multi-folder projects use an application-managed project directory for their shared chat history. For a Git working tree, Desktop uses the repository's local excludes to keep `.parley/` out of Git status.
 
 Linux keychain access requires `secret-tool` from libsecret and an unlocked Secret Service collection. Windows and macOS use Credential Manager and Keychain.
 
-## Plan mode and Unity diagnostics
+## Planning and Unity diagnostics
 
-Plan mode lets agents inspect a project and ask questions before proposing changes. Codex uses native planning instructions and waits for answers to blocking questions; approving a plan continues in the selected permission mode. Ordinary configured MCP tools and arbitrary process or source-edit tools are not granted by Parley's Plan policy.
+Open the composer's permission menu and choose a style under **Planning**:
+
+- **Plan**: inspect the project and propose implementation steps before making changes.
+- **Guided Interview**: ask the agent to investigate existing files first, then clarify requirements in short rounds. The final plan can include a draft `GLOSSARY.md` and architectural decision records under `docs/adr/`; document edits are implementation steps, not part of the interview.
+- **Proposal Review**: compare recommendations and alternatives in **Details → Plan**. Choose A, B or C for each decision, or type a numbered choice such as `2b`. Expand **Why this approach?** for the rationale. **Send feedback** requests another round; **Accept all** uses the recommended option for remaining open decisions, and **View plan** requests the final plan when all decisions are made. Neither action approves implementation. If the provider exceeds the review limit, discard and restart with a smaller scope.
+
+When a plan is ready, its review opens in **Details → Plan** with a copy action, **Keep planning** for feedback, and the available explicit approval options. A pending review is indicated even if the panel is closed. The final plan always requires separate approval, including when chat auto-approve is enabled. Codex uses native planning instructions and waits for answers to blocking questions; approving a plan continues in the selected permission mode. Ordinary configured MCP tools and arbitrary process or source-edit tools are not granted by Parley's Plan policy.
 
 With the official Unity CLI and Pipeline package already installed, an ordinary chat for an open Unity project can optionally inspect its connected editor in Plan mode. The consent dialog identifies the exact project and editor; consent is scoped to the chat and is not saved as a reusable permission. Read editor status, memory and frame timing, or summarize a retained profiler frame. Entering and leaving Play Mode each require a separate explicit approval, even in other automatic permission modes. Project scripts and callbacks can have their own side effects.
 
 The adapter does not expose arbitrary code or shell commands, launch a closed editor, alter source files or scenes, or run tests. See [Unity diagnostics](docs/unity-diagnostics.md) for prerequisites, tool names, identity checks and limits.
 
-## Worktrees and files
+## Projects, worktrees and files
 
-New chats start in the main project folder by default. Select **Worktree** next to the permission mode before sending the first message to create a separate branch from HEAD. This requires Claude Code or Codex and a Git repository with a commit. If creation fails, the draft stays open and no message is sent. The working directory stays fixed for the rest of the chat. Delegated chats, duplicates and context handoffs to a new chat use the main project folder. The chat displays its active folder. Remove an inactive, clean worktree from the chat header. Its branch and chat history are kept. **Bypass permissions** is available in verified worktrees after confirmation. It runs commands and edits without approval, and the CLI may access files outside the worktree.
+### Multi-folder projects
+
+Choose **New multi-folder project…** from the project-add menu, enter a name, add one or more local folders and select **Create project**. All chats in that project share its folder list; the Files view groups the roots by alias, and each folder's `AGENTS.md` and `CLAUDE.md` instructions apply within that folder. Use **Manage folders** from the project location or project settings to add, remove or reconnect roots. Stop active work before changing the membership. Removing a root does not delete files on disk.
+
+Multi-folder chats do not support worktrees or Bypass permissions. With the bundled Core 0.9.0, Codex multi-folder chats do not offer Accept Edits; use Manual or Plan. Existing provider and tool permissions still apply. For a worktree, open its repository as a single-folder project instead.
+
+### Worktrees
+
+New chats in single-folder projects start in the main project folder by default. Select **Worktree** next to the permission mode before sending the first message to create a separate branch from HEAD. This requires Claude Code or Codex and a Git repository with a commit. If creation fails, the draft stays open and no message is sent. The working directory stays fixed for the rest of the chat. Delegated chats, duplicates and context handoffs to a new chat use the main project folder. The chat displays its active folder. Remove an inactive, clean worktree from the chat header. Its branch and chat history are kept. **Bypass permissions** is available in verified worktrees after confirmation. It runs commands and edits without approval, and the CLI may access files outside the worktree.
 
 The **Files** tab browses the active chat's working directory, or the project folder before a chat is selected. Expand folders to load their contents and select a file to see a syntax-highlighted preview. Use **Open externally** for files outside the built-in preview, including binaries and files over 2 MiB.
 
