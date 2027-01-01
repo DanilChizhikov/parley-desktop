@@ -216,6 +216,7 @@ public sealed partial class MainWindow : Window
 
     private void OnOpened(object? sender, EventArgs args)
     {
+        Shell.MacWorkspaceWindow.Configure(this);
         if (_previewDirectory is null)
             _personalDot.Start();
         RunAsync(LoadAsync);
