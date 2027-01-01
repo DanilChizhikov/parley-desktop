@@ -75,8 +75,8 @@ public sealed class ChatAutoApprovalAdmissionTests
 
             var second = await backend.Second.Task.WaitAsync(token);
             Assert.IsTrue(second.Allowed);
-            Assert.AreEqual(1, count);
             await verifying.Task.WaitAsync(token);
+            Assert.AreEqual(2, count);
             // Cached rules are deliberately stale; the authoritative callback supplies none.
             chat.ReadAllowRules = () => provider == BackendKind.OpenAi
                 ? [new ToolAllowRule("describe_session", null)] : [new ToolAllowRule("Bash", "synthetic fixture")];

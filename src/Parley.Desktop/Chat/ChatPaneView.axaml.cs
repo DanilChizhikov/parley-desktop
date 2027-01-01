@@ -36,6 +36,9 @@ internal sealed partial class ChatPaneView : UserControl
     internal TranscriptPosition Position { get; }
     internal PendingApproval? ShownApproval { get; set; }
     internal bool LeadControlAvailable { get; set; } = true;
+    private PlanningStyle _planning;
+    private FuncDataTemplate<PermissionMode>? _planningLabel;
+    private FuncDataTemplate<PermissionMode>? _planningIcon;
 
     public ChatPaneView()
     {
@@ -113,11 +116,36 @@ internal sealed partial class ChatPaneView : UserControl
         FitToolbar();
     }
 
+    internal void ShowPlanning(PlanningStyle style)
+    {
+        if (_planning == style)
+            return;
+
+        _planning = style;
+        _planningLabel = null;
+        _planningIcon = null;
+        if (style != PlanningStyle.None)
+        {
+            var title = UiText.Get("Mode" + PlanningModes.Key(style));
+            var geometry = PlanningModes.Icon(style);
+            _planningIcon = new FuncDataTemplate<PermissionMode>((_, _) =>
+                new LineIcon { Data = geometry, Width = 14, Height = 14 });
+            _planningLabel = new FuncDataTemplate<PermissionMode>((_, _) =>
+            {
+                var icon = new LineIcon { Data = geometry, Width = 14, Height = 14 };
+                var label = Typography.Text(title, "small");
+                label.VerticalAlignment = VerticalAlignment.Center;
+                return new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Children = { icon, label } };
+            });
+        }
+        FitToolbar();
+    }
+
     private void FitToolbar()
     {
         var width = ComposerCard.Bounds.Width;
         var tiny = width < 360;
-        var compact = width < 510;
+        var compact = width < 510 || _planning != PlanningStyle.None && width < 630;
         ComposerCard.Padding = new Thickness(tiny ? 4 : 8, 8);
         AttachButton.Classes.Set("compact", tiny);
         ComposerOptionsButton.Classes.Set("compact", tiny);
@@ -125,7 +153,8 @@ internal sealed partial class ChatPaneView : UserControl
         LeadAgentItem.IsVisible = LeadControlAvailable;
         ForceStopButton.Classes.Set("compact", tiny);
         ModelPicker.MaxWidth = tiny ? 28 : Math.Clamp(width - (LeadAgentButton.IsVisible ? 448 : 420), 104, 230);
-        ModePicker.SelectionBoxItemTemplate = compact ? CompactMode : null;
+        ModePicker.MaxWidth = _planning == PlanningStyle.None ? 116 : 168;
+        ModePicker.SelectionBoxItemTemplate = compact ? _planningIcon ?? CompactMode : _planningLabel;
         ModePicker.Classes.Set("compact-picker", compact);
         ModelPicker.Padding = new Thickness(tiny ? 6 : 5, 0);
         ModelContent.ColumnSpacing = width < 430 ? 0 : 5;
@@ -145,7 +174,9 @@ internal sealed partial class ChatPaneView : UserControl
         ToolTip.SetTip(ProviderPicker, provider?.DisplayName);
         if (ModePicker.SelectedItem is PermissionMode mode)
         {
-            ToolTip.SetTip(ModePicker, UiText.Get("Mode" + mode));
+            var key = mode == PermissionMode.Plan ? PlanningModes.Key(_planning) : mode.ToString();
+            var title = UiText.Get("Mode" + key);
+            ToolTip.SetTip(ModePicker, title);
         }
     }
 

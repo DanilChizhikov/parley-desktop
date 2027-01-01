@@ -1,10 +1,11 @@
 using System.Text;
 using System.Security.Cryptography;
 using Parley.Desktop.Infrastructure;
+using Parley.Desktop.Workspace;
 
 namespace Parley.Desktop.Files;
 
-internal sealed class ProjectFiles(string root)
+internal sealed class ProjectFiles(string root, IReadOnlyList<ProjectFolder>? folders = null)
 {
     internal const int MaximumPreviewBytes = 2 * 1024 * 1024;
 
@@ -19,6 +20,22 @@ internal sealed class ProjectFiles(string root)
     ];
 
     internal string Root => root;
+    internal IReadOnlyList<ProjectFolder> Folders { get; } = folders ?? [];
+
+    internal string RelativePath(string path)
+    {
+        if (Folders.Count == 0)
+            return Path.GetRelativePath(root, path);
+
+        for (var i = 0; i < Folders.Count; i++)
+        {
+            var folder = Folders[i];
+            var relative = Path.GetRelativePath(folder.Path, path);
+            if (!Path.IsPathRooted(relative) && relative != ".." && !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+                return Path.Combine(folder.Alias, relative);
+        }
+        throw new IOException("The path is outside the selected folders.");
+    }
 
     internal Task<ProjectFileEntry[]> ListAsync(string relative, CancellationToken token) =>
         Task.Run(() => List(relative, token), token);
@@ -167,6 +184,14 @@ internal sealed class ProjectFiles(string root)
             }
         }
 
+        if (Folders.Count > 0)
+        {
+            var folder = Folders.FirstOrDefault(item => WorkspacePaths.Equal(item.Alias, parts[0]));
+            if (folder is null)
+                throw new IOException("Select a connected project folder.");
+            var directory = RegularPath.Check(folder.Path, true);
+            return parts.Length == 1 ? directory : Path.Combine(directory, Path.Combine(parts[1..]));
+        }
         var basePath = Path.GetFullPath(root);
         return relative.Length == 0 ? basePath : Path.GetFullPath(relative, basePath);
     }
@@ -187,6 +212,9 @@ internal sealed class ProjectFiles(string root)
 
     private ProjectFileEntry[] List(string relative, CancellationToken token)
     {
+        if (Folders.Count > 0 && relative.Length == 0)
+            return Folders.Select(folder => new ProjectFileEntry(folder.Alias, folder.Alias, true)).ToArray();
+
         var directory = Resolve(relative, directory: true);
         var entries = new List<ProjectFileEntry>();
         foreach (var path in Directory.EnumerateFileSystemEntries(directory))

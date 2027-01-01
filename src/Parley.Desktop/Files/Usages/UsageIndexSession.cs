@@ -6,13 +6,12 @@ internal sealed class UsageIndexSession(UsageSourceReader reader, CodeUsageAnaly
 {
     private static readonly SemaphoreSlim BuildSlots = new(1);
 
+    private readonly List<FileSystemWatcher> _watchers = [];
     private ProjectFiles? _files;
-    private FileSystemWatcher? _watcher;
     private CancellationTokenSource? _request;
     private UsageSource? _current;
     private CancellationToken _rootToken;
     private bool _disposed;
-    private bool _unityRoot;
     private int _pendingInvalidation;
 
     internal UsageIndex? Index { get; private set; }
@@ -28,11 +27,11 @@ internal sealed class UsageIndexSession(UsageSourceReader reader, CodeUsageAnaly
 
     internal void SetRoot(ProjectFiles? files, CancellationToken token)
     {
-        _watcher?.Dispose();
-        _watcher = null;
+        for (var i = 0; i < _watchers.Count; i++)
+            _watchers[i].Dispose();
+        _watchers.Clear();
         CancelRequest();
         _files = files;
-        _unityRoot = files is not null && UsageSourceReader.IsUnityRoot(files);
         _rootToken = token;
         _current = null;
         Index = null;
@@ -160,15 +159,22 @@ internal sealed class UsageIndexSession(UsageSourceReader reader, CodeUsageAnaly
 
     private void EnsureWatcher(ProjectFiles files)
     {
-        if (_watcher is not null)
-        {
+        if (_watchers.Count > 0)
             return;
-        }
 
+        if (files.Folders.Count == 0)
+            Watch(files, files.Root);
+        for (var i = 0; i < files.Folders.Count; i++)
+            Watch(files, files.Folders[i].Path);
+    }
+
+    private void Watch(ProjectFiles files, string root)
+    {
+        FileSystemWatcher? watcher = null;
         try
         {
-            var watcher = new FileSystemWatcher(files.Root);
-            _watcher = watcher;
+            var directory = Infrastructure.RegularPath.Check(root, true);
+            watcher = new FileSystemWatcher(directory);
             watcher.IncludeSubdirectories = true;
             watcher.NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.DirectoryName;
             watcher.Filters.Add("*.cs");
@@ -176,31 +182,31 @@ internal sealed class UsageIndexSession(UsageSourceReader reader, CodeUsageAnaly
             watcher.Filters.Add("*.asmdef");
             watcher.Filters.Add("*.asmref");
             watcher.Filters.Add("*.asmdef.meta");
-            FileSystemEventHandler changed = (_, args) => OnChanged(files, args.FullPath);
+            FileSystemEventHandler changed = (_, args) => OnChanged(files, directory, args.FullPath);
             watcher.Changed += changed;
             watcher.Created += changed;
             watcher.Deleted += changed;
             watcher.Renamed += (_, args) =>
             {
-                OnChanged(files, args.OldFullPath);
-                OnChanged(files, args.FullPath);
+                OnChanged(files, directory, args.OldFullPath);
+                OnChanged(files, directory, args.FullPath);
             };
-            watcher.Error += (_, _) => OnChanged(files, null);
+            watcher.Error += (_, _) => OnChanged(files, directory, null);
             watcher.EnableRaisingEvents = true;
+            _watchers.Add(watcher);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or PlatformNotSupportedException)
         {
-            _watcher?.Dispose();
-            _watcher = null;
+            watcher?.Dispose();
         }
     }
 
-    private void OnChanged(ProjectFiles files, string? path)
+    private void OnChanged(ProjectFiles files, string root, string? path)
     {
         if (path is not null)
         {
-            var relative = Path.GetRelativePath(files.Root, path);
-            if (UsageSourceReader.IsIgnored(relative, _unityRoot))
+            var relative = Path.GetRelativePath(root, path);
+            if (UsageSourceReader.IsIgnored(relative, UsageSourceReader.IsUnityRoot(root)))
             {
                 return;
             }

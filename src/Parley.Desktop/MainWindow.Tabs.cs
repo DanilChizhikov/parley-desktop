@@ -284,6 +284,12 @@ public sealed partial class MainWindow
         }
 
         var chat = _chats.Find(id);
+        if (chat?.RetiredRuntimeQuarantined == true)
+        {
+            WorkspaceError.Text = UiText.Get("RetiredRuntimeCleanupFailed");
+            WorkspaceError.IsVisible = true;
+            return;
+        }
         if (chat is { IsRunning: true } or { HasBackgroundWork: true })
         {
             var title = UiText.Get("CloseRunningChat");
@@ -299,6 +305,12 @@ public sealed partial class MainWindow
             await chat.StopBackgroundWorkAsync();
         }
 
+        if (chat?.RetiredRuntimeQuarantined == true)
+        {
+            WorkspaceError.Text = UiText.Get("RetiredRuntimeCleanupFailed");
+            WorkspaceError.IsVisible = true;
+            return;
+        }
         await UpdateProjectAsync(project.Root, current =>
         {
             var sessions = current.Sessions.Select(session => session.Id == id ? session with { IsOpen = false } : session).ToArray();

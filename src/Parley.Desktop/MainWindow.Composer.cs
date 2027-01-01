@@ -76,18 +76,29 @@ public sealed partial class MainWindow
         get
         {
             var mode = Chat?.Session.NextMode ?? Chat?.Session.Mode ?? Project?.DraftMode ?? _workspace.Preferences.DefaultPermission;
-            var modes = ComposerModes(ComposerProfile.Kind, Chat?.WorktreeAvailable == true);
+            var modes = ComposerModes(ComposerProfile.Kind, Chat?.WorktreeAvailable == true, Project?.IsMultiFolder == true);
             return Array.IndexOf(modes, mode) >= 0 ? mode : PermissionMode.Manual;
         }
     }
 
-    private static PermissionMode[] ComposerModes(BackendKind kind, bool worktree) => (kind, worktree) switch
+    internal static PermissionMode[] ComposerModes(BackendKind kind, bool worktree, bool multiFolder = false) => (kind, worktree) switch
     {
+        (BackendKind.Codex, _) when !ProjectFolderAccess.AllowsAcceptEdits(kind, multiFolder) => LegacySharedCodexModes,
         (BackendKind.Claude, true) => ClaudeWorktreeModes,
         (BackendKind.Claude, false) => ClaudeModes,
         (_, true) => WorktreeModes,
         _ => Modes
     };
+
+    private PlanningStyle ComposerPlanning => Chat?.Session.Options.Planning ?? Project?.DraftPlanning ?? PlanningStyle.None;
+
+    private void SelectPlanning(PlanningStyle style)
+    {
+        if (Project is null || Chat is { CanCompose: false } || ComposerMode == PermissionMode.Plan && ComposerPlanning == style)
+            return;
+
+        RunAsync(() => SaveComposerSelectionAsync(ComposerProfile, PermissionMode.Plan, style));
+    }
 
     private void BindComposer()
     {
@@ -95,6 +106,8 @@ public sealed partial class MainWindow
         AutomationProperties.SetName(ProviderPicker, UiText.Get("SelectProvider"));
         AutomationProperties.SetName(ModelPicker, UiText.Get("ChooseModel"));
         ProviderPicker.ItemTemplate = ChatPaneView.ProviderTemplate;
+        ComposerMenu.Bind(ProviderPicker, () => ComposerMenu.Providers(ProviderPicker, () => OpenSettings(SettingsCategory.Providers)));
+        ComposerMenu.Bind(ModePicker, () => ComposerMenu.Modes(ModePicker, ChangeMode, (ComposerPlanning, SelectPlanning)));
         ModePicker.ItemTemplate = new FuncDataTemplate<PermissionMode>((mode, _) =>
         {
             var geometry = ChatPaneView.ModeIcon(mode);
@@ -264,7 +277,7 @@ public sealed partial class MainWindow
         var selected = models.FirstOrDefault(item => item.Id == (profile.Model ?? string.Empty));
         var supportsEffort = ModelChoice.Levels(profile, catalog).Count > 0;
         ActiveChatPane.ShowModel(profile, selected?.DisplayName ?? label, supportsEffort);
-        var modes = ComposerModes(profile.Kind, chat?.WorktreeAvailable == true);
+        var modes = ComposerModes(profile.Kind, chat?.WorktreeAvailable == true, project?.IsMultiFolder == true);
         if (!ReferenceEquals(_shownModes, modes))
         {
             _shownModes = modes;
@@ -272,6 +285,8 @@ public sealed partial class MainWindow
         }
 
         ModePicker.SelectedIndex = Math.Max(0, Array.IndexOf(modes, ComposerMode));
+        var planning = ComposerMode == PermissionMode.Plan ? ComposerPlanning : PlanningStyle.None;
+        ActiveChatPane.ShowPlanning(planning);
         ModePicker.Classes.Set("plan", ComposerMode == PermissionMode.Plan);
         ModePicker.Classes.Set("auto", ComposerMode is PermissionMode.AcceptEdits or PermissionMode.Auto);
         ModePicker.Classes.Set("bypass", ComposerMode is PermissionMode.BypassPermissions or PermissionMode.DontAsk);
@@ -309,13 +324,14 @@ public sealed partial class MainWindow
             (!string.IsNullOrWhiteSpace(PromptInput.Text) || ComposerAttachments.Count > 0);
     }
 
-    private async Task SaveComposerSelectionAsync(BackendProfile profile, PermissionMode mode)
+    private async Task SaveComposerSelectionAsync(BackendProfile profile, PermissionMode mode, PlanningStyle? planning = null)
     {
         if (Project is not { } project)
         {
             return;
         }
 
+        mode = ProjectFolderAccess.NormalizeMode(profile.Kind, project.IsMultiFolder, mode);
         if (Chat is { } chat)
         {
             if (!chat.CanSend)
@@ -329,10 +345,16 @@ public sealed partial class MainWindow
                     ? session with
                     {
                         NextProfile = profile, NextMode = mode, SelectionRevision = selection.SelectionRevision,
+                        Options = planning is { } style ? session.Options with { Planning = style } : session.Options,
                         DraftWorktree = session.DraftWorktree.HasValue && !ChatPersistence.CanUseWorktree(profile.Kind)
                             ? false : session.DraftWorktree
                     } : session).ToArray()
             });
+            if (planning is { } selected)
+            {
+                var updated = chat.Session.Options with { Planning = selected };
+                chat.SetOptions(updated);
+            }
             if (!ChatPersistence.CanUseWorktree(profile.Kind))
             {
                 chat.SetDraftWorktree(false);
@@ -340,7 +362,10 @@ public sealed partial class MainWindow
         }
         else
         {
-            await UpdateProjectAsync(project.Root, value => value with { DraftProfile = profile, DraftMode = mode });
+            await UpdateProjectAsync(project.Root, value => value with
+            {
+                DraftProfile = profile, DraftMode = mode, DraftPlanning = planning ?? value.DraftPlanning
+            });
         }
 
         await RememberModelAsync(profile);
@@ -390,6 +415,8 @@ public sealed partial class MainWindow
             ? await persistence.CreateAsync(draft.Profile, token, isolation)
             : await persistence.CreateWorktreeAsync(draft.Profile, (configuration.Skills, start), token);
         var options = pending?.Options ?? DefaultOptions(configuration);
+        if (pending is null && draft.Mode == PermissionMode.Plan)
+            options = options with { Planning = project.DraftPlanning };
         saved = saved with
         {
             Mode = draft.Mode, Draft = draft.Prompt, Options = options,
@@ -718,7 +745,7 @@ public sealed partial class MainWindow
                 var slash = fragment.LastIndexOf('/');
                 var directory = slash < 0 ? string.Empty : fragment[..slash];
                 var filter = fragment[(slash + 1)..];
-                var files = new ProjectFiles(Chat?.WorkingDirectory ?? project.Root);
+                var files = new ProjectFiles(Chat?.WorkingDirectory ?? project.Root, project.Folders);
                 var children = await files.ListAsync(directory, token);
                 entries = children.Where(file => file.Name.StartsWith(filter, StringComparison.OrdinalIgnoreCase))
                     .Select(file => ("@" + file.RelativePath.Replace('\\', '/') + (file.IsDirectory ? "/" : string.Empty), (string?)null));

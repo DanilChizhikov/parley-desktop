@@ -301,7 +301,7 @@ public sealed partial class MainWindow
             chat.SetMcpConsent(choice == 0);
         }
         // Persist the safe selection before rotating the provider runtime: a crash between writes must not revive bypass.
-        if (!ComposerModes(profile.Kind, chat.WorktreeAvailable).Contains(mode) ||
+        if (!ComposerModes(profile.Kind, chat.WorktreeAvailable, chat.ProjectFolders is not null).Contains(mode) ||
             mode == PermissionMode.BypassPermissions && (!chat.Session.Profile.SameAccount(profile) || !chat.WorktreeAvailable))
         {
             mode = PermissionMode.Manual;
@@ -330,7 +330,9 @@ public sealed partial class MainWindow
         chat.LeadPinned = true;
         SessionWorktree? shared = chat.HasWorktree ? chat.Worktree : null;
         var persistence = new ChatPersistence(root, _locks, _worktrees);
-        var lease = new LeadExecutionLease((root, chat.WorkingDirectory), token => persistence.LockLeadAsync(shared, token));
+        var lease = new LeadExecutionLease((root, chat.WorkingDirectory), token => chat.ProjectFolders is { } folders
+            ? folders.AcquireWithAsync(cancellation => persistence.LockLeadAsync(shared, cancellation), token)
+            : persistence.LockLeadAsync(shared, token));
         var language = LeadLanguage.Read(root);
         LeadCoordinator? coordinator = null;
         var services = (

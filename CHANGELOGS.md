@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.12.0] - 2027-01-01
+
+### Added
+
+- **Guided Interview** planning style: clarify requirements in short rounds and propose glossary and decision-record drafts for the explicitly approved implementation plan.
+- **Proposal Review** planning style: compare recommendations and alternatives, retain open decisions across rounds, provide feedback and request a separate final plan. Accepting proposals does not approve implementation.
+- **Multi-folder projects**: group local folders under one named project, share chats across those roots, browse files by alias and manage folder membership without deleting files. Shared chats do not support worktrees or Bypass permissions; Codex Accept Edits is unavailable for shared projects with the bundled Core 0.9.0.
+
+### Changed
+
+- Plan review opens in **Details → Plan** with a copy action, feedback and available explicit approval controls. Pending reviews remain discoverable when the panel is hidden, including in narrow or split views.
+- Updated the provider and permission menus with explanatory descriptions and a dedicated Planning group.
+- Refined workspace colors across all appearance themes and refreshed the README screenshots.
+
+### Fixed
+
+- Kept rounded card outlines continuous, centered provider icons and aligned the plan review footer across themes.
+- Preserved pending plan reviews when switching chats, blocked queued implementation until explicit review and made discarded native proposal reviews retire their provider runtime before a new send can proceed. Uncertain cleanup retains a quarantine instead of assuming the old runtime stopped.
+- Guarded multi-folder membership changes across windows and active or retired provider runtimes; isolated C# usage indexing across roots, respecting Unity assembly boundaries.
+- Fixed the main workspace window's Stage Manager role on macOS 13 and later so it remains usable when returning to a fullscreen Split View after switching Spaces.
+
 ## [0.11.1] - 2026-12-30
 
 ### Fixed

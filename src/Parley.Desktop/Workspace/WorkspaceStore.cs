@@ -14,6 +14,7 @@ internal sealed class WorkspaceStore(string directory, ISessionFileLocks locks, 
 
     private readonly string _path = Path.Combine(directory, "workspace.json");
     private readonly string _lockPath = Path.Combine(directory, "workspace.lock");
+    private readonly ProjectMembershipLocks _memberships = new(directory);
 
     internal async Task<WorkspaceState> ReadAsync(CancellationToken token)
     {
@@ -28,6 +29,18 @@ internal sealed class WorkspaceStore(string directory, ISessionFileLocks locks, 
         {
             return NewWorkspace();
         }
+    }
+
+    internal async Task<IDisposable> AcquireFolderUseAsync(WorkspaceProject expected, CancellationToken token)
+    {
+        using var gate = await AcquireAsync(token);
+        requireAuthority?.Invoke();
+        var state = await ReadStateAsync(token);
+        if (!expected.IsMultiFolder || state.Find(expected.Root) is not { } current || !current.Folders.SequenceEqual(expected.Folders))
+            throw new IOException("The shared folders changed. Reopen this chat.");
+        token.ThrowIfCancellationRequested();
+        requireAuthority?.Invoke();
+        return _memberships.AcquireUse(expected.Root);
     }
 
     internal async Task<bool> AuthorizeApprovalAsync(Func<WorkspaceState, bool> admit,
@@ -79,6 +92,7 @@ internal sealed class WorkspaceStore(string directory, ISessionFileLocks locks, 
             await verify(token);
         }
         var changed = update(current);
+        using var memberships = _memberships.AcquireChanges(current, changed);
         requireAuthority?.Invoke();
         var temporary = _path + "." + Guid.NewGuid().ToString("N");
         try

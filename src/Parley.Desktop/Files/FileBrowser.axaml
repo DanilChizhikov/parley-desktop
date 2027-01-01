@@ -37,7 +37,7 @@
         </WrapPanel>
       </WrapPanel>
     </Border>
-    <Border Grid.RowSpan="4" Padding="4,8,4,8" Background="{DynamicResource ParleySurface2Brush}" ClipToBounds="True">
+    <Border Grid.RowSpan="4" Padding="4,8,4,8" Background="{DynamicResource ParleySidebarBrush}" ClipToBounds="True">
       <TreeView x:Name="FileTree" />
     </Border>
     <GridSplitter Grid.RowSpan="4" Grid.Column="1" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext"

@@ -5,20 +5,20 @@
   <ResourceDictionary.ThemeDictionaries>
     <ResourceDictionary x:Key="Light">
       <Color x:Key="ParleyCanvasColor">#F3F3F3</Color>
-      <Color x:Key="ParleySidebarColor">#F3F3F3</Color>
-      <Color x:Key="ParleySidebarAccentColor">#E2E2E2</Color>
-      <Color x:Key="ParleySidebarHoverColor">#EAEAEA</Color>
+      <Color x:Key="ParleySidebarColor">#EDF3F8</Color>
+      <Color x:Key="ParleySidebarAccentColor">#D0E1EF</Color>
+      <Color x:Key="ParleySidebarHoverColor">#E2EBF3</Color>
       <Color x:Key="ParleySurfaceColor">#FFFFFF</Color>
       <Color x:Key="ParleyPopoverColor">#FFFFFF</Color>
       <Color x:Key="ParleySubtleColor">#F8F8F8</Color>
       <Color x:Key="ParleyBorderColor">#E8E8E8</Color>
       <Color x:Key="ParleyInputColor">#D6D6D8</Color>
       <Color x:Key="ParleyStripBorderColor">#DCDCDF</Color>
-      <Color x:Key="ParleyTextColor">#0A0A0A</Color>
-      <Color x:Key="ParleyStrongColor">#0A0A0A</Color>
-      <Color x:Key="ParleyMutedColor">#666666</Color>
+      <Color x:Key="ParleyTextColor">#152433</Color>
+      <Color x:Key="ParleyStrongColor">#152433</Color>
+      <Color x:Key="ParleyMutedColor">#45596B</Color>
       <Color x:Key="ParleyToggleColor">#10B981</Color>
-      <Color x:Key="ParleyFaintColor">#9A9A9A</Color>
+      <Color x:Key="ParleyFaintColor">#627383</Color>
       <Color x:Key="ParleyHoverColor">#0A000000</Color>
       <Color x:Key="ParleySelectedColor">#1F0A0A0A</Color>
       <Color x:Key="ParleyPressedColor">#12000000</Color>
@@ -191,10 +191,14 @@
       <SolidColorBrush x:Key="ProgressBarForeground" Color="{StaticResource ParleyTextColor}" />
       <SolidColorBrush x:Key="ProgressBarBackground" Color="{StaticResource ParleySubtleColor}" />
 
-      <SolidColorBrush x:Key="ParleyFrameBrush" Color="#F3F3F3" />
-      <SolidColorBrush x:Key="ParleyFrameHoverBrush" Color="#EAEAEA" />
-      <SolidColorBrush x:Key="ParleyFrameSelectedBrush" Color="#E2E2E2" />
-      <SolidColorBrush x:Key="ParleyFrameLineBrush" Color="#12000000" />
+      <SolidColorBrush x:Key="ParleyFrameBrush" Color="#D4E2EF" />
+      <LinearGradientBrush x:Key="ParleyChromeBrush" StartPoint="25%,0%" EndPoint="75%,100%">
+        <GradientStop Color="#B8D4E7" Offset="0" />
+        <GradientStop Color="#D4E2EF" Offset="0.78" />
+      </LinearGradientBrush>
+      <SolidColorBrush x:Key="ParleyFrameHoverBrush" Color="#E2EBF3" />
+      <SolidColorBrush x:Key="ParleyFrameSelectedBrush" Color="#D0E1EF" />
+      <SolidColorBrush x:Key="ParleyFrameLineBrush" Color="#1A16344F" />
       <SolidColorBrush x:Key="ParleyCardBrush" Color="#FFFFFF" />
       <SolidColorBrush x:Key="ParleySurface2Brush" Color="#F8F8F8" />
       <SolidColorBrush x:Key="ParleyRaisedBrush" Color="#F1F1F1" />
@@ -218,20 +222,20 @@
     </ResourceDictionary>
     <ResourceDictionary x:Key="Dark">
       <Color x:Key="ParleyCanvasColor">#1B1B1B</Color>
-      <Color x:Key="ParleySidebarColor">#1B1B1B</Color>
-      <Color x:Key="ParleySidebarAccentColor">#2B2B2B</Color>
-      <Color x:Key="ParleySidebarHoverColor">#232323</Color>
-      <Color x:Key="ParleySurfaceColor">#171717</Color>
+      <Color x:Key="ParleySidebarColor">#24282F</Color>
+      <Color x:Key="ParleySidebarAccentColor">#393F49</Color>
+      <Color x:Key="ParleySidebarHoverColor">#303640</Color>
+      <Color x:Key="ParleySurfaceColor">#1E2126</Color>
       <Color x:Key="ParleyPopoverColor">#1C1C1C</Color>
       <Color x:Key="ParleySubtleColor">#1C1C1C</Color>
       <Color x:Key="ParleyBorderColor">#12FFFFFF</Color>
       <Color x:Key="ParleyInputColor">#24FFFFFF</Color>
       <Color x:Key="ParleyStripBorderColor">#1FFFFFFF</Color>
-      <Color x:Key="ParleyTextColor">#F0F0F0</Color>
-      <Color x:Key="ParleyStrongColor">#F0F0F0</Color>
-      <Color x:Key="ParleyMutedColor">#ACACAC</Color>
+      <Color x:Key="ParleyTextColor">#F2F4F7</Color>
+      <Color x:Key="ParleyStrongColor">#F2F4F7</Color>
+      <Color x:Key="ParleyMutedColor">#BBC1CA</Color>
       <Color x:Key="ParleyToggleColor">#10B981</Color>
-      <Color x:Key="ParleyFaintColor">#787878</Color>
+      <Color x:Key="ParleyFaintColor">#969FAC</Color>
       <Color x:Key="ParleyHoverColor">#0DFFFFFF</Color>
       <Color x:Key="ParleySelectedColor">#1FF0F0F0</Color>
       <Color x:Key="ParleyPressedColor">#17FFFFFF</Color>
@@ -404,13 +408,17 @@
       <SolidColorBrush x:Key="ProgressBarForeground" Color="{StaticResource ParleyTextColor}" />
       <SolidColorBrush x:Key="ProgressBarBackground" Color="{StaticResource ParleySubtleColor}" />
 
-      <SolidColorBrush x:Key="ParleyFrameBrush" Color="#1B1B1B" />
-      <SolidColorBrush x:Key="ParleyFrameHoverBrush" Color="#232323" />
-      <SolidColorBrush x:Key="ParleyFrameSelectedBrush" Color="#2B2B2B" />
-      <SolidColorBrush x:Key="ParleyFrameLineBrush" Color="#13FFFFFF" />
-      <SolidColorBrush x:Key="ParleyCardBrush" Color="#0F0F0F" />
-      <SolidColorBrush x:Key="ParleySurface2Brush" Color="#1C1C1C" />
-      <SolidColorBrush x:Key="ParleyRaisedBrush" Color="#262626" />
+      <SolidColorBrush x:Key="ParleyFrameBrush" Color="#30353D" />
+      <LinearGradientBrush x:Key="ParleyChromeBrush" StartPoint="25%,0%" EndPoint="75%,100%">
+        <GradientStop Color="#474F5C" Offset="0" />
+        <GradientStop Color="#30353D" Offset="0.78" />
+      </LinearGradientBrush>
+      <SolidColorBrush x:Key="ParleyFrameHoverBrush" Color="#303640" />
+      <SolidColorBrush x:Key="ParleyFrameSelectedBrush" Color="#393F49" />
+      <SolidColorBrush x:Key="ParleyFrameLineBrush" Color="#16FFFFFF" />
+      <SolidColorBrush x:Key="ParleyCardBrush" Color="#16181C" />
+      <SolidColorBrush x:Key="ParleySurface2Brush" Color="#202329" />
+      <SolidColorBrush x:Key="ParleyRaisedBrush" Color="#2E333B" />
       <SolidColorBrush x:Key="ParleyPersistentBrush" Color="#50D6BB" />
       <SolidColorBrush x:Key="ParleyMaxBrush" Color="#EB795E" />
       <SolidColorBrush x:Key="ParleyLine2Brush" Color="#1FFFFFFF" />
@@ -431,9 +439,9 @@
     </ResourceDictionary>
     <ResourceDictionary x:Key="{x:Static settings:DesktopThemes.Dracula}">
       <Color x:Key="ParleyCanvasColor">#1E1F29</Color>
-      <Color x:Key="ParleySidebarColor">#1E1F29</Color>
-      <Color x:Key="ParleySidebarAccentColor">#323446</Color>
-      <Color x:Key="ParleySidebarHoverColor">#272938</Color>
+      <Color x:Key="ParleySidebarColor">#34344C</Color>
+      <Color x:Key="ParleySidebarAccentColor">#504F70</Color>
+      <Color x:Key="ParleySidebarHoverColor">#414360</Color>
       <Color x:Key="ParleySurfaceColor">#2D2F3D</Color>
       <Color x:Key="ParleyPopoverColor">#2D2F3D</Color>
       <Color x:Key="ParleySubtleColor">#252733</Color>
@@ -444,7 +452,7 @@
       <Color x:Key="ParleyStrongColor">#F8F8F2</Color>
       <Color x:Key="ParleyMutedColor">#BCBED4</Color>
       <Color x:Key="ParleyToggleColor">#50FA7B</Color>
-      <Color x:Key="ParleyFaintColor">#7C86B4</Color>
+      <Color x:Key="ParleyFaintColor">#A3A7CA</Color>
       <Color x:Key="ParleyHoverColor">#0DF8F8F2</Color>
       <Color x:Key="ParleySelectedColor">#1FF8F8F2</Color>
       <Color x:Key="ParleyPressedColor">#17F8F8F2</Color>
@@ -617,10 +625,14 @@
       <SolidColorBrush x:Key="ProgressBarForeground" Color="{StaticResource ParleyTextColor}" />
       <SolidColorBrush x:Key="ProgressBarBackground" Color="{StaticResource ParleySubtleColor}" />
 
-      <SolidColorBrush x:Key="ParleyFrameBrush" Color="#1E1F29" />
-      <SolidColorBrush x:Key="ParleyFrameHoverBrush" Color="#272938" />
-      <SolidColorBrush x:Key="ParleyFrameSelectedBrush" Color="#323446" />
-      <SolidColorBrush x:Key="ParleyFrameLineBrush" Color="#2C2E3E" />
+      <SolidColorBrush x:Key="ParleyFrameBrush" Color="#3D385E" />
+      <LinearGradientBrush x:Key="ParleyChromeBrush" StartPoint="25%,0%" EndPoint="75%,100%">
+        <GradientStop Color="#604B87" Offset="0" />
+        <GradientStop Color="#3D385E" Offset="0.78" />
+      </LinearGradientBrush>
+      <SolidColorBrush x:Key="ParleyFrameHoverBrush" Color="#414360" />
+      <SolidColorBrush x:Key="ParleyFrameSelectedBrush" Color="#504F70" />
+      <SolidColorBrush x:Key="ParleyFrameLineBrush" Color="#18FFFFFF" />
       <SolidColorBrush x:Key="ParleyCardBrush" Color="#282A36" />
       <SolidColorBrush x:Key="ParleySurface2Brush" Color="#252733" />
       <SolidColorBrush x:Key="ParleyRaisedBrush" Color="#383A4C" />

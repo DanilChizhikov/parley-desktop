@@ -18,6 +18,8 @@ internal sealed class ProjectNavigationRow : StackPanel
     private readonly LineIcon _chevron = new() { Data = IconGeometry.ChevronRight, Width = 14, Height = 14 };
     private readonly Button _project = new();
     private readonly MenuItem _remove = new();
+    private readonly MenuItem _worktreeItem = new();
+    private readonly MenuItem _folderItem = new();
     private readonly TextBlock _title = new() { FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
     private readonly StatusGlyph _dot = new();
     private readonly TextBlock _detail = new() { FontSize = Typography.Caption, VerticalAlignment = VerticalAlignment.Center };
@@ -69,8 +71,11 @@ internal sealed class ProjectNavigationRow : StackPanel
         _remove.Click += (_, _) => RemoveRequested?.Invoke();
         var context = new ContextMenu();
         AddMenuItem(context, "NewChat", () => NewChatRequested?.Invoke());
-        AddMenuItem(context, "NewWorktreeChat", () => NewWorktreeRequested?.Invoke());
-        AddMenuItem(context, "OpenFolder", () => OpenFolderRequested?.Invoke());
+        _worktreeItem.Header = UiText.Get("NewWorktreeChat");
+        _worktreeItem.Click += (_, _) => NewWorktreeRequested?.Invoke();
+        _folderItem.Click += (_, _) => OpenFolderRequested?.Invoke();
+        context.Items.Add(_worktreeItem);
+        context.Items.Add(_folderItem);
         AddMenuItem(context, "SettingsProject", () => ProjectSettingsRequested?.Invoke());
         context.Items.Add(new Separator());
         context.Items.Add(_remove);
@@ -119,7 +124,9 @@ internal sealed class ProjectNavigationRow : StackPanel
         var wasVisible = _sessions.IsVisible;
         var expanded = _expanded || view.AttentionOnly;
         _sessions.IsVisible = expanded && project.Sessions.Count > 0;
-        _newWorktree.IsVisible = expanded && !view.AttentionOnly;
+        _newWorktree.IsVisible = expanded && !view.AttentionOnly && !project.IsMultiFolder;
+        _worktreeItem.IsVisible = !project.IsMultiFolder;
+        _folderItem.Header = project.IsMultiFolder ? "Manage folders…" : UiText.Get("OpenFolder");
         _chevron.RenderTransform = Avalonia.Media.Transformation.TransformOperations.Parse(expanded ? "rotate(90deg)" : "rotate(0deg)");
         var expansion = UiText.Format(_expanded ? "CollapseProject" : "ExpandProject", project.Name);
         ToolTip.SetTip(_expand, expansion);
@@ -134,7 +141,8 @@ internal sealed class ProjectNavigationRow : StackPanel
         _dot.Show(status);
         _dot.IsVisible = status != ProjectStatus.Idle;
         var connected = chat?.McpStatuses.Values.Count(server => server.State == McpServerState.Ready) ?? 0;
-        _detail.Text = UiText.Format("McpBadge", $"{connected}/{chat?.Configuration.Servers.Count ?? 0}");
+        _detail.Text = project.IsMultiFolder ? $"{project.Folders.Count} folders" :
+            UiText.Format("McpBadge", $"{connected}/{chat?.Configuration.Servers.Count ?? 0}");
         if (!_sessions.IsVisible)
         {
             return;
@@ -142,7 +150,7 @@ internal sealed class ProjectNavigationRow : StackPanel
 
         if (!ReferenceEquals(_renderedSessions, project.Sessions))
         {
-            RenderSessions(project.Sessions, find);
+            RenderSessions(project.Sessions, find, project.IsMultiFolder);
         }
 
         if (!wasVisible)
@@ -205,7 +213,7 @@ internal sealed class ProjectNavigationRow : StackPanel
         }
     }
 
-    private void RenderSessions(IReadOnlyList<SavedSession> sessions, Func<Guid, ProjectChat?> find)
+    private void RenderSessions(IReadOnlyList<SavedSession> sessions, Func<Guid, ProjectChat?> find, bool shared)
     {
         _renderedSessions = sessions;
         _sessions.Children.Clear();
@@ -220,7 +228,8 @@ internal sealed class ProjectNavigationRow : StackPanel
             var branch = group.Key;
             var symbol = new LineIcon { Data = branch is null ? IconGeometry.Folder : IconGeometry.GitBranch, Width = 13, Height = 13 };
             symbol.Classes.Add("muted");
-            var header = Typography.Text(branch ?? UiText.Get("MainFolder"), "path");
+            var caption = shared ? "Shared chats" : branch ?? UiText.Get("MainFolder");
+            var header = Typography.Text(caption, "path");
             header.TextTrimming = TextTrimming.CharacterEllipsis;
             header.VerticalAlignment = VerticalAlignment.Center;
             Grid.SetColumn(header, 1);
@@ -246,7 +255,7 @@ internal sealed class ProjectNavigationRow : StackPanel
                 _branchLabel.IsVisible = !string.IsNullOrEmpty(_mainBranch);
                 diff.Children.Add(_branchLabel);
                 AddMenuItem(menu, "OpenFolder", () => OpenFolderRequested?.Invoke());
-                if (!_readingBranch && _mainBranch is null)
+                if (!shared && !_readingBranch && _mainBranch is null)
                 {
                     _readingBranch = true;
                     BranchRequested?.Invoke();

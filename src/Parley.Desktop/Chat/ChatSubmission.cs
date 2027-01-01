@@ -14,4 +14,5 @@ internal sealed record ChatSubmission(string Prompt, BackendProfile Profile, Per
     internal bool AllowBackgroundRestart { get; init; }
 
     internal bool Continuation { get; init; }
+    internal Guid? ProposalFeedbackToken { get; init; }
 }

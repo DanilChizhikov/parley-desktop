@@ -16,8 +16,10 @@ internal sealed class UsageAssemblyMap
     internal async Task<IReadOnlyList<UsageSource>> AssignAsync(ProjectFiles files,
         (IReadOnlyList<UsageSource> Sources, IReadOnlyList<string> Descriptors) input, CancellationToken token)
     {
-        var unityRoot = UsageSourceReader.IsUnityRoot(files);
-        if (input.Descriptors.Count == 0 && !unityRoot)
+        var scopes = files.Folders.Count == 0
+            ? new[] { new RootScope(string.Empty, files.Root, UsageSourceReader.IsUnityRoot(files.Root)) }
+            : files.Folders.Select(folder => new RootScope(folder.Alias, folder.Path, UsageSourceReader.IsUnityRoot(folder.Path))).ToArray();
+        if (scopes.Length == 1 && scopes[0].Alias.Length == 0 && input.Descriptors.Count == 0 && !scopes[0].Unity)
         {
             return input.Sources;
         }
@@ -73,18 +75,20 @@ internal sealed class UsageAssemblyMap
             }
             else
             {
-                var project = ReadProject(files.Root, (path, directory, text));
+                var project = ReadProject(files, ScopeOf(scopes, path), (path, directory, text));
                 descriptors.Add(project ?? InvalidDescriptor(path, directory, false));
             }
         }
 
-        var assemblies = CreateAssemblies(descriptors, unityRoot);
+        var assemblies = CreateAssemblies(descriptors, scopes);
         var result = new UsageSource[input.Sources.Count];
         for (var i = 0; i < input.Sources.Count; i++)
         {
             token.ThrowIfCancellationRequested();
             var source = input.Sources[i];
-            var unitySource = unityRoot && (InDirectory(source.Path, "Assets") || InDirectory(source.Path, "Packages"));
+            var scope = ScopeOf(scopes, source.Path);
+            var localPath = scope.Local(source.Path);
+            var unitySource = scope.Unity && (InDirectory(localPath, "Assets") || InDirectory(localPath, "Packages"));
             var match = SelectDescriptor(source.Path, descriptors, unitySource);
             if (match.Ambiguous || match.Descriptor is { Invalid: true })
             {
@@ -96,7 +100,7 @@ internal sealed class UsageAssemblyMap
             }
             else
             {
-                var id = unitySource ? UnityDefault(source.Path) : DefaultId;
+                var id = scope.Qualify(unitySource ? UnityDefault(localPath) : DefaultId);
                 result[i] = source with { Assembly = assemblies[id] };
             }
         }
@@ -205,21 +209,45 @@ internal sealed class UsageAssemblyMap
         return UnityRuntimeId;
     }
 
-    private static Dictionary<string, UsageAssembly> CreateAssemblies(IReadOnlyList<Descriptor> descriptors, bool unityRoot)
+    private static RootScope ScopeOf(IReadOnlyList<RootScope> scopes, string path)
+    {
+        foreach (var scope in scopes)
+        {
+            if (scope.Alias.Length == 0 || WorkspacePaths.Equal(path, scope.Alias) || InDirectory(path, scope.Alias))
+                return scope;
+        }
+        throw new InvalidOperationException("The code usage source is outside the selected roots.");
+    }
+
+    private sealed record RootScope(string Alias, string Physical, bool Unity)
+    {
+        internal string Local(string path) => Alias.Length == 0 ? path :
+            WorkspacePaths.Equal(path, Alias) ? string.Empty : path[(Alias.Length + 1)..];
+        internal string Qualify(string id) => Alias.Length == 0 ? id :
+            Path.Combine(Alias, id.Length == 0 ? ".default" : id);
+    }
+
+    private static Dictionary<string, UsageAssembly> CreateAssemblies(IReadOnlyList<Descriptor> descriptors, IReadOnlyList<RootScope> scopes)
     {
         var assemblies = new Dictionary<string, UsageAssembly>(WorkspacePaths.Comparer);
         var definitions = descriptors.Where(item => !item.Invalid && item.AliasTarget is null).ToArray();
         var projects = definitions.ToDictionary(item => item.Id, WorkspacePaths.Comparer);
-        var unityNames = definitions.Where(item => item.Unity).GroupBy(item => item.Name, StringComparer.Ordinal)
-            .Where(group => group.Count() == 1).ToDictionary(group => group.Key, group => group.First().Id, StringComparer.Ordinal);
-        var unityGuids = definitions.Where(item => item.Unity && item.Guid is not null).GroupBy(item => item.Guid!, StringComparer.OrdinalIgnoreCase)
-            .Where(group => group.Count() == 1).ToDictionary(group => group.Key, group => group.First().Id, StringComparer.OrdinalIgnoreCase);
+        var lookups = new Dictionary<string, UnityLookup>(WorkspacePaths.Comparer);
+        foreach (var scope in scopes)
+        {
+            var local = definitions.Where(item => item.Unity && WorkspacePaths.Equal(ScopeOf(scopes, item.Id).Alias, scope.Alias)).ToArray();
+            var names = local.GroupBy(item => item.Name, StringComparer.Ordinal)
+                .Where(group => group.Count() == 1).ToDictionary(group => group.Key, group => group.First().Id, StringComparer.Ordinal);
+            var guids = local.Where(item => item.Guid is not null).GroupBy(item => item.Guid!, StringComparer.OrdinalIgnoreCase)
+                .Where(group => group.Count() == 1).ToDictionary(group => group.Key, group => group.First().Id, StringComparer.OrdinalIgnoreCase);
+            lookups.Add(scope.Alias, new UnityLookup(names, guids));
+        }
         for (var i = 0; i < descriptors.Count; i++)
         {
             var descriptor = descriptors[i];
             if (descriptor.AliasTarget is { } target)
             {
-                descriptor.AliasId = UnityReference(target, unityNames, unityGuids);
+                descriptor.AliasId = lookups[ScopeOf(scopes, descriptor.Id).Alias].Resolve(target);
                 descriptor.Invalid = descriptor.AliasId is null;
             }
         }
@@ -232,7 +260,7 @@ internal sealed class UsageAssemblyMap
             for (var j = 0; j < descriptor.References.Count; j++)
             {
                 var reference = descriptor.References[j];
-                var resolved = descriptor.Unity ? UnityReference(reference, unityNames, unityGuids) :
+                var resolved = descriptor.Unity ? lookups[ScopeOf(scopes, descriptor.Id).Alias].Resolve(reference) :
                     projects.ContainsKey(reference) ? reference : null;
                 if (resolved is not null && !WorkspacePaths.Equal(resolved, descriptor.Id))
                 {
@@ -254,14 +282,19 @@ internal sealed class UsageAssemblyMap
             });
         }
 
-        var defaults = definitions.Where(item => item.Unity && item.AutoReferenced).Select(item => item.Id).ToArray();
-        assemblies.Add(DefaultId, new UsageAssembly(DefaultId, unityRoot ? [] : defaults));
-        if (unityRoot)
+        foreach (var scope in scopes)
         {
-            var runtime = definitions.Where(item => item.Unity && item.AutoReferenced && !item.EditorOnly).Select(item => item.Id).ToArray();
-            assemblies.Add(UnityRuntimeId, new UsageAssembly(UnityRuntimeId, runtime) { Defines = ["UNITY_EDITOR"] });
-            var editor = defaults.Append(UnityRuntimeId).ToArray();
-            assemblies.Add(UnityEditorId, new UsageAssembly(UnityEditorId, editor) { Defines = ["UNITY_EDITOR"] });
+            var defaults = definitions.Where(item => item.Unity && item.AutoReferenced && WorkspacePaths.Equal(ScopeOf(scopes, item.Id).Alias, scope.Alias)).ToArray();
+            var defaultId = scope.Qualify(DefaultId);
+            assemblies.Add(defaultId, new UsageAssembly(defaultId, scope.Unity ? [] : defaults.Select(item => item.Id).ToArray()));
+            if (scope.Unity)
+            {
+                var runtimeId = scope.Qualify(UnityRuntimeId);
+                var editorId = scope.Qualify(UnityEditorId);
+                var runtime = defaults.Where(item => !item.EditorOnly).Select(item => item.Id).ToArray();
+                assemblies.Add(runtimeId, new UsageAssembly(runtimeId, runtime) { Defines = ["UNITY_EDITOR"] });
+                assemblies.Add(editorId, new UsageAssembly(editorId, defaults.Select(item => item.Id).Append(runtimeId).ToArray()) { Defines = ["UNITY_EDITOR"] });
+            }
         }
 
         return assemblies;
@@ -292,8 +325,11 @@ internal sealed class UsageAssemblyMap
         return result.ToArray();
     }
 
-    private static string? UnityReference(string reference, Dictionary<string, string> names, Dictionary<string, string> guids) =>
-        reference.StartsWith("GUID:", StringComparison.OrdinalIgnoreCase) ? guids.GetValueOrDefault(reference[5..]) : names.GetValueOrDefault(reference);
+    private sealed record UnityLookup(Dictionary<string, string> Names, Dictionary<string, string> Guids)
+    {
+        internal string? Resolve(string reference) => reference.StartsWith("GUID:", StringComparison.OrdinalIgnoreCase)
+            ? Guids.GetValueOrDefault(reference[5..]) : Names.GetValueOrDefault(reference);
+    }
 
     private static Descriptor InvalidDescriptor(string path, string directory, bool unity) =>
         new(path, directory, Path.GetFileNameWithoutExtension(path), unity) { Invalid = true };
@@ -318,7 +354,7 @@ internal sealed class UsageAssemblyMap
         }
     }
 
-    private static Descriptor? ReadProject(string root, (string Path, string Directory, string Text) input)
+    private static Descriptor? ReadProject(ProjectFiles files, RootScope scope, (string Path, string Directory, string Text) input)
     {
         try
         {
@@ -343,7 +379,7 @@ internal sealed class UsageAssemblyMap
                 switch (element.Name.LocalName)
                 {
                     case "ProjectReference":
-                        var reference = Normalize(root, input.Directory, element.Attribute("Include")?.Value);
+                        var reference = Normalize(files, scope, input.Directory, element.Attribute("Include")?.Value);
                         var output = element.Attribute("ReferenceOutputAssembly")?.Value ??
                             element.Elements().FirstOrDefault(child => child.Name.LocalName == "ReferenceOutputAssembly")?.Value;
                         if (reference is not null && !string.Equals(output?.Trim(), "false", StringComparison.OrdinalIgnoreCase))
@@ -352,8 +388,8 @@ internal sealed class UsageAssemblyMap
                         }
                         break;
                     case "Compile":
-                        var include = Normalize(root, input.Directory, element.Attribute("Include")?.Value);
-                        var exclude = Normalize(root, input.Directory, element.Attribute("Remove")?.Value);
+                        var include = Normalize(files, scope, input.Directory, element.Attribute("Include")?.Value);
+                        var exclude = Normalize(files, scope, input.Directory, element.Attribute("Remove")?.Value);
                         if (include is not null)
                         {
                             descriptor.Includes.Add(include);
@@ -394,7 +430,7 @@ internal sealed class UsageAssemblyMap
 
     private static bool Unconditional(XElement element) => !element.AncestorsAndSelf().Any(node => node.Attribute("Condition") is not null);
 
-    private static string? Normalize(string root, string directory, string? value)
+    private static string? Normalize(ProjectFiles files, RootScope scope, string directory, string? value)
     {
         if (string.IsNullOrWhiteSpace(value) || value.IndexOfAny(['$', '@', '%', '*', '?', ';', ':']) >= 0)
         {
@@ -407,9 +443,16 @@ internal sealed class UsageAssemblyMap
             return null;
         }
 
-        var basePath = Path.GetFullPath(Path.Combine(root, directory));
+        var basePath = Path.GetFullPath(Path.Combine(scope.Physical, scope.Local(directory)));
         var full = Path.GetFullPath(portable, basePath);
-        var relative = Path.GetRelativePath(root, full);
+        if (files.Folders.Count > 0)
+        {
+            // Resolve actual relative MSBuild references, not virtual alias
+            // siblings. Only selected physical roots can contribute sources.
+            try { return files.RelativePath(full); }
+            catch (IOException) { return null; }
+        }
+        var relative = Path.GetRelativePath(scope.Physical, full);
         return relative == ".." || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal) || Path.IsPathRooted(relative)
             ? null : relative;
     }

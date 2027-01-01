@@ -24,7 +24,6 @@ public sealed partial class FileBrowser
     private string? _usageBackText;
     private int? _usageContextOffset;
     private bool _usageNavigating;
-    private bool _usageUnityRoot;
 
     private void BindCodeUsages()
     {
@@ -85,7 +84,6 @@ public sealed partial class FileBrowser
         CloseUsageResults();
         _usageSource = null;
         _usageBoundIndex = null;
-        _usageUnityRoot = files is not null && UsageSourceReader.IsUnityRoot(files);
         _usageIndex.SetRoot(files, token);
         _codeLens.Set(null, null);
     }
@@ -105,7 +103,7 @@ public sealed partial class FileBrowser
     private void UpdateUsageDocument(bool force = false)
     {
         if (_preview is not { State: FilePreviewState.Text } || _selected is not { } entry ||
-            !UsageSourceReader.IsCSharp(entry.RelativePath) || UsageSourceReader.IsIgnored(entry.RelativePath, _usageUnityRoot))
+            !UsageSourceReader.IsCSharp(entry.RelativePath) || _files is not { } files || UsageSourceReader.IsIgnored(files, entry.RelativePath))
         {
             ClearUsageDocument();
             return;
